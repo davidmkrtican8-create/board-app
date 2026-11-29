@@ -1986,7 +1986,7 @@ function snowSet(on,gOn,dOn){ // три отдельные кнопки: сне�
  decoSync();
 }
 const snowMk=top=>{const SP=snowSprites(),z=Math.random(),cr=Math.random()<.55; // z — «глубина»: ближние крупнее и быстрее; падают медленно и покачиваются — как снег, а не дождь
- return{x:Math.random(),y:top?Math.random():-.06,sz:cr?10+z*13:6+z*6,v:.012+z*.022,w:Math.random()*6.28,ws:.5+Math.random()*.9,sw:.008+Math.random()*.018,rot:Math.random()*6.28,rs:(Math.random()-.5)*1.2,a:.8+z*.2,spr:cr?SP.cr[Math.floor(Math.random()*3)]:SP.fl[Math.floor(Math.random()*2)],by:null}};
+ return{x:Math.random(),y:top?Math.random():-.06,sz:cr?10+z*13:6+z*6,v:.012+z*.022,w:Math.random()*6.28,ws:.5+Math.random()*.9,sw:.008+Math.random()*.018,rot:Math.random()*6.28,rs:(Math.random()-.5)*1.2,a:.8+z*.2,spr:cr?SP.cr[Math.floor(Math.random()*3)]:SP.fl[Math.floor(Math.random()*2)],py:null}};
 let wind=0,windT=0,slow=0;
 function decoTick(t){
  snowRaf=requestAnimationFrame(decoTick);if(document.hidden)return;
@@ -2003,19 +2003,17 @@ function decoTick(t){
    const x=(f.x+Math.sin(f.w)*f.sw)*W,y=f.y*H,h=f.sz/2;
    // снежинка долетела до верхнего края листа — ложится в сугроб (примерно каждая вторая, остальные летят дальше «за листом»)
    const BX=view.x+x/s,BY=view.y+(y+h*.6)/s,k=Math.floor(BY/PS),edge=k*PS;
-   if(drOn&&f.by!=null&&f.by<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){
-    if(isTeacher||Date.now()-drRx>8000){const d=driftOf(page,k),i0=Math.floor(BX/DBW),amt=f.sz*.6;drDirty=true; // копит сугробы репетитор и рассылает всем; ученик копит сам, только если репетитора на доске нет
-     for(let j=-3;j<=3;j++){const i=i0+j;if(i>=0&&i<DNB)d[i]=Math.min(DMAX,d[i]+amt*Math.exp(-j*j/4))}}
-    Object.assign(f,snowMk(false));continue}
-   f.by=BY;if(f.land===undefined)f.land=Math.random()<.55;
+   // прошлое положение считаем при нынешнем виде: при листании край листа «проезжает» сквозь снежинки — это не падение, они летят дальше
+   if(drOn&&f.py!=null&&view.y+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
+   f.py=y+h*.6;if(f.land===undefined)f.land=Math.random()<.55;
    g.globalAlpha=f.a;g.save();g.translate(x,y);g.rotate(f.rot);g.drawImage(f.spr,-h,-h,f.sz,f.sz);g.restore()}
   g.globalAlpha=1;
-  if(isTeacher&&drOn&&drDirty&&t-drSent>2000){drSent=t;drDirty=false;const dd={},dp0=drifts[page]||{}; // общие сугробы: раз в 2 с — всем на доске
+  if(drOn&&(isTeacher||Date.now()-drRx>8000))driftGrow(dt); // копит сугробы репетитор и рассылает всем; ученик копит сам, только если репетитора на доске нет
+  if(isTeacher&&drOn&&drDirty&&t-drSent>3000){drSent=t;drDirty=false;const dd={},dp0=drifts[page]||{}; // общие сугробы: раз в 2 с — всем на доске
    for(const k in dp0){const a=Array.from(dp0[k],v=>Math.round(v));if(a.some(v=>v>0))dd[k]=a}send({t:'snow',on:snowOn,gar:garOn,dr:drOn,dp:page,dd})}
   // сугробы на видимых верхних краях листов
   const dp=drOn?(drifts[page]||{}):{};
   for(const k in dp){const Y=k*PS,sy=SY(Y);if(sy<-40||sy>H+10)continue;const d=dp[k];let mx=0;for(let i=0;i<DNB;i++)mx=Math.max(mx,d[i]);if(mx<.5)continue;
-   if(Math.random()<.3)for(let i=1;i<DNB-1;i++)d[i]+=(d[i-1]+d[i+1]-2*d[i])*.04; // снег чуть оседает и выравнивается
    g.beginPath();g.moveTo(SX(0)-2,sy+1);
    for(let i=0;i<DNB;i++){const x0=SX(i*DBW+DBW/2),y0=sy-d[i]*s;if(i===0)g.lineTo(SX(0),sy-d[0]*s*.6);const xn=SX((i+1)*DBW+DBW/2),yn=sy-(i+1<DNB?d[i+1]:d[i]*.6)*s;g.quadraticCurveTo(x0,y0,(x0+xn)/2,(y0+yn)/2)}
    g.lineTo(SX(PW)+2,sy+1);g.closePath();
@@ -2028,6 +2026,19 @@ function decoTick(t){
  g.globalAlpha=1;
  if(!snowOn&&!chunks.length)decoSync();
 }
+// сугробы растут сами по времени, на всех листах одинаково быстро — не зависит от листания, масштаба и числа снежинок на экране.
+// У каждого края листа свой «рельеф»: где-то снег может лечь выше, где-то ниже (как намело ветром), к углам листа — пониже
+const drProf={};let drProfPg=null;
+function driftProf(k){if(drProfPg!==page){drProfPg=page;for(const x in drProf)delete drProf[x]}
+ let p=drProf[k];if(p)return p;p=drProf[k]=new Float32Array(DNB);
+ const w=[0,1,2].map(()=>({f:.6+Math.random()*3,ph:Math.random()*6.28,a:.3+Math.random()}));
+ for(let i=0;i<DNB;i++){const u=i/(DNB-1);let v=0,sa=0;for(const o of w){v+=o.a*Math.sin(u*o.f*6.2832+o.ph);sa+=o.a}v/=sa;
+  const end=Math.min(1,(i+.5)/5,(DNB-i-.5)/5);p[i]=(.58+.42*v)*(.5+.5*end)}return p}
+function driftGrow(dt){const n=sheets(),lam=2.4*dt,mix=Math.min(.1,dt*.5);
+ for(let k=0;k<n;k++){const P=driftProf(k);let d=(drifts[page]||{})[k];
+  if(Math.random()<lam){d=d||driftOf(page,k);const i0=Math.floor(Math.random()*DNB),sg=1.2+Math.random()*2.5,r=Math.ceil(sg*2.5),A=1.6;
+   for(let j=-r;j<=r;j++){const i=i0+j;if(i<0||i>=DNB)continue;const cap=DMAX*P[i];d[i]=Math.min(cap,d[i]+A*Math.exp(-j*j/(2*sg*sg))*Math.max(0,1-d[i]/cap))}drDirty=true}
+  if(d)for(let i=1;i<DNB-1;i++)d[i]+=(d[i-1]+d[i+1]-2*d[i])*mix}} // снег чуть оседает и сглаживается
 function driftRx(pg,dd){ // сугробы от репетитора
  if(typeof pg!=='string'||!dd||typeof dd!=='object')return;drRx=Date.now();const o={};
  for(const k in dd){const a=dd[k];if(!/^\d{1,4}$/.test(k)||!Array.isArray(a)||a.length!==DNB)continue;o[k]=Float32Array.from(a,v=>Math.max(0,Math.min(DMAX,+v||0)))}
