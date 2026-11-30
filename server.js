@@ -691,7 +691,7 @@ async function tgPoll() {
 }
 tgPoll();
 const dmy = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
-setInterval(() => { // напоминание о сроке: накануне, с 15 до 21 по Москве
+setInterval(() => { // напоминание о сроке: накануне, с 15 до 21 по Москве; родителям — если срок прошёл, а домашку не сдали
   const hr = (new Date().getUTCHours() + 3) % 24;
   if (!TG.token || hr < 15 || hr >= 21) return;
   for (const sid in TG.subs) {
@@ -701,6 +701,11 @@ setInterval(() => { // напоминание о сроке: накануне, �
       if (h.st !== 'new' || !h.due || h.rem || h.due - Date.now() > 30 * 3600e3 || h.due < Date.now()) continue;
       h.rem = 1; ch = true;
       tgStudent(sid, w => w === 's' ? '⏰ Напоминание: домашку «' + h.title + '» нужно сдать до ' + dmy(h.due) + '. Если уже решил — не забудь нажать «Сдать на проверку».\n' + TG.site + '/s/' + sid + '?hw=' + h.id : null);
+    }
+    for (const h of H.list) { // срок прошёл, а домашку не сдали — родителям, один раз (только по свежим срокам: за последние 3 дня)
+      if (h.st !== 'new' || !h.due || h.late || h.due > Date.now() || Date.now() - h.due > 3 * 864e5) continue;
+      h.late = 1; ch = true; const sn = (index.students.find(x => x.id === sid) || {}).name || 'Ученик';
+      tgStudent(sid, w => w === 'p' ? '⚠️ ' + sn + ' не сдал(а) вовремя домашку «' + h.title + '» (срок был до ' + dmy(h.due) + ').' : null);
     }
     if (ch) hwSave(sid);
   }
@@ -907,12 +912,12 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
         : '✔️ ' + sn + ': домашка «' + h.title + '» проверена' + sc + '.' + (h.comment ? '\n💬 ' + h.comment : ''));
     } else if (j.t === 'return') {
       h.st = 'new'; h.comment = String(j.comment || h.comment || '').slice(0, 2000);
-      if (j.due !== undefined) { const d = +j.due; h.due = Number.isFinite(d) && d > 0 ? d : null; h.rem = 0; }
+      if (j.due !== undefined) { const d = +j.due; h.due = Number.isFinite(d) && d > 0 ? d : null; h.rem = 0; h.late = 0; }
       const sn = own(sid).name, dd = h.due ? ' Сдать до ' + dmy(h.due) + '.' : '';
       tgStudent(sid, w => w === 's' ? '↩️ Домашку «' + h.title + '» вернули на доработку.' + dd + (h.comment ? '\n💬 ' + h.comment : '') + '\nИсправь и сдай снова: ' + TG.site + '/s/' + sid + '?hw=' + h.id
         : '↩️ ' + sn + ': домашку «' + h.title + '» вернули на доработку.' + dd + (h.comment ? '\n💬 ' + h.comment : ''));
     } else if (j.t === 'due') { // перенести срок сдачи
-      const d = +j.due; h.due = Number.isFinite(d) && d > 0 ? d : null; h.rem = 0;
+      const d = +j.due; h.due = Number.isFinite(d) && d > 0 ? d : null; h.rem = 0; h.late = 0;
       if (h.st === 'new') tgStudent(sid, w => w === 's' ? '📅 Срок домашки «' + h.title + '» ' + (h.due ? 'перенесён: сдать до ' + dmy(h.due) + '.' : 'снят: сдай, когда будет готово.') + '\n' + TG.site + '/s/' + sid + '?hw=' + h.id : null);
     }
     else if (j.t === 'photo-set') { // репетитор повернул фото ученика / сделал на нём пометки — сохраняем вместо прежнего
