@@ -915,6 +915,11 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       const d = +j.due; h.due = Number.isFinite(d) && d > 0 ? d : null; h.rem = 0;
       if (h.st === 'new') tgStudent(sid, w => w === 's' ? '📅 Срок домашки «' + h.title + '» ' + (h.due ? 'перенесён: сдать до ' + dmy(h.due) + '.' : 'снят: сдай, когда будет готово.') + '\n' + TG.site + '/s/' + sid + '?hw=' + h.id : null);
     }
+    else if (j.t === 'photo-set') { // репетитор повернул фото ученика / сделал на нём пометки — сохраняем вместо прежнего
+      const i = h.photos.indexOf(String(j.name)); if (i < 0) return json(res, { error: 'Фото не найдено' });
+      const n = hwImg(sid, j.src, 3e6); if (!n) return json(res, { error: 'Фото не сохранилось' });
+      hwRm(sid, h.photos[i]); h.photos[i] = n;
+    }
     else if (j.t === 'del') {
       h.tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); h.photos.forEach(p => hwRm(sid, p));
       (H.mis || []).forEach(x => { if (x.out === h.id) x.out = null; }); // задача на повторение вернётся в следующую домашку

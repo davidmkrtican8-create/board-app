@@ -1350,6 +1350,46 @@ async function openList(d,sid){
    el('button',{textContent:'Удалить',onclick:async()=>{if(confirm('Удалить домашку «'+h.title+'» вместе с ответами и фото ученика?')&&await post({t:'del',s:sid,id:h.id}))openList(d,sid)}})));
  });
 }
+// фото тетради ученика: повернуть и сделать пометки (перо, текст). Сохраняется вместо исходного фото — ученик видит пометки в своём кабинете
+async function photoEdit(sid,h,name,done){
+ const o=el('div',{className:'dlg'}),b=el('div',{className:'wide'});b.style.maxWidth='1100px';o.append(b);document.body.append(o);
+ const im=new Image();im.src=imgU(sid,name);try{await im.decode()}catch(e){alert('Не получилось открыть фото');o.remove();return}
+ const IW=im.naturalWidth,IH=im.naturalHeight,K=Math.min(1,2200/Math.max(IW,IH));
+ let rot=0,col='#e53935',mode='pen',cur=null,base=null,changed=false;const S=[];
+ const dims=()=>rot%2?[IH,IW]:[IW,IH],U=()=>Math.max(IW,IH)/1000; // U — «единица»: толщина пера и размер текста не зависят от размера фото
+ const cv=el('canvas',{style:'max-width:100%;max-height:68vh;touch-action:none;background:#fff;border-radius:6px;display:block;margin:0 auto;cursor:crosshair'});
+ const drawS=(g,s)=>{g.strokeStyle=g.fillStyle=s.c;g.lineCap=g.lineJoin='round';
+  if(s.t){g.font='bold '+s.w+'px system-ui,sans-serif';g.textBaseline='top';s.t.split('\n').forEach((l,i)=>g.fillText(l,s.x,s.y+i*s.w*1.2));return}
+  g.lineWidth=s.w;g.beginPath();g.moveTo(s.p[0],s.p[1]);if(s.p.length===2)g.lineTo(s.p[0]+.1,s.p[1]);for(let i=2;i<s.p.length;i+=2)g.lineTo(s.p[i],s.p[i+1]);g.stroke()};
+ const mkBase=()=>{const [W,H]=dims();base=el('canvas',{width:Math.round(W*K),height:Math.round(H*K)});const g=base.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,base.width,base.height);
+  g.scale(K,K);g.translate(W/2,H/2);g.rotate(rot*Math.PI/2);g.drawImage(im,-IW/2,-IH/2);cv.width=base.width;cv.height=base.height};
+ const draw=()=>{const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.drawImage(base,0,0);g.setTransform(K,0,0,K,0,0);S.forEach(s=>drawS(g,s))};
+ const turn=dir=>{const [W,H]=dims(),f=dir>0?(x,y)=>[H-y,x]:(x,y)=>[y,W-x]; // пометки поворачиваются вместе с фото
+  S.forEach(s=>{if(s.t){const q=f(s.x,s.y);s.x=q[0];s.y=q[1]}else for(let i=0;i<s.p.length;i+=2){const q=f(s.p[i],s.p[i+1]);s.p[i]=q[0];s.p[i+1]=q[1]}});
+  rot=(rot+dir+4)%4;changed=true;mkBase();draw()};
+ const pos=e=>{const r=cv.getBoundingClientRect(),[W,H]=dims();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};
+ cv.onpointerdown=e=>{e.preventDefault();const q=pos(e);
+  if(mode==='text'){const t=prompt('Текст пометки:');if(t&&t.trim()){S.push({t:t.trim(),x:q[0],y:q[1],c:col,w:36*U()});changed=true;draw()}return}
+  cur={p:q.slice(),c:col,w:5*U()};S.push(cur);changed=true;try{cv.setPointerCapture(e.pointerId)}catch(err){}draw()};
+ cv.onpointermove=e=>{if(!cur)return;const q=pos(e);cur.p.push(q[0],q[1]);draw()};
+ cv.onpointerup=cv.onpointercancel=()=>{cur=null};
+ const bt=(t,ti,f)=>el('button',{textContent:t,title:ti,onclick:f});
+ const tools=el('div',{className:'row'}),mb={};
+ const setMode=m=>{mode=m;for(const k in mb)mb[k].classList.toggle('pri',k===m);cv.style.cursor=m==='text'?'text':'crosshair'};
+ mb.pen=bt('✏️ Перо','Рисовать пометки',()=>setMode('pen'));mb.text=bt('T Текст','Нажмите на фото и введите текст',()=>setMode('text'));
+ const cb={};[['#e53935','Красный'],['#2e7d32','Зелёный'],['#1565c0','Синий']].forEach(([c,n])=>{cb[c]=el('button',{title:n,style:'width:28px;height:28px;border-radius:50%;padding:0;background:'+c+';border:3px solid '+(c===col?'var(--tx)':'transparent'),
+  onclick:()=>{col=c;for(const k in cb)cb[k].style.borderColor=k===col?'var(--tx)':'transparent'}})});
+ tools.append(bt('⟲','Повернуть влево',()=>turn(-1)),bt('⟳','Повернуть вправо',()=>turn(1)),mb.pen,mb.text,...Object.values(cb),
+  bt('↶ Отменить','Убрать последнюю пометку',()=>{if(S.length){S.pop();draw()}}),el('span',{className:'grow'}));
+ const save=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{
+  if(!changed&&!S.length){o.remove();return}
+  save.disabled=true;save.textContent='Сохраняю…';draw();let src=cv.toDataURL('image/jpeg',.88);
+  for(let k=.8;src.length>2.4e6&&k>.2;k*=.8){const c2=el('canvas',{width:Math.round(cv.width*k),height:Math.round(cv.height*k)});c2.getContext('2d').drawImage(cv,0,0,c2.width,c2.height);src=c2.toDataURL('image/jpeg',.85)}
+  const r=await post({t:'photo-set',s:sid,id:h.id,name,src});if(!r){save.disabled=false;save.textContent='Сохранить';return}o.remove();done&&done()}});
+ b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Фото решения — повернуть и сделать пометки'}),save,bt('Закрыть','Без сохранения',()=>{if(S.length&&!confirm('Закрыть без сохранения? Пометки пропадут.'))return;o.remove()})),
+  tools,cv,el('div',{className:'mut',textContent:'Пометки увидит ученик в своём кабинете: фото сохранится с ними (и повёрнутым).'}));
+ setMode('pen');mkBase();draw();
+}
 async function openOne(d,sid,id){
  const L=await load(sid),h=L&&L.find(x=>x.id===id);if(!h)return openList(d,sid);
  d.b.innerHTML='';
@@ -1382,7 +1422,8 @@ async function openOne(d,sid,id){
  if(h.board)sol.append(el('button',{textContent:'Открыть доску с решением',onclick:()=>{d.close();C().open(sid,'#p='+h.board)}}));
  if(!h.board&&!h.photos.length)sol.append(el('span',{className:'mut',textContent:'Ни доски, ни фото пока нет.'}));
  d.b.append(sol);
- if(h.photos.length){const ph=el('div',{className:'phs'});h.photos.forEach(p=>{const im=el('img',{src:imgU(sid,p)});im.onclick=()=>window.open(im.src);ph.append(im)});d.b.append(ph)}
+ if(h.photos.length){const ph=el('div',{className:'phs'});h.photos.forEach(p=>{const im=el('img',{src:imgU(sid,p),title:'Открыть: повернуть, сделать пометки'});im.onclick=()=>photoEdit(sid,h,p,()=>openOne(d,sid,id));
+  ph.append(el('div',{style:'display:flex;flex-direction:column;gap:4px;align-items:center'},im,el('button',{textContent:'✏️ Пометки',style:'font-size:12px;padding:2px 8px',onclick:()=>im.onclick()})))});d.b.append(ph)}
  const cm=el('textarea',{value:h.comment||'',placeholder:'Комментарий ученику (необязательно)'});d.b.append(cm);
  const pack=()=>{const m={};for(const k in marks)if(marks[k]===0||marks[k]===1)m[k]=marks[k];return m};
  d.b.append(el('div',{className:'row'},
