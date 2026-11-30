@@ -1363,7 +1363,8 @@ cv.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button===2&&!erBtn)return;
  // нижняя кнопка стилуса — «стрелка» на время: двигать картинки, задачи, фигуры, записи. Драйвер присылает её как среднюю кнопку:
  // у пера (buttons&4) или «мышью» сразу после того, как перо было над доской (обычная средняя кнопка мыши по-прежнему листает)
- const mvBtn=!viewOnly&&!erBtn&&((e.pointerType==='pen'&&!!(e.buttons&4))||(e.pointerType==='mouse'&&e.button===1&&performance.now()-lastPenT<800));
+ const mvBtn=!viewOnly&&!erBtn&&((e.pointerType==='pen'&&!!(e.buttons&4))||(e.pointerType==='mouse'&&e.button===1&&performance.now()-lastPenT<5000));
+ if(mvBtn)lastPenT=performance.now(); // пока тянут нижней кнопкой, драйвер присылает «мышь», а не перо: следующее нажатие (внутри рамки) — тоже стилус
  let tbWas=false;if(tbox&&e.target===cv){closeText();tbWas=true} // щелчок мимо текста — только закончить ввод (без точки)
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;try{localStorage.setItem('penSeen','1')}catch(_){}} // запоминаем: на этом планшете есть стилус
@@ -1455,7 +1456,8 @@ cv.addEventListener('pointerdown',e=>{
 });
 cv.addEventListener('pointermove',e=>{
  lastAct=Date.now();
- if(e.pointerType==='pen'){lastPenT=performance.now();if(penEr!==!!(e.buttons&34)){penEr=!penEr;ovRq()}} // зажали кнопку стилуса над доской — кружок показывает ластик
+ if(e.pointerType==='pen'){lastPenT=performance.now();if(penEr!==!!(e.buttons&34)){penEr=!penEr;ovRq()}}
+ else if(e.pointerType==='mouse'&&(e.buttons&4)&&cur)lastPenT=performance.now(); // долго тянут нижней кнопкой стилуса — «режим пера» не кончается // зажали кнопку стилуса над доской — кружок показывает ластик
  if(e.pointerType!=='touch'){const r=rectO||(rectO=rg.getBoundingClientRect());ptr={x:e.clientX-r.left,y:e.clientY-r.top};if(!cur||cur.erasing||cur.sweep!==undefined||cur.k==='pen'||cur.k==='ers'||cur.k==='hl')ovRq();sendCursor(e)} // кружок-курсор — раз за кадр, а не на каждую из сотен точек пера
  if(e.pointerType==='touch'&&cur&&curPen)return; // пишет стилус — движения ладони ничего не двигают
  if(e.pointerType==='touch'&&ptrs.has(e.pointerId)){
