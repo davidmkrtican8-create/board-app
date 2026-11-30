@@ -1560,6 +1560,8 @@ function end(e){
  if(s.axres){const sk=(strokes[page]||{})[s.axres];if(sk)send({t:'stroke',page:page,stroke:clean(sk)});return}
  if(s.rsz){const sk=(strokes[page]||{})[s.rsz];if(sk)send({t:'stroke',page:page,stroke:clean(sk)});redraw();return}
  if(s.rot){const sk=(strokes[page]||{})[s.rot];if(sk)send({t:'strokeset',page:page,id:s.rot,pts:sk.pts,a:sk.a||0});setTimeout(()=>{$('st').textContent=peersTxt},1200);return}
+ if(s.mv&&images[page][s.mv]){const g=images[page][s.mv],r0=s.r0; // положили картинку на записи (или растянули на них) — эти записи под картинкой, с ней не поедут
+  markUnder(s.mv,[g.x,g.y,g.w,g.h],(id,sk)=>s.size?!!r0&&inRect(sk,r0,2):!!(s.os&&s.os[id]))} /* растянули — то, что уже было на картинке, остаётся её; перенесли — что ехало с ней, остаётся её */
  if(s.mv){const g=images[page][s.mv];if(isTC(s.mv)&&s.size)setTimeout(()=>{$('st').textContent=peersTxt},1500);send({t:'imgset',page:page,id:s.mv,x:r2(g.x),y:r2(g.y),w:r2(g.w),h:r2(g.h)});
   if(s.os){const ps=strokes[page]||{};for(const id in s.os)if(ps[id])send({t:'strokeset',page:page,id:id,pts:ps[id].pts})}if(s.guides&&s.guides.length)redraw();return}
  if(s.exitTap&&(s.k==='pen'||s.k==='hl'||s.k==='ers')&&curTr<6&&s.pts.length<=6){pf=null;clearLive();redraw();return} // касание только вышло из правки — без точки
@@ -1602,8 +1604,13 @@ function tcSnap(c,g,p){const C=24,ims=images[page]||{};
  return G}
 // время создания по номеру объекта: newId() — время в base36 (8 знаков), у задач из кабинета приставка tk, у окружности №13 — tc; у других номеров время неизвестно
 function idT(id){const m=/^(?:tk|tc)?([0-9a-z]{8})/.exec(String(id)),v=m?parseInt(m[1],36):NaN;return v>1.6e12&&v<Date.now()+2*864e5?v:null}
-function carryStart(c){const g=(images[page]||{})[c.mv];if(!g)return;const ps=strokes[page]||{},t=2,ti=idT(c.mv);c.os={};c.o0=[g.x,g.y];
- for(const id in ps){const sk=ps[id];if(!sk.pts||sk._hide)continue;
+// какие записи лежали под картинкой, когда её вставили или положили на них: они не едут с картинкой (не зависит от часов на устройствах)
+const underOf={};
+const inRect=(sk,r,t)=>{const b=bbox(sk);return b[0]>=r[0]-t&&b[1]>=r[1]-t&&b[2]<=r[0]+r[2]+t&&b[3]<=r[1]+r[3]+t};
+function markUnder(iid,r,skip){const ps=strokes[page]||{},u=underOf[iid]||(underOf[iid]=new Set());
+ for(const id in ps){const sk=ps[id];if(sk.pts&&!sk._hide&&!(skip&&skip(id,sk))&&inRect(sk,r,2))u.add(id)}}
+function carryStart(c){const g=(images[page]||{})[c.mv];if(!g)return;const ps=strokes[page]||{},t=2,ti=idT(c.mv),un=underOf[c.mv];c.os={};c.o0=[g.x,g.y];c.r0=[g.x,g.y,g.w,g.h];
+ for(const id in ps){const sk=ps[id];if(!sk.pts||sk._hide||(un&&un.has(id)))continue;
   if(ti!=null){const ts=idT(id);if(ts!=null&&ts<ti)continue} /* записи, сделанные ДО картинки (картинку положили поверх), остаются на месте */const b=bbox(sk);if(b[0]>=g.x-t&&b[1]>=g.y-t&&b[2]<=g.x+g.w+t&&b[3]<=g.y+g.h+t)c.os[id]=sk.pts.slice()}
  if(!Object.keys(c.os).length)c.os=null}
 function carryMove(c){if(!c.os)return;const g=images[page][c.mv],dx=g.x-c.o0[0],dy=g.y-c.o0[1],ps=strokes[page]||{};
@@ -1612,6 +1619,7 @@ function carryMove(c){if(!c.os)return;const g=images[page][c.mv],dx=g.x-c.o0[0],
 cv.addEventListener('pointerdown',()=>{const c=cur;if(!c||c._eb)return; // начало переноса/поворота/растягивания — запоминаем «как было» для Ctrl+Z
  const sid=c.mvs||c.rot||c.axres||c.orbit||c.rsz;
  if(c.mv&&!c.size)carryStart(c);
+ if(c.mv&&c.size){const g=(images[page]||{})[c.mv];if(g)c.r0=[g.x,g.y,g.w,g.h]}
  if(c.mv&&c.size&&isTC(c.mv)){const g=(images[page]||{})[c.mv];if(g)c.cc=[g.x+g.w/2,g.y+g.h/2]} // окружность растягивается от центра — центр на месте // записи поверх картинки едут вместе с ней (как в Miro)
  if(sid)c._eb=edSnap([sid],[]);else if(c.mv)c._eb=edSnap(Object.keys(c.os||{}),[c.mv]);else if(c.gmv||c.gsz)c._eb=edSnap(Object.keys(c.os||{}),Object.keys(c.oi||{}));
  if(c._eb)c._ep=page});
@@ -1664,6 +1672,7 @@ function placeImage(im,task,gap,fixId){
  }
  mine.push({page:page,id:iid});redo=[];
  send({t:'image',page:page,img:{id:iid,src:src,x:r2(x),y:r2(y),w:r2(dw),h:r2(dh)}});
+ markUnder(iid,[x,y,dw,dh]); // вставили поверх написанного — эти записи остаются на листе, когда картинку двигают
  editImg=iid;redraw(); // сразу режим правки: можно подвинуть и изменить размер
 }
 const MAXIMG=300; // столько картинок на одной доске принимает сервер (картинки лежат отдельными файлами, доска от них не тяжелеет)
