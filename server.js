@@ -142,6 +142,7 @@ function apply(s, op) {
         if (kind === 'solid' && (!SOLIDS.includes(j.t) || !Number.isFinite(+j.y) || !Number.isFinite(+j.p))) return false;
         o.s = k.s;
       }
+      if (kind === 'line' && k.d) o.d = 1; // пунктирная линия
       if (['line', 'arrow', 'rect', 'ellipse', 'poly', 'shape'].includes(kind) && Number.isFinite(+k.a) && +k.a) o.a = num(k.a, -7, 7, 0); // поворот фигуры, радианы
       if (kind === 'pen' && Array.isArray(k.pr) && k.pr.length === pts.length / 2 && k.pr.every(v => typeof v === 'number' && v >= 0 && v <= 1)) o.pr = k.pr.map(v => Math.round(v * 100) / 100); // нажим пера
       (st[op.page] = st[op.page] || {})[k.id] = o;

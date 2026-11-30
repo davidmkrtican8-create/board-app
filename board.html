@@ -370,7 +370,7 @@ function onLive(o){ // черновик чужой линии, пока её р�
   if(i0===0&&pts.length<L.pts.length)return; // устаревшее сообщение
   for(let j=0;j<pts.length;j++)L.pts[i0+j]=pts[j];
   if(pr){L.pr=L.pr||[];for(let j=0;j<pr.length;j++)L.pr[i0/2+j]=pr[j]}
- }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,c:o.c,w:o.w,pts:pts.slice(),pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
+ }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,d:o.d?1:0,c:o.c,w:o.w,pts:pts.slice(),pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
  if(ovLive(live[o.from]))ovRq();else rd(true); // чужое перо/маркер — на верхнем прозрачном слое: доска под ним не перерисовывается (одновременное письмо не тормозит)
 }
 const ovLive=L=>!!L&&(L.k==='pen'||L.k==='hl');
@@ -505,6 +505,7 @@ function drawStroke0(s){
   }else if(k==='rect')ctx.rect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0));
   else ctx.ellipse((x0+x1)/2,(y0+y1)/2,Math.abs(x1-x0)/2+.01,Math.abs(y1-y0)/2+.01,0,0,6.2832);
  }
+ if(s.d&&k==='line'){const L=Math.max(5,s.w*3),G=Math.max(4,s.w*2.2);ctx.setLineDash([L,G+s.w]);ctx.stroke();ctx.setLineDash([]);return} // пунктир: промежуток с учётом круглых концов штриха
  ctx.stroke();
 }
 // поворот фигур: угол a (радианы) вокруг центра рамки точек
@@ -883,7 +884,7 @@ function drawOverlay(){
   c.lineWidth=1;c.strokeStyle='rgba(0,0,0,.8)';if(er)c.setLineDash([4,3]);c.beginPath();c.arc(ptr.x,ptr.y,r,0,6.2832);c.stroke();c.setLineDash([]);
  }
 }
-const ringTools=['hl','pen','line','arrow','rect','ellipse','er','ers'];
+const ringTools=['hl','pen','line','dline','arrow','rect','ellipse','er','ers'];
 function setCursor(){const t=tool();cv.style.cursor=(space||t==='hand'||viewOnly)?'grab':(S.ring&&ringTools.includes(t))?'none':t==='text'?'text':t==='mv'?'default':'crosshair'}
 // ---------- папки для досок: доска лежит в папке, если у неё есть f (id папки); раскладывает только преподаватель ----------
 const fOpenKey='fopen:'+room;let fOpen=(()=>{try{return JSON.parse(localStorage.getItem(fOpenKey)||'{}')||{}}catch(e){return {}}})();
@@ -1246,7 +1247,7 @@ function adjust(p){ // после привязки фигуру можно тя�
   cur.pts=q.map((v,i)=>r2((i%2?cy:cx)+(v-(i%2?cy:cx))*f));
  }
  rd();const t=Date.now();
- if(t-lastEmit>80){lastEmit=t;send({t:'live',page:page,k:cur.k,c:cur.c,w:cur.w,pts:cur.pts,a:cur.a})}
+ if(t-lastEmit>80){lastEmit=t;send({t:'live',page:page,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts,a:cur.a})}
 }
 function snapNow(){
  if(!cur||cur.k!=='pen'||cur.erasing||cur.mv||cur.mvs)return;
@@ -1254,7 +1255,7 @@ function snapNow(){
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
  cur.base={k:cur.k,pts:q.slice(),p:bp,a:cur.a};redraw();
- send({t:'live',page:page,k:cur.k,c:cur.c,w:cur.w,pts:cur.pts,a:cur.a});
+ send({t:'live',page:page,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts,a:cur.a});
 }
 
 // ---------- поиск объектов под курсором ----------
@@ -1295,7 +1296,7 @@ function eraseAt(x,y){
 }
 function imgAt(x,y){const ims=images[page]||{};let f=null;
  for(const id in ims){const g=ims[id];if(x>=g.x&&x<=g.x+g.w&&y>=g.y&&y<=g.y+g.h)f=id}return f}
-const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.s!==undefined)r.s=o.s;if(o.pr)r.pr=o.pr;if(o.a)r.a=o.a;return r};
+const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr)r.pr=o.pr;if(o.a)r.a=o.a;return r};
 function addObj(o){ // добавить свой объект на доску (штрих, текст, оси)
  (strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});redraw();
 }
@@ -1436,6 +1437,7 @@ cv.addEventListener('pointerdown',e=>{
  cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,pr:(e.pointerType==='pen'&&S.prs)?[pn(e)]:null,sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='hl'?{id:newId(),k:'hl',pts:[p[0],p[1]],c:hlC(),w:hlW(),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='ers'?{id:newId(),k:'ers',pts:[p[0],p[1]],c:'#000000',w:ersW()}
+    :t==='dline'?{id:newId(),k:'line',d:1,pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('sh:')?{id:newId(),k:'shape',s:t.slice(3),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify({t:t.slice(3),y:-.6,p:.35,l:0}),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
@@ -1534,7 +1536,7 @@ cv.addEventListener('pointermove',e=>{
  if(n-lastEmit>35){lastEmit=n;const inc=cur.k==='pen'||cur.k==='hl'||cur.k==='ers';
   // перо/маркер/ластик: шлём только новые точки (и иногда всю линию — на случай потерянного сообщения)
   cur.ns=(cur.ns||0)+1;const i0=inc&&cur.sent&&cur.ns%10?Math.max(0,cur.sent-2):0;cur.sent=cur.pts.length;
-  send({t:'live',page:page,id:cur.id,i0:i0,k:cur.k,c:cur.c,w:cur.w,pts:cur.pts.slice(i0),pr:cur.pr?cur.pr.slice(i0/2):undefined,s:cur.s})}
+  send({t:'live',page:page,id:cur.id,i0:i0,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts.slice(i0),pr:cur.pr?cur.pr.slice(i0/2):undefined,s:cur.s})}
 });
 function end(e){
  if(e.pointerType==='pen')penUpT=performance.now();
@@ -1572,7 +1574,7 @@ function end(e){
   if(s.pr){const mn=Math.min(...s.pr),mx=Math.max(...s.pr);if(mx-mn<.06||s.pr.length!==s.pts.length/2)s.pr=null;else s.pr=s.pr.map(v=>Math.round(v*100)/100)}
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
- const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
+ const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
  if(s.snapped||canRot(o)||o.k==='solid')editStroke=s.id; // новую фигуру сразу можно двигать и вращать
  // отрыв пера: вся линия, кроме кончика, уже на холсте — дорисовываем кончик вместо полной перерисовки доски
  const fk=page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.height+'|'+dark+'|'+s.id;
@@ -2714,7 +2716,7 @@ function updTools(){
  document.querySelectorAll('#shp .it').forEach(b=>b.classList.toggle('on',b.dataset.v===t));
 }
 const SHAPE_MENU=[
- ['Линии',[['line','Линия'],['arrow','Стрелка']]],
+ ['Линии',[['line','Линия'],['dline','Пунктир'],['arrow','Стрелка']]],
  ['Плоские фигуры',[['rect','Прямо­угольник'],['sh:square',SHP.square],['sh:circle',SHP.circle],['ellipse','Эллипс'],['sh:tri',SHP.tri],['sh:rtri',SHP.rtri],['sh:para',SHP.para],['sh:trap',SHP.trap],['sh:rhomb',SHP.rhomb],['sh:hex',SHP.hex]]],
  ['Объёмные — можно вращать',[['3d:cube',SOLID_NAMES.cube],['3d:box',SOLID_NAMES.box],['3d:prism',SOLID_NAMES.prism],['3d:pyr',SOLID_NAMES.pyr],['3d:tetra',SOLID_NAMES.tetra],['3d:cyl',SOLID_NAMES.cyl],['3d:cone',SOLID_NAMES.cone],['3d:sphere',SOLID_NAMES.sphere]]],
  ['Графики',[['plot','График функции…'],['axes','Координат­ная плоскость'],['trig','Тригоно­метри­ческая окружность'],['trign','Окружность без подписей углов'],['trigt','Окружность с осями tg и ctg'],['trig4','Окружность для №13: радиус 4 клетки, без фона']]]
@@ -2798,8 +2800,8 @@ function shapeIcon(v,c,col){ // маленькая картинка фигуры
    ctx.globalAlpha=1;ctx.strokeStyle='#1565c0';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<=40;i++){const X=8+i,Y=34-((i-20)/8)**2*3.2;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke();return}
   if(v.startsWith('3d:')){drawStroke({k:'solid',s:JSON.stringify({t:v.slice(3),y:-.6,p:.35}),pts:[11,3,45,37],c:col,w:1.4});return}
   const n=v.startsWith('sh:')?v.slice(3):null,R=n&&RATIO[n];let bw=44,bh=30;if(R){bh=Math.min(30,44*R);bw=bh/R}
-  const x=(W-bw)/2,y=(H-bh)/2,pts=v==='line'||v==='arrow'?[x,y+bh,x+bw,y]:[x,y,x+bw,y+bh];
-  drawStroke(n?{k:'shape',s:n,pts:pts,c:col,w:1.5}:{k:v,pts:pts,c:col,w:1.6});
+  const x=(W-bw)/2,y=(H-bh)/2,pts=v==='line'||v==='dline'||v==='arrow'?[x,y+bh,x+bw,y]:[x,y,x+bw,y+bh];
+  drawStroke(n?{k:'shape',s:n,pts:pts,c:col,w:1.5}:v==='dline'?{k:'line',d:1,pts:pts,c:col,w:1.6}:{k:v,pts:pts,c:col,w:1.6});
  }finally{ctx=keep}
 }
 function buildShapeMenu(){
