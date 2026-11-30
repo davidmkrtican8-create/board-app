@@ -344,7 +344,7 @@ const HLC=[['#ffe600','Жёлтый'],['#5ee35e','Зелёный'],['#ff6fb5','�
 const hlW=()=>(HLW[S.hlw]||HLW.m)[0],hlC=()=>(HLC.find(x=>x[0]===S.hlc)||HLC[0])[0];
 const PENW=[1,2,3,4,5.5,7,9,11.5,14,18],TXTW=[18,24,30,36,42,50,60,72,86,100];
 const lvl=()=>Math.max(1,Math.min(10,+S.wl||4))-1,penW=()=>PENW[lvl()],textSize=()=>TXTW[lvl()];
-let penEr=false,lastPenT=0; // зажата кнопка стилуса (ластик на время); когда последний раз было перо над доской
+let penEr=false,lastPenT=0,midHeld=null; // зажата кнопка стилуса (ластик на время); когда последний раз было перо над доской
 const isEr=t=>t==='er'||t==='ers',ersTool=()=>S.ers==='obj'?'er':'ers',ersW=()=>+S.ers||25;
 bg=S.bg;
 const DARKMAP={'#1a1a1a':'#f1eef8','#d32f2f':'#ff6b6b','#1565c0':'#6aa8ff','#2e7d32':'#5fd068','#ef6c00':'#ffa040','#7b1fa2':'#d28bf0'};
@@ -1364,7 +1364,8 @@ cv.addEventListener('pointerdown',e=>{
  // нижняя кнопка стилуса — «стрелка» на время: двигать картинки, задачи, фигуры, записи. Драйвер присылает её как среднюю кнопку:
  // у пера (buttons&4) или «мышью» сразу после того, как перо было над доской (обычная средняя кнопка мыши по-прежнему листает)
  const mvBtn=!viewOnly&&!erBtn&&((e.pointerType==='pen'&&!!(e.buttons&4))||(e.pointerType==='mouse'&&e.button===1&&performance.now()-lastPenT<5000));
- if(mvBtn)lastPenT=performance.now(); // пока тянут нижней кнопкой, драйвер присылает «мышь», а не перо: следующее нажатие (внутри рамки) — тоже стилус
+ if(e.pointerType==='pen'&&midHeld!==null&&!mvBtn)return; // нижняя кнопка зажата, а перо коснулось планшета — это тот же перенос, не рисуем и рамку не сбрасываем
+ if(mvBtn){midHeld=e.pointerId;lastPenT=performance.now()} // пока тянут нижней кнопкой, драйвер присылает «мышь», а не перо: следующее нажатие (внутри рамки) — тоже стилус
  let tbWas=false;if(tbox&&e.target===cv){closeText();tbWas=true} // щелчок мимо текста — только закончить ввод (без точки)
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;try{localStorage.setItem('penSeen','1')}catch(_){}} // запоминаем: на этом планшете есть стилус
@@ -1550,6 +1551,7 @@ cv.addEventListener('pointermove',e=>{
   send({t:'live',page:page,id:cur.id,i0:i0,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts.slice(i0),pr:cur.pr?cur.pr.slice(i0/2):undefined,s:cur.s})}
 });
 function end(e){
+ if(midHeld!==null&&(e.pointerId===midHeld||(e.pointerType==='mouse'&&e.button===1)))midHeld=null;
  if(e.pointerType==='pen')penUpT=performance.now();
  if(e.pointerType==='touch'){ptrs.delete(e.pointerId);if(ptrs.size<2)gest=null}
  if(pan&&pan.id===e.pointerId){pan=null;setCursor();return}
@@ -1601,6 +1603,22 @@ function end(e){
  addObj(o);
 }
 cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+// страховка: отпустили нижнюю кнопку стилуса вне доски или доска пропустила это — перо не должно «залипнуть» в переносе
+document.addEventListener('mouseup',e=>{if(e.button===1)midHeld=null},true);
+document.addEventListener('pointermove',e=>{if(midHeld!==null&&e.pointerType==='mouse'&&!(e.buttons&4))midHeld=null},true);
+window.addEventListener('blur',()=>{midHeld=null});
+// журнал нажатий стилуса (для разбора кнопок планшета): открыть доску с ?ptrlog — внизу слева видно, что присылает драйвер
+if(/[?&]ptrlog\b/.test(location.search)){
+ const box=document.createElement('div');box.style.cssText='position:fixed;left:8px;bottom:8px;z-index:9999;background:rgba(0,0,0,.82);color:#9f9;font:11px/1.35 ui-monospace,monospace;padding:6px 8px;border-radius:8px;max-width:440px;pointer-events:auto;white-space:pre';
+ const pre=document.createElement('div'),cp=document.createElement('button');cp.textContent='📋 Скопировать журнал';cp.style.cssText='margin-top:4px;font:12px system-ui';
+ box.append(pre,cp);document.body.appendChild(box);const L=[];let lastKey='';
+ const add=t=>{L.push(((performance.now()/1000)%1000).toFixed(2)+' '+t);if(L.length>400)L.shift();pre.textContent=L.slice(-22).join('\n')};
+ cp.onclick=()=>{const t=L.join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{cp.textContent='✓ Скопировано'},()=>prompt('Журнал:',t))};
+ const f=e=>{const k=e.type+e.pointerType+e.button+e.buttons;if(e.type==='pointermove'&&k===lastKey)return;lastKey=k; // движения пишем только когда меняются кнопки
+  add(e.type.replace('pointer','').padEnd(6)+' '+String(e.pointerType).padEnd(5)+' id'+e.pointerId+' btn'+e.button+' btns'+e.buttons+(e.type==='pointerdown'?' midHeld='+midHeld+' tool='+tool():''))};
+ ['pointerdown','pointerup','pointercancel','pointermove'].forEach(t=>cv.addEventListener(t,f,true));
+ ['mousedown','mouseup','auxclick','contextmenu'].forEach(t=>document.addEventListener(t,e=>add(t+' btn'+e.button+' btns'+e.buttons),true));
+}
 // что написано поверх картинки (линия целиком внутри неё) — переносится вместе с картинкой
 // окружность для №13: центр всегда на пересечении линий клетки (видны направляющие через центр), радиус — целое число клеток; Alt — без прилипания
 const isTC=id=>/^tc/.test(id||'');
