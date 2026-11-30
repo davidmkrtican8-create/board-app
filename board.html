@@ -1430,7 +1430,7 @@ cv.addEventListener('pointerdown',e=>{
  if(t==='er'){cur={erasing:1,gone:[],le:p};eraseAt(p[0],p[1]);return}
  if(t==='text'){const id=strokeAt(p[0],p[1],true,true);openText(id?strokes[page][id].pts[0]:p[0],id?strokes[page][id].pts[1]:p[1],id);return}
  if(t==='mv'){ // двигать: внутри выделенной области — тащим всё сразу; потом фигуры/линии/текст, картинки; пустое место — рамка выделения
-  if(msel){
+  if(msel&&!mvBtn){
    const gc=gszAt(p);if(gc){cur=gszStart(gc,p);return}
    if(inBox(msel.box,p[0],p[1])){const ps=strokes[page]||{},ims=images[page]||{};cur={gmv:1,sx:p[0],sy:p[1],os:{},oi:{},ob:msel.box.slice()};
     msel.ids.forEach(id=>{if(ps[id])cur.os[id]=ps[id].pts.slice()});msel.imgs.forEach(id=>{if(ims[id])cur.oi[id]=[ims[id].x,ims[id].y]});return}
@@ -1441,6 +1441,7 @@ cv.addEventListener('pointerdown',e=>{
   if(sid){const sk=strokes[page][sid];editImg=null;editStroke=sid;cur={mvs:sid,sx:p[0],sy:p[1],orig:sk.pts.slice()};redraw();return}
   const iid=imgAt(p[0],p[1]);
   if(iid){const g=images[page][iid];editStroke=null;editImg=iid;cur={mv:iid,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};redraw();return}
+  if(mvBtn){editImg=null;editStroke=null;redraw();return} // нижняя кнопка стилуса — только хватать картинки и фигуры, рамку выделения не рисуем
   editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
