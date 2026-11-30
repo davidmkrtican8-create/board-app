@@ -344,6 +344,7 @@ const HLC=[['#ffe600','Жёлтый'],['#5ee35e','Зелёный'],['#ff6fb5','�
 const hlW=()=>(HLW[S.hlw]||HLW.m)[0],hlC=()=>(HLC.find(x=>x[0]===S.hlc)||HLC[0])[0];
 const PENW=[1,2,3,4,5.5,7,9,11.5,14,18],TXTW=[18,24,30,36,42,50,60,72,86,100];
 const lvl=()=>Math.max(1,Math.min(10,+S.wl||4))-1,penW=()=>PENW[lvl()],textSize=()=>TXTW[lvl()];
+let penEr=false; // зажата кнопка стилуса (ластик на время)
 const isEr=t=>t==='er'||t==='ers',ersTool=()=>S.ers==='obj'?'er':'ers',ersW=()=>+S.ers||25;
 bg=S.bg;
 const DARKMAP={'#1a1a1a':'#f1eef8','#d32f2f':'#ff6b6b','#1565c0':'#6aa8ff','#2e7d32':'#5fd068','#ef6c00':'#ffa040','#7b1fa2':'#d28bf0'};
@@ -879,7 +880,7 @@ function drawOverlay(){
   }
  }
  if(ptr&&S.ring&&!viewOnly&&ringTools.includes(tool())&&!space&&cv.style.cursor==='none'){ // кружок пера — только там, где нет обычного курсора (над картинкой в правке — стрелки «перенести», кружок поверх них путал)
-  const t=tool(),er=t==='er',r=er?erR()*view.s:t==='ers'?Math.max(3,ersW()*view.s/2):t==='hl'?Math.max(3,hlW()*view.s/2):Math.max(3,penW()*view.s/2);
+  const t=penEr&&!viewOnly?ersTool():tool(),er=t==='er',r=er?erR()*view.s:t==='ers'?Math.max(3,ersW()*view.s/2):t==='hl'?Math.max(3,hlW()*view.s/2):Math.max(3,penW()*view.s/2);
   c.lineWidth=2;c.strokeStyle='rgba(255,255,255,.95)';c.beginPath();c.arc(ptr.x,ptr.y,r+1,0,6.2832);c.stroke();
   c.lineWidth=1;c.strokeStyle='rgba(0,0,0,.8)';if(er)c.setLineDash([4,3]);c.beginPath();c.arc(ptr.x,ptr.y,r,0,6.2832);c.stroke();c.setLineDash([]);
  }
@@ -1356,7 +1357,10 @@ function flushCursor(){
 }
 cv.addEventListener('pointerdown',e=>{
  rectC=rectO=null;e.preventDefault();
- if(e.pointerType==='mouse'&&e.button===2)return;
+ // кнопка на стилусе (XP-Pen, Wacom…) или обратный конец пера — стираем, пока кнопка зажата; правая кнопка мыши — тоже ластик
+ // (драйвер планшета часто присылает кнопку стилуса как правый щелчок мыши)
+ const erBtn=!viewOnly&&((e.pointerType==='pen'&&!!(e.buttons&34))||(e.pointerType==='mouse'&&e.button===2));
+ if(e.pointerType==='mouse'&&e.button===2&&!erBtn)return;
  let tbWas=false;if(tbox&&e.target===cv){closeText();tbWas=true} // щелчок мимо текста — только закончить ввод (без точки)
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;try{localStorage.setItem('penSeen','1')}catch(_){}} // запоминаем: на этом планшете есть стилус
@@ -1379,7 +1383,7 @@ cv.addEventListener('pointerdown',e=>{
   if(ptrs.size>2)return;
  }
  if(!page)return;
- const t=tool();
+ const t=erBtn?ersTool():tool();
  {const dk=driftAt(pos(e));if(dk!==null&&t!=='hand'&&!space&&!viewOnly){cur={sweep:dk};curPid=e.pointerId;driftSweep(cur,pos(e));return}} // по сугробу — смахнуть снег
  { // двойное касание/щелчок по тексту любым инструментом — дописать или исправить его (раньше только инструментом «Т»)
   const nw=performance.now(),lt=lastTap;lastTap={t:nw,x:e.clientX,y:e.clientY};
@@ -1447,6 +1451,7 @@ cv.addEventListener('pointerdown',e=>{
 });
 cv.addEventListener('pointermove',e=>{
  lastAct=Date.now();
+ if(e.pointerType==='pen'&&penEr!==!!(e.buttons&34)){penEr=!penEr;ovRq()} // зажали кнопку стилуса над доской — кружок показывает ластик
  if(e.pointerType!=='touch'){const r=rectO||(rectO=rg.getBoundingClientRect());ptr={x:e.clientX-r.left,y:e.clientY-r.top};if(!cur||cur.erasing||cur.sweep!==undefined||cur.k==='pen'||cur.k==='ers'||cur.k==='hl')ovRq();sendCursor(e)} // кружок-курсор — раз за кадр, а не на каждую из сотен точек пера
  if(e.pointerType==='touch'&&cur&&curPen)return; // пишет стилус — движения ладони ничего не двигают
  if(e.pointerType==='touch'&&ptrs.has(e.pointerId)){
