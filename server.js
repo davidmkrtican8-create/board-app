@@ -840,16 +840,17 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
     const H = hwOf(sid), h = H.list.find(x => x.id === j.id);
     if (j.t === 'draft' || j.t === 'draft-del') { // сохранить / удалить черновик; картинки уже сохранённых задач не пересылаются заново
       const old = H.draft || { tasks: [] }, keep = new Set();
-      if (j.t === 'draft-del') { old.tasks.forEach(t => hwRm(sid, t.img)); H.draft = null; hwSave(sid); return json(res, null); }
+      if (j.t === 'draft-del') { old.tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); H.draft = null; hwSave(sid); return json(res, null); }
       if (!Array.isArray(j.tasks) || j.tasks.length > 40) return json(res, { error: 'Не больше 40 задач' });
-      const mine = new Set(old.tasks.map(t => t.img).filter(Boolean)), tasks = [];
+      const mine = new Set(old.tasks.map(t => t.img).concat(old.tasks.map(t => t.sol)).filter(Boolean)), tasks = [];
       for (const t of j.tasks) {
-        let img = null;
+        let img = null, sol = null;
         if (t.imgName && mine.has(t.imgName)) img = t.imgName; else if (t.img) img = hwImg(sid, t.img, 880000);
-        if (img) keep.add(img);
-        tasks.push({ img, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text: String(t.text || '').slice(0, 2000), num: Math.round(num(t.num, 0, 19, 0)), ans: String(t.ans || '').trim().slice(0, 80), auto: !!t.auto, key: String(t.key || '').slice(0, 200) });
+        if (t.solName && mine.has(t.solName)) sol = t.solName; else if (t.sol) sol = hwImg(sid, t.sol, 1500000); // решение из PDF — видит только репетитор
+        if (img) keep.add(img); if (sol) keep.add(sol);
+        tasks.push({ img, sol, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text: String(t.text || '').slice(0, 2000), num: Math.round(num(t.num, 0, 19, 0)), ans: String(t.ans || '').trim().slice(0, 80), auto: !!t.auto, key: String(t.key || '').slice(0, 200) });
       }
-      old.tasks.forEach(t => { if (t.img && !keep.has(t.img)) hwRm(sid, t.img); });
+      old.tasks.forEach(t => { if (t.img && !keep.has(t.img)) hwRm(sid, t.img); if (t.sol && !keep.has(t.sol)) hwRm(sid, t.sol); });
       H.draft = { title: String(j.title || '').slice(0, 80), due: String(j.due || '').slice(0, 10), tasks, at: Date.now() };
       hwSave(sid); return json(res, H.draft);
     }
@@ -861,24 +862,27 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
         const dimg = t.imgName && H.draft && H.draft.tasks.some(x => x.img === t.imgName) ? t.imgName : null;
         const text = String(t.text || '').trim().slice(0, 2000), img = dimg || (t.img ? hwImg(sid, t.img, 880000) : null);
         if (!img && !text) continue;
-        tasks.push({ id: crypto.randomBytes(4).toString('hex'), img, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text, num: Math.round(num(t.num, 0, 19, 0)), ans: String(t.ans || '').trim().slice(0, 80) });
+        const sol = t.solName && H.draft && H.draft.tasks.some(x => x.sol === t.solName) ? t.solName : (t.sol ? hwImg(sid, t.sol, 1500000) : null);
+        const nt = { id: crypto.randomBytes(4).toString('hex'), img, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text, num: Math.round(num(t.num, 0, 19, 0)), ans: String(t.ans || '').trim().slice(0, 80) };
+        if (sol) nt.sol = sol; // решение для проверки — ученику не отдаётся (hwPublic)
+        tasks.push(nt);
       }
       if (!tasks.length) return json(res, { error: 'В задачах нет ни картинки, ни текста' });
-      if (H.draft) { const used = new Set(tasks.map(t => t.img)); H.draft.tasks.forEach(t => { if (t.img && !used.has(t.img)) hwRm(sid, t.img); }); H.draft = null; } // черновик отправлен
+      if (H.draft) { const used = new Set(tasks.map(t => t.img).concat(tasks.map(t => t.sol))); H.draft.tasks.forEach(t => { if (t.img && !used.has(t.img)) hwRm(sid, t.img); if (t.sol && !used.has(t.sol)) hwRm(sid, t.sol); }); H.draft = null; } // черновик отправлен
       const due0 = Number.isFinite(+j.due) && +j.due > 0 ? +j.due : null, title0 = String(j.title || '').trim().slice(0, 80) || 'Домашка';
       if (isGroup(sid)) { // домашка группе: каждому участнику своя копия (свои ответы, проверка, прогресс, уведомления)
-        const mem = membersOf(sid); if (!mem.length) { tasks.forEach(t => hwRm(sid, t.img)); hwSave(sid); return json(res, { error: 'В группе пока нет учеников — добавьте их кнопкой «Участники»' }); }
+        const mem = membersOf(sid); if (!mem.length) { tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); hwSave(sid); return json(res, { error: 'В группе пока нет учеников — добавьте их кнопкой «Участники»' }); }
         const dd = due0 ? ', сдать до ' + dmy(due0) : '';
         for (const m of mem) {
           const M = hwOf(m); if (M.list.length >= 300) continue;
-          const mt = tasks.map(t => Object.assign({}, t, { id: crypto.randomBytes(4).toString('hex'), img: t.img ? hwCopyTo(sid, t.img, m) : null }));
+          const mt = tasks.map(t => Object.assign({}, t, { id: crypto.randomBytes(4).toString('hex'), img: t.img ? hwCopyTo(sid, t.img, m) : null }, t.sol ? { sol: hwCopyTo(sid, t.sol, m) } : {}));
           const mh = { id: crypto.randomBytes(5).toString('hex'), title: title0, due: due0, created: Date.now(), tasks: mt, st: 'new', answers: {}, auto: {}, marks: {}, photos: [], board: null, comment: '', group: sid };
           M.list.unshift(mh); hwSave(m);
           const mn = nameOf(m);
           tgStudent(m, w => w === 's' ? '📚 Новая домашка от ' + me.name + ': «' + mh.title + '» (' + mt.length + ' зад.' + dd + ').\nОткрыть: ' + TG.site + '/s/' + m + '?hw=' + mh.id
             : '📚 ' + mn + ': задана домашка «' + mh.title + '»' + dd + '.');
         }
-        tasks.forEach(t => hwRm(sid, t.img)); hwSave(sid);
+        tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); hwSave(sid);
         return json(res, { group: true, sent: mem.length });
       }
       const nid = crypto.randomBytes(5).toString('hex'), want = Array.isArray(j.rep) && repOn(me.id) ? j.rep.map(String) : [];
@@ -912,7 +916,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       if (h.st === 'new') tgStudent(sid, w => w === 's' ? '📅 Срок домашки «' + h.title + '» ' + (h.due ? 'перенесён: сдать до ' + dmy(h.due) + '.' : 'снят: сдай, когда будет готово.') + '\n' + TG.site + '/s/' + sid + '?hw=' + h.id : null);
     }
     else if (j.t === 'del') {
-      h.tasks.forEach(t => hwRm(sid, t.img)); h.photos.forEach(p => hwRm(sid, p));
+      h.tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); h.photos.forEach(p => hwRm(sid, p));
       (H.mis || []).forEach(x => { if (x.out === h.id) x.out = null; }); // задача на повторение вернётся в следующую домашку
       H.list = H.list.filter(x => x !== h);
     } else { res.writeHead(400); return res.end(); }
