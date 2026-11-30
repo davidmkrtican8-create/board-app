@@ -2265,7 +2265,7 @@ function callInit(list){ // при (пере)подключении к доск�
 // ---------- шумоподавление: браузерное + свой фильтр против скрипа пера ----------
 // Скрип — резкие высокие звуки (выше ~4 кГц), а речь в основном ниже. Режем высокие и низкие частоты,
 // а когда человек молчит (в полосе речи тихо) — приглушаем микрофон почти до нуля, чтобы скрип не было слышно.
-const nrMode=()=>isTeacher?S.nr:'off'; // шумодав — только у репетитора; у ученика микрофон без обработки (только эхоподавление)
+const nrMode=()=>isTeacher?S.nr:'normal'; // у ученика — мягкий шумодав браузера: убирает ровный шум (вентилятор компьютера, гул, шипение), голос не режет; сильный фильтр — только у репетитора
 const GATE_LOW=.015; // «закрытый» шумодав приглушает примерно на −36 дБ: шорохи и клавиатуру почти не слышно, но и полной «мёртвой» тишины нет
 function micFilter(raw){
  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
@@ -2981,7 +2981,7 @@ document.addEventListener('pointerdown',e=>{
  if(!$('hlp').hidden&&!$('hlp').contains(e.target)&&!$('thl').contains(e.target))$('hlp').hidden=true},true);
 ['snap','prs','palm','ring','seec','showme'].forEach(id=>{$(id).checked=!!S[id];$(id).onchange=()=>{S[id]=$(id).checked;saveS();setCursor();drawOverlay()}});
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
-if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка шумодава не нужна
+if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
 $('nrs').value=S.nr;$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
 $('bgs').value=S.bg;$('bgs').onchange=()=>{bg=$('bgs').value;S.bg=bg;saveS();redraw()};
 function setView(v){viewOnly=v;$('vbadge').hidden=!v;closeText();editImg=null;editStroke=null;setCursor();redraw()}
