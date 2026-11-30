@@ -1600,8 +1600,11 @@ function tcSnap(c,g,p){const C=24,ims=images[page]||{};
   if(Math.abs(o.x+o.w/2-cx)<.5)G.push({x:cx,a:Math.min(g.y,o.y),b:Math.max(g.y+g.h,o.y+o.h)});
   if(Math.abs(o.y+o.h/2-cy)<.5)G.push({y:cy,a:Math.min(g.x,o.x),b:Math.max(g.x+g.w,o.x+o.w)})}
  return G}
-function carryStart(c){const g=(images[page]||{})[c.mv];if(!g)return;const ps=strokes[page]||{},t=2;c.os={};c.o0=[g.x,g.y];
- for(const id in ps){const sk=ps[id];if(!sk.pts||sk._hide)continue;const b=bbox(sk);if(b[0]>=g.x-t&&b[1]>=g.y-t&&b[2]<=g.x+g.w+t&&b[3]<=g.y+g.h+t)c.os[id]=sk.pts.slice()}
+// время создания по номеру объекта: newId() — время в base36 (8 знаков), у задач из кабинета приставка tk, у окружности №13 — tc; у других номеров время неизвестно
+function idT(id){const m=/^(?:tk|tc)?([0-9a-z]{8})/.exec(String(id)),v=m?parseInt(m[1],36):NaN;return v>1.6e12&&v<Date.now()+2*864e5?v:null}
+function carryStart(c){const g=(images[page]||{})[c.mv];if(!g)return;const ps=strokes[page]||{},t=2,ti=idT(c.mv);c.os={};c.o0=[g.x,g.y];
+ for(const id in ps){const sk=ps[id];if(!sk.pts||sk._hide)continue;
+  if(ti!=null){const ts=idT(id);if(ts!=null&&ts<ti)continue} /* записи, сделанные ДО картинки (картинку положили поверх), остаются на месте */const b=bbox(sk);if(b[0]>=g.x-t&&b[1]>=g.y-t&&b[2]<=g.x+g.w+t&&b[3]<=g.y+g.h+t)c.os[id]=sk.pts.slice()}
  if(!Object.keys(c.os).length)c.os=null}
 function carryMove(c){if(!c.os)return;const g=images[page][c.mv],dx=g.x-c.o0[0],dy=g.y-c.o0[1],ps=strokes[page]||{};
  for(const id in c.os)if(ps[id]){ps[id].pts=c.os[id].map((v,i)=>r2(v+(i%2?dy:dx)));inval(ps[id])}
