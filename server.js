@@ -213,6 +213,11 @@ function apply(s, op) {
       if (op.f) p.f = op.f; else delete p.f;
       return true;
     }
+    case 'pageCont': { // «Сплошной лист» у доски: один длинный лист без разрывов
+      const p = s.pages.find(p => p.id === op.id); if (!p) return false;
+      if (op.on) p.c = 1; else delete p.c;
+      return true;
+    }
     case 'rtc': return ['hello', 'here', 'offer', 'answer', 'ice', 'bye', 'st'].includes(op.kind) && RID.test(String(op.from)) && (!op.to || RID.test(String(op.to))) && JSON.stringify(op.data || null).length < 30000;
     case 'cursor': return Number.isFinite(+op.x) && Number.isFinite(+op.y) && String(op.label || '').length <= 40;
     case 'live': return true;
@@ -1464,7 +1469,7 @@ http.createServer((req, res) => {
       return;
     }
     if (m[2] === 'op' && req.method === 'POST') return body(req, res, 1.2e6, op => {
-      if (op && ['delPage', 'clear', 'folder', 'delFolder', 'pageFolder'].includes(op.t)) { // удалить или очистить доску, разложить по папкам может только её репетитор, не ученик
+      if (op && ['delPage', 'clear', 'folder', 'delFolder', 'pageFolder', 'pageCont'].includes(op.t)) { // удалить или очистить доску, разложить по папкам может только её репетитор, не ученик
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
       }

@@ -234,6 +234,7 @@ body.focus #main{padding:4px;gap:4px}
   <hr>
   <div class="mz"><span class="mic" data-i="zoom-in"></span>Масштаб<span class="zz"><button id="zo" title="Уменьшить">−</button><button id="zi" title="Увеличить">+</button></span></div>
   <div class="mi" data-click="fit"><span class="mic" data-i="arrows-horizontal"></span>По ширине<button id="fit" hidden>По ширине</button></div>
+  <div class="mi" data-click="contb" id="contmi" hidden><span class="mic" style="font-size:16px">📜</span>Сплошной лист<button id="contb" hidden title="Эта доска — один длинный лист шириной А4 без разрывов; растёт вниз по мере записей"></button><small id="contst">выкл</small></div>
   <div class="mi" data-click="fs2"><span class="mic" data-i="layout-off"></span>Убрать лишние панели<button id="fs2" hidden title="Фокус: убрать панели">⛶</button></div>
   <div class="mi" data-click="snowb" id="snowmi" hidden><span class="mic" style="font-size:16px">❄️</span>Снегопад<button id="snowb" hidden></button><small id="snowst">выкл</small></div>
   <div class="mi" data-click="drb" id="drmi" hidden><span class="mic" style="font-size:16px">⛄</span>Сугробы на листах<button id="drb" hidden></button><small id="drst">выкл</small></div>
@@ -287,7 +288,7 @@ let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eras
 let lastTap=null,penUpT=-1e9,curPid=null,curPen=false,curT0=0,curX=0,curY=0,curTr=0,viewOnly=false,dark=false,penSeen=(()=>{try{return localStorage.getItem('penSeen')==='1'}catch(e){return false}})(),myName=null,ptr=null,curTool='pen',lastCur=0,lastCurP=[-9,-9];
 const views={},imgEl={},ptrs=new Map(),cursors={};
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder'].includes(op.t)){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b})};
 // Изменения доски (линии, стирание, картинки…) уходят на сервер по очереди. Если связь пропала, они ждут в очереди
 // и досылаются, когда связь вернётся, — линия не исчезает. Пролетающие сообщения (живая линия, курсор, лазер) не копим.
@@ -319,7 +320,8 @@ function reapplyQ(){ // доска заново загрузилась с сер
   else if(o.t==='title')pages.forEach(p=>{if(p.id===o.id)p.title=o.title})
   else if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name})}
   else if(o.t==='delFolder'){folders=folders.filter(x=>x.id!==o.id);pages.forEach(p=>{if(p.f===o.id)delete p.f})}
-  else if(o.t==='pageFolder')pages.forEach(p=>{if(p.id===o.id){if(o.f)p.f=o.f;else delete p.f}})})}
+  else if(o.t==='pageFolder')pages.forEach(p=>{if(p.id===o.id){if(o.f)p.f=o.f;else delete p.f}})
+  else if(o.t==='pageCont')pages.forEach(p=>{if(p.id===o.id){if(o.on)p.c=1;else delete p.c}})})}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const r2=v=>Math.round(v*100)/100;
 
@@ -667,6 +669,11 @@ function bottomY(){
  return b;
 }
 const sheets=()=>Math.floor(bottomY()/PS)+2;
+// «Сплошной лист» (у каждой доски свой, видят все на доске): один лист шириной А4, вниз растёт по мере записей (запас ~900 ниже последней записи)
+const isCont=pid=>{const p=pages.find(x=>x.id===(pid||page));return !!(p&&p.c)};
+const contH=()=>Math.max(PH,Math.ceil((bottomY()+900)/400)*400);
+const totalH=()=>isCont()?contH():sheets()*PS-PG;
+const paperSegs=()=>isCont()?[[0,contH()]]:Array.from({length:sheets()},(_,k)=>[k*PS,PH]); // [верх, высота] каждого листа
 // ---------- ползунок справа ----------
 function vsbGeo(){const vh=ch/view.s,tot=totH+2*PM,b=$('vsb'),H=b.clientHeight,th=Math.max(36,H*vh/tot);return{vh,tot,H,th,span:Math.max(1,tot-vh)}}
 function syncVsb(){const b=$('vsb');if(!b)return;const vh=ch/view.s,tot=totH+2*PM;
@@ -681,9 +688,9 @@ function syncVsb(){const b=$('vsb');if(!b)return;const vh=ch/view.s,tot=totH+2*P
  const up=()=>{drag=null;b.classList.remove('on')};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
  b.addEventListener('wheel',e=>{e.preventDefault();setY(view.y+e.deltaY*(e.deltaMode===1?16:1)/view.s)},{passive:false});
 })();
-function clampView(n){
+function clampView(){
  const lim=fitS();view.s=Math.max(lim*.6,Math.min(lim*4,view.s));
- const vw=cw/view.s,vh=ch/view.s,tot=n*PS-PG;
+ const vw=cw/view.s,vh=ch/view.s,tot=totalH();
  view.x=vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x));
  view.y=Math.max(-PM,Math.min(Math.max(-PM,tot+PM-vh),view.y));
 }
@@ -730,14 +737,15 @@ function drawPaper(){
  try{
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=dark?'#12101a':'#e6e2ef';ctx.fillRect(0,0,w,h);
   ctx.setTransform(q*s,0,0,q*s,-view.x*s*q,-view.y*s*q);
-  for(let k=0,n=sheets();k<n;k++){const y0=k*PS;if(y0+PH<view.y||y0>view.y+ch/s)continue;
-   ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(0,y0,PW,PH);
-   sheetGrid(y0,s,{xa:Math.max(0,view.x),xb:Math.min(PW,view.x+cw/s),ya:Math.max(y0,view.y),yb:Math.min(y0+PH,view.y+ch/s)});
-   ctx.strokeStyle=dark?'#3a3450':'#cfc8e0';ctx.lineWidth=1/s;ctx.strokeRect(0,y0,PW,PH);sheetNum(y0,s)}
+  const cn=isCont();
+  for(const [y0,hh] of paperSegs()){if(y0+hh<view.y||y0>view.y+ch/s)continue;
+   ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(0,y0,PW,hh);
+   sheetGrid(y0,s,{xa:Math.max(0,view.x),xb:Math.min(PW,view.x+cw/s),ya:Math.max(y0,view.y),yb:Math.min(y0+hh,view.y+ch/s)});
+   ctx.strokeStyle=dark?'#3a3450':'#cfc8e0';ctx.lineWidth=1/s;ctx.strokeRect(0,y0,PW,hh);if(!cn)sheetNum(y0,s)}
  }finally{ctx=keep}
 }
 function moveFrame(){
- const n=sheets();clampView(n);totH=n*PS-PG;
+ clampView();totH=totalH();
  if(!mvV){redraw();return}
  const k=view.s/mvV.s,tx=(mvV.x-view.x)*view.s,dy=(mvV.y-view.y)*view.s,ty=dy+OV*(1-k); // холст выше экрана на OV сверху и снизу
  const outY=Math.abs(dy)+(k<1?(1-k)*(ch/2+OV):0)>OV*.5,outX=Math.abs(tx)/cw+(k<1?1-k:0)>.12;
@@ -757,11 +765,11 @@ const baseKey=()=>page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.heig
 const canvasCurrent=()=>FASTPEN&&drawn&&drawn.key===baseKey()&&(!rq||!rqFull)&&!mvRaf&&!cv.style.transform&&!moving();
 // готовую линию пером дорисовываем поверх того, что уже на холсте (и в запомненной картинке записей), без полной перерисовки
 function inkAdd(sk){
- if(!FASTPEN||!sk||sk.k!=='pen'||sk.a||!Array.isArray(sk.pts)||sk.pts.length<2||!drawn||!canvasCurrent()||msel||editStroke||editImg||liveMain()||sheets()!==drawn.n)return false;
+ if(!FASTPEN||!sk||sk.k!=='pen'||sk.a||!Array.isArray(sk.pts)||sk.pts.length<2||!drawn||!canvasCurrent()||msel||editStroke||editImg||liveMain()||totalH()!==drawn.n)return false;
  const s=view.s,tf=[dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr],keep=ctx;
  try{
-  ctx.save();ctx.setTransform(...tf);ctx.beginPath();drawn.vis.forEach(y0=>ctx.rect(0,y0,PW,PH));ctx.clip();try{drawStroke(sk)}finally{ctx.restore()}
-  if(inkC&&inkC.key===baseKey()){const a=inkC.ink.getContext('2d');ctx=a;a.save();a.setTransform(...tf);a.beginPath();drawn.vis.forEach(y0=>a.rect(0,y0,PW,PH));a.clip();try{drawStroke(sk)}finally{a.restore()}}
+  ctx.save();ctx.setTransform(...tf);ctx.beginPath();drawn.vis.forEach(([y0,hh])=>ctx.rect(0,y0,PW,hh));ctx.clip();try{drawStroke(sk)}finally{ctx.restore()}
+  if(inkC&&inkC.key===baseKey()){const a=inkC.ink.getContext('2d');ctx=a;a.save();a.setTransform(...tf);a.beginPath();drawn.vis.forEach(([y0,hh])=>a.rect(0,y0,PW,hh));a.clip();try{drawStroke(sk)}finally{a.restore()}}
   else if(inkC)inkC.key=null;
  }finally{ctx=keep}
  if(cur&&cur.k==='pen'&&pf)penFast(); // своя линия в процессе — поверх чужой
@@ -784,7 +792,7 @@ function penPiece(s,i0,noTail){ // noTail — без прямого «хвост
  if(!noTail)ctx.lineTo(p[2*n-2],p[2*n-1]);ctx.stroke()}
 function penFast(){
  const n=cur.pts.length/2,s=view.s;if(n<=pf.n&&n>1)return drawOverlay();
- ctx.save();ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr);ctx.beginPath();pf.vis.forEach(y0=>ctx.rect(0,y0,PW,PH));ctx.clip();
+ ctx.save();ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr);ctx.beginPath();pf.vis.forEach(([y0,hh])=>ctx.rect(0,y0,PW,hh));ctx.clip();
  try{penPiece(cur,pf.n-1,true)}finally{ctx.restore()} // новые отрезки: кривая с точки pf.n-1 заменяет прямой «хвостик» прошлого кадра
  pf.n=n;drawOverlay();
 }
@@ -793,17 +801,17 @@ function redraw(lo){ // lo===true — изменились только черн
  if(lo===true&&!cv.style.transform&&pf&&pfOk()&&pf.key===pfKey()){penFast();return}
  pf=null;
  if(cv.style.transform)cv.style.transform=''; // холст снова на месте — рисуем по-настоящему
- const n=sheets();clampView(n);totH=n*PS-PG;
+ clampView();const n=totH=totalH(); // n — высота доски: изменилась — готовую картинку записей не дорисовываем, а рисуем заново
  const s=view.s;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=dark?'#12101a':'#e6e2ef';ctx.fillRect(0,0,cv.width,cv.height);
  const ty=(OV-view.y*s)*dpr,ya=view.y-OV/s,yb=view.y+(ch+OV)/s; // видимая часть вместе с запасом
  ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,ty);
  ctx.imageSmoothingQuality='high';
- const vis=[];for(let k=0;k<n;k++){const y0=k*PS;if(y0+PH>=ya&&y0<=yb)vis.push(y0)}
- vis.forEach(y0=>{ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(0,y0,PW,PH);
-  sheetGrid(y0,s,{xa:Math.max(0,view.x),xb:Math.min(PW,view.x+cw/s),ya:Math.max(y0,ya),yb:Math.min(y0+PH,yb)});
-  ctx.strokeStyle=dark?'#3a3450':'#cfc8e0';ctx.lineWidth=1/s;ctx.strokeRect(0,y0,PW,PH);sheetNum(y0,s)});
- ctx.save();ctx.beginPath();vis.forEach(y0=>ctx.rect(0,y0,PW,PH));ctx.clip(); // чернила видны только на листах
+ const cn=isCont(),vis=paperSegs().filter(([y0,hh])=>y0+hh>=ya&&y0<=yb);
+ vis.forEach(([y0,hh])=>{ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(0,y0,PW,hh);
+  sheetGrid(y0,s,{xa:Math.max(0,view.x),xb:Math.min(PW,view.x+cw/s),ya:Math.max(y0,ya),yb:Math.min(y0+hh,yb)});
+  ctx.strokeStyle=dark?'#3a3450':'#cfc8e0';ctx.lineWidth=1/s;ctx.strokeRect(0,y0,PW,hh);if(!cn)sheetNum(y0,s)});
+ ctx.save();ctx.beginPath();vis.forEach(([y0,hh])=>ctx.rect(0,y0,PW,hh));ctx.clip(); // чернила видны только на листах
  const ims=images[page]||{};
  for(const id in ims){const g=ims[id],e=getImg(id,g.src);if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e):e,g.x,g.y,g.w,g.h)} // окружность №13 — цветом чернил темы
  const ps=strokes[page]||{},vx0=view.x-60,vx1=view.x+cw/s+60,vy0=ya-60,vy1=yb+60;
@@ -961,14 +969,14 @@ function removePage(id){
  pages=pages.filter(x=>x.id!==id);delete strokes[id];delete images[id];delete views[id];
  if(page===id){page=null;openPage(pages[0].id)}else renderPages();
 }
-function openPage(id){page=id;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;view=views[id]||(views[id]=defView());renderPages();redraw();
+function openPage(id){page=id;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;view=views[id]||(views[id]=defView());renderPages();contUI();redraw();
  const p=pages.filter(x=>x.id===id)[0];$('title').value=p?p.title:''}
 
 // ---------- сообщения от сервера ----------
 const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'imgGone',ids:ids.map(String)},location.origin)}catch(e){}}; // кабинет убирает из черновика домашки аналоги стёртых задач
 function onOp(o){
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
- if(inkC&&!['live','cursor','laser','view','rtc','away','snow','folder','delFolder','pageFolder'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
+ if(inkC&&!['live','cursor','laser','view','rtc','away','snow','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
  if(o.t==='rtc'){onRtc(o);return}
  if(o.t==='init'){callInit(o.call);myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
@@ -1005,6 +1013,7 @@ function onOp(o){
  if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name});renderPages();return}
  if(o.t==='delFolder'){folders=folders.filter(x=>x.id!==o.id);pages.forEach(p=>{if(p.f===o.id)delete p.f});renderPages();return}
  if(o.t==='pageFolder'){pages.forEach(p=>{if(p.id===o.id){if(o.f)p.f=o.f;else delete p.f}});renderPages();return}
+ if(o.t==='pageCont'){pages.forEach(p=>{if(p.id===o.id){if(o.on)p.c=1;else delete p.c}});contUI();if(o.id===page){if(inkC)inkC.key=null;redraw()}return}
  if(o.t==='pageOrder'&&Array.isArray(o.ids)&&o.ids.length===pages.length){const by=new Map(pages.map(p=>[p.id,p]));if(o.ids.every(id=>by.has(id)))pages=o.ids.map(id=>by.get(id))}
  renderPages();redraw();
  if(o.t==='title'&&o.id===page&&document.activeElement!==$('title'))$('title').value=o.title;
@@ -1082,20 +1091,20 @@ function ellipseFit(P,a,b,c,d,tol){
 }
 function recognize(flat){
  const P=[];for(let i=0;i<flat.length;i+=2)P.push([flat[i],flat[i+1]]);
- if(P.length<8)return null;
+ if(P.length<6)return null;
  let L=0,a=1e12,b=1e12,c=-1e12,d=-1e12;
  P.forEach((q,i)=>{if(i)L+=Math.hypot(q[0]-P[i-1][0],q[1]-P[i-1][1]);a=Math.min(a,q[0]);c=Math.max(c,q[0]);b=Math.min(b,q[1]);d=Math.max(d,q[1])});
  const D=Math.hypot(c-a,d-b);if(D<16/view.s)return null;
  const f=P[0],l=P[P.length-1],gap=Math.hypot(l[0]-f[0],l[1]-f[1]);
  if(gap>.5*D){
   let dev=0;P.forEach(q=>{dev=Math.max(dev,segDist(q,f,l))});
-  if(dev>.07*gap||L>1.25*gap)return null;
+  if(dev>.12*gap||L>1.4*gap)return null; // линия от руки бывает заметно кривой — всё равно выпрямляем
   let x0=f[0],y0=f[1],x1=l[0],y1=l[1];
-  if(Math.abs(y1-y0)<.07*gap){y0=y1=(y0+y1)/2}else if(Math.abs(x1-x0)<.07*gap){x0=x1=(x0+x1)/2}
+  if(Math.abs(y1-y0)<.09*gap){y0=y1=(y0+y1)/2}else if(Math.abs(x1-x0)<.09*gap){x0=x1=(x0+x1)/2}
   return{k:'line',pts:[x0,y0,x1,y1]};
  }
  if(gap>.3*L)return null;
- const strict=ellipseFit(P,a,b,c,d,.07);if(strict)return strict;
+ const strict=ellipseFit(P,a,b,c,d,.09);if(strict)return strict;
  const v=rdp(P,.05*D);
  if(Math.hypot(v[v.length-1][0]-v[0][0],v[v.length-1][1]-v[0][1])<.1*D)v.pop();
  for(let ch2=true;ch2&&v.length>3;){ch2=false;
@@ -1116,7 +1125,7 @@ function recognize(flat){
  if(v.length===3)return niceTri(v);
  if(v.length===4)return niceQuad(v);
  if(v.length>=5&&v.length<=8){const r=nicePoly(v);if(r)return r}
- return ellipseFit(P,a,b,c,d,.11);
+ return ellipseFit(P,a,b,c,d,.14);
 }
 // ---------- доводка многоугольников до «школьных» фигур ----------
 const DEG=Math.PI/180,AT=14*DEG; // допуск по углам
@@ -1544,7 +1553,7 @@ cv.addEventListener('pointermove',e=>{
    x=r2(cur.pts[0]+(dx<0?-m:m));y=r2(cur.pts[1]+(dy<0?-m*R:m*R))}
   cur.pts[2]=x;cur.pts[3]=y}
  lastP=pos(e);
- if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>5){holdA=[e.clientX,e.clientY];clearTimeout(holdT);holdT=setTimeout(snapNow,650)}}
+ if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>9){holdA=[e.clientX,e.clientY];clearTimeout(holdT);holdT=setTimeout(snapNow,480)}}
  rd(cur.k==='pen'&&!cur.nofast&&!cur.snapped?true:undefined);const n=Date.now(); // перо: дорисовываем только новый кусочек линии (penFast)
  if(n-lastEmit>35){lastEmit=n;const inc=cur.k==='pen'||cur.k==='hl'||cur.k==='ers';
   // перо/маркер/ластик: шлём только новые точки (и иногда всю линию — на случай потерянного сообщения)
@@ -1595,7 +1604,7 @@ function end(e){
  // отрыв пера: вся линия, кроме кончика, уже на холсте — дорисовываем кончик вместо полной перерисовки доски
  const fk=page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.height+'|'+dark+'|'+s.id;
  if(o.k==='pen'&&!s.snapped&&!s.nofast&&pf&&pf.key===fk&&canvasCurrent()&&!msel&&!liveMain()){
-  const sc=view.s;ctx.save();ctx.setTransform(dpr*sc,0,0,dpr*sc,-view.x*sc*dpr,(OV-view.y*sc)*dpr);ctx.beginPath();pf.vis.forEach(y0=>ctx.rect(0,y0,PW,PH));ctx.clip();
+  const sc=view.s;ctx.save();ctx.setTransform(dpr*sc,0,0,dpr*sc,-view.x*sc*dpr,(OV-view.y*sc)*dpr);ctx.beginPath();pf.vis.forEach(([y0,hh])=>ctx.rect(0,y0,PW,hh));ctx.clip();
   try{penPiece(o.pts.length>=6?o:s,o.pts.length>=6?Math.max(0,pf.n-1):0,false)}finally{ctx.restore()}
   if(rq&&!rqFull){cancelAnimationFrame(rq);rq=0} // ждал кадр быстрого пера — он больше не нужен
   pf=null;(strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});
@@ -1626,7 +1635,7 @@ const isTC=id=>/^tc/.test(id||'');
 function tcSnap(c,g,p){const C=24,ims=images[page]||{};
  if(c.size){if(!c.cc)c.cc=[g.x+g.w/2,g.y+g.h/2];const raw=2*Math.max(Math.abs(p[0]-c.cc[0]),Math.abs(p[1]-c.cc[1])),w=Math.max(3*C,Math.round(raw/(3*C))*3*C); // картинка — 3 радиуса
   g.w=g.h=w;g.x=c.cc[0]-w/2;g.y=c.cc[1]-w/2;$('st').textContent='Радиус: '+(w/(3*C))+' кл.'}
- else{const cx=g.x+g.w/2,cy=g.y+g.h/2,y0=Math.max(0,Math.floor(cy/PS))*PS,nx=Math.round(cx/C)*C,ny=y0+Math.round((cy-y0)/C)*C;g.x+=nx-cx;g.y+=ny-cy}
+ else{const cx=g.x+g.w/2,cy=g.y+g.h/2,y0=isCont()?0:Math.max(0,Math.floor(cy/PS))*PS,nx=Math.round(cx/C)*C,ny=y0+Math.round((cy-y0)/C)*C;g.x+=nx-cx;g.y+=ny-cy}
  const cx=g.x+g.w/2,cy=g.y+g.h/2,G=[{x:cx,a:g.y,b:g.y+g.h},{y:cy,a:g.x,b:g.x+g.w}];
  for(const k in ims){const o=ims[k];if(k===c.mv)continue; // на одной линии с серединой другой картинки — тянем направляющую до неё
   if(Math.abs(o.x+o.w/2-cx)<.5)G.push({x:cx,a:Math.min(g.y,o.y),b:Math.max(g.y+g.h,o.y+o.h)});
@@ -1696,8 +1705,8 @@ function placeImage(im,task,gap,fixId){
   for(const id in ims){const g=ims[id];if(g.y+g.h>ib)ib=g.y+g.h}
   const cb=bottomY();
   x=(PW-dw)/2;
-  y=cb>0?Math.max(cb+40,ib+(gap||350)):Math.floor(Math.max(0,view.y+10)/PS)*PS+40;
-  const k=Math.floor(y/PS);if(y+dh>k*PS+PH-20)y=(k+1)*PS+40; // не разрезать задачу границей листа
+  y=cb>0?Math.max(cb+40,ib+(gap||350)):isCont()?Math.max(0,view.y+10)+40:Math.floor(Math.max(0,view.y+10)/PS)*PS+40;
+  const k=Math.floor(y/PS);if(!isCont()&&y+dh>k*PS+PH-20)y=(k+1)*PS+40; // не разрезать задачу границей листа
   view.y=y-.06*ch/view.s; // показать новую задачу
  }
  mine.push({page:page,id:iid});redo=[];
@@ -1975,10 +1984,10 @@ async function buildPDF(all,only){ // only — одна доска по id, бе
    const sk=strokes[pid]||{},im=images[pid]||{};
    await Promise.all(Object.keys(im).map(id=>{const e=getImg(id,im[id].src);return e.complete?1:new Promise(r=>{e.addEventListener('load',r,{once:true});e.addEventListener('error',r,{once:true})})}));
    let b=0;for(const id in sk)if(sk[id].k!=='ers')b=Math.max(b,mY(sk[id]));for(const id in im)b=Math.max(b,im[id].y+im[id].h);
-   const n=Math.max(1,Math.floor(b/PS)+1),sc=1240/PW;
+   const cn=isCont(pid),step=cn?PH:PS,n=Math.max(1,cn?Math.ceil(b/PH):Math.floor(b/PS)+1),sc=1240/PW; // сплошной лист — режем на страницы А4 подряд
    for(let k=0;k<n;k++){
     const c=document.createElement('canvas');c.width=1240;c.height=1754;ctx=c.getContext('2d');
-    const y0=k*PS;ctx.setTransform(sc,0,0,sc,0,-y0*sc);
+    const y0=k*step;ctx.setTransform(sc,0,0,sc,0,-y0*sc);
     ctx.fillStyle='#fff';ctx.fillRect(0,y0,PW,PH);
     sheetGrid(y0,sc,{xa:0,xb:PW,ya:y0,yb:y0+PH});sheetNum(y0,sc,true);
     ctx.save();ctx.beginPath();ctx.rect(0,y0,PW,PH);ctx.clip();
@@ -2048,7 +2057,7 @@ function decoTick(t){
    // снежинка долетела до верхнего края листа — ложится в сугроб (примерно каждая вторая, остальные летят дальше «за листом»)
    const BX=view.x+x/s,BY=view.y+(y+h*.6)/s,k=Math.floor(BY/PS),edge=k*PS;
    // прошлое положение считаем при нынешнем виде: при листании край листа «проезжает» сквозь снежинки — это не падение, они летят дальше
-   if(drOn&&f.py!=null&&view.y+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
+   if(drOn&&f.py!=null&&(k===0||!isCont())&&view.y+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
    f.py=y+h*.6;if(f.land===undefined)f.land=Math.random()<.55;
    g.globalAlpha=f.a;g.save();g.translate(x,y);g.rotate(f.rot);g.drawImage(f.spr,-h,-h,f.sz,f.sz);g.restore()}
   g.globalAlpha=1;
@@ -2078,7 +2087,7 @@ function driftProf(k){if(drProfPg!==page){drProfPg=page;for(const x in drProf)de
  const w=[0,1,2].map(()=>({f:.6+Math.random()*3,ph:Math.random()*6.28,a:.3+Math.random()}));
  for(let i=0;i<DNB;i++){const u=i/(DNB-1);let v=0,sa=0;for(const o of w){v+=o.a*Math.sin(u*o.f*6.2832+o.ph);sa+=o.a}v/=sa;
   const end=Math.min(1,(i+.5)/5,(DNB-i-.5)/5);p[i]=(.58+.42*v)*(.5+.5*end)}return p}
-function driftGrow(dt){const n=sheets(),lam=2.4*dt,mix=Math.min(.1,dt*.5);
+function driftGrow(dt){const n=isCont()?1:sheets(),lam=2.4*dt,mix=Math.min(.1,dt*.5);
  for(let k=0;k<n;k++){const P=driftProf(k);let d=(drifts[page]||{})[k];
   if(Math.random()<lam){d=d||driftOf(page,k);const i0=Math.floor(Math.random()*DNB),sg=1.2+Math.random()*2.5,r=Math.ceil(sg*2.5),A=1.6;
    for(let j=-r;j<=r;j++){const i=i0+j;if(i<0||i>=DNB)continue;const cap=DMAX*P[i];d[i]=Math.min(cap,d[i]+A*Math.exp(-j*j/(2*sg*sg))*Math.max(0,1-d[i]/cap))}drDirty=true}
@@ -2118,6 +2127,11 @@ function garShow(){
  if(isTeacher){try{parent.postMessage({t:'garland',on:garOn},location.origin)}catch(e){}return}
  let c=$('garc');if(!c){c=document.createElement('canvas');c.id='garc';c.style.cssText='position:fixed;left:0;top:0;width:100%;height:20px;pointer-events:none;z-index:60';document.body.appendChild(c)}
  c.hidden=!garOn;if(garOn&&!c._raf){const lp=t=>{c._raf=garOn?requestAnimationFrame(lp):0;if(!garOn){c.hidden=true;return}if(t-(c._t||0)<50)return;c._t=t;garDraw(c,t)};c._raf=requestAnimationFrame(lp)}}
+// «Сплошной лист»: включает репетитор (у этой доски), видят все
+function contUI(){const st=$('contst');if(st)st.textContent=isCont()?'вкл':'выкл'}
+if(isTeacher)$('contmi').hidden=false;
+$('contb').onclick=()=>{if(!page||viewOnly)return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;
+ send({t:'pageCont',id:page,on:on?1:0});contUI();if(inkC)inkC.key=null;redraw();$('st').textContent=on?'Сплошной лист: доска растёт вниз по мере записей':'Снова листы А4';setTimeout(()=>{$('st').textContent=peersTxt},2500)};
 if(snowOwner){$('snowmi').hidden=false;$('garmi').hidden=false;$('drmi').hidden=false; // кнопки — в меню «⋯» (Ещё); видят все на доске
  const ds=()=>send({t:'snow',on:snowOn,gar:garOn,dr:drOn});
  $('snowb').onclick=()=>{snowSet(!snowOn);ds()};
@@ -2819,8 +2833,8 @@ function insertTrig4(){
  g.textAlign='right';g.fillText('cos',O+E-2*K,O+15*K);g.textAlign='left';g.fillText('sin',O+5*K,O-E+10*K);
  g.font=(12*K)+'px "Times New Roman",Times,serif';g.textAlign='right';g.fillText('0',O-3*K,O+13*K);
  g.beginPath();g.arc(O,O,2*K,0,7);g.fill();
- const v=view,sx=v.x+cw/v.s/2,sy=v.y+ch/v.s/2,k=Math.max(0,Math.floor(sy/PS)),y0=k*PS; // центр — ближайший узел клетки на листе под серединой экрана
- const cx=Math.min(PW-HALF,Math.max(HALF,Math.round(sx/C)*C)),cy=Math.min(y0+PH-HALF,Math.max(y0+HALF,y0+Math.round((sy-y0)/C)*C));
+ const v=view,sx=v.x+cw/v.s/2,sy=v.y+ch/v.s/2,cn=isCont(),k=cn?0:Math.max(0,Math.floor(sy/PS)),y0=k*PS,yh=cn?totalH():PH; // центр — ближайший узел клетки на листе под серединой экрана
+ const cx=Math.min(PW-HALF,Math.max(HALF,Math.round(sx/C)*C)),cy=Math.min(y0+yh-HALF,Math.max(y0+HALF,y0+Math.round((sy-y0)/C)*C));
  const iid='tc'+newId();mine.push({page:page,id:iid});redo=[]; // tc… — по номеру видно, что это окружность для №13 (центр прилипает к клетке)
  send({t:'image',page:page,img:{id:iid,src:c.toDataURL('image/png'),x:cx-HALF,y:cy-HALF,w:2*HALF,h:2*HALF}});
  editImg=iid;redraw();
