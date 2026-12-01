@@ -1347,6 +1347,7 @@ function admin(req, res, u) {
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/trn') return trAdmin(req, res, u, me);
+  if (u.pathname === '/api/admin/sched') { if (!isOwner) { res.writeHead(403); return res.end(); } } // расписание пока только у владельца
   if (u.pathname === '/api/admin/sched') return schedAdmin(req, res, me, id => index.students.find(x => x.id === id && x.owner === me.id));
   if (req.method === 'GET' && u.pathname === '/api/admin/backup') return backupOut(req, res, u, mine());
   if (u.pathname === '/api/admin/model') {
