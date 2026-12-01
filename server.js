@@ -550,6 +550,9 @@ setInterval(() => {
     d.cm = d.cm || {}; d.om = d.om || {}; ch = true;
     if (c) d.cm[id] = (d.cm[id] || 0) + 1;
     if (o) d.om[id] = (d.om[id] || 0) + 1;
+    // отрезки занятий за день: [начало, конец (минуты от полуночи МСК), минут в звонке, минут вместе на доске]; перерыв больше 10 мин — новый урок
+    const mn = Math.floor(((Date.now() + 3 * 3600e3) % 864e5) / 60e3), sg = (d.sg = d.sg || {})[id] || (d.sg[id] = []), L = sg[sg.length - 1];
+    if (L && mn - L[1] <= 10 && mn >= L[1]) { L[1] = mn; if (c) L[2]++; if (o) L[3]++; } else if (sg.length < 30) sg.push([Math.max(0, mn - 1), mn, c ? 1 : 0, o ? 1 : 0]);
   }
   if (ch) stSave();
 }, 60e3);
@@ -1250,6 +1253,31 @@ function siteStats() { // статистика сайта для владель�
   return { since, first, tmSince, days, teachers: list, students: sts.length, groups: index.students.length - sts.length, today: todayData(null), live: liveNow(),
     newTeachers: { d1: teachersOnly().filter(t => t.created && dayKey(t.created) === today).length, d7: teachersOnly().filter(t => t.created && now - t.created < 7 * 864e5).length, d30: teachersOnly().filter(t => t.created && now - t.created < 30 * 864e5).length, all: teachersOnly().length } };
 }
+// подробно: уроки по дням за период (from..to — 'ГГГГ-ММ-ДД'); tid — репетитор или null (все)
+function lessonsReport(from, to, tid) {
+  const ownerOf = {}, nameOf = {}, tn = {};
+  index.students.forEach(s => { ownerOf[s.id] = s.owner; nameOf[s.id] = s.name + (s.type === 'group' ? ' (группа)' : ''); });
+  [owner(), ...teachersOnly()].forEach(t => { tn[t.id] = t.name || (t.id === 'owner' ? 'Владелец' : t.login); });
+  const days = [];
+  for (const k of Object.keys(STATS).sort()) {
+    if (k < from || k > to) continue;
+    const d = STATS[k], cm = d.cm || {}, om = d.om || {}, sg = d.sg || {}, call = d.call || {}, brd = d.brd || {}, L = [];
+    const ids = new Set([...Object.keys(brd).filter(r => brd[r] >= 20), ...Object.keys(call), ...Object.keys(cm), ...Object.keys(om)]);
+    for (const r of ids) {
+      if (!ownerOf[r] || (tid && ownerOf[r] !== tid)) continue;
+      const base = { sid: r, name: nameOf[r], tid: ownerOf[r], teacher: tn[ownerOf[r]] || '', writes: brd[r] || 0 };
+      if (sg[r] && sg[r].length) { // есть точное время по отрезкам
+        sg[r].forEach(x => { const min = Math.max(x[2], x[3]); L.push(Object.assign({}, base, { from: x[0], to: x[1], min, callMin: x[2], togMin: x[3], kind: x[2] ? 'call' : 'board', short: min < 3 })); });
+        const rest = Math.max(cm[r] || 0, om[r] || 0) - sg[r].reduce((a, x) => a + Math.max(x[2], x[3]), 0);
+        if (rest > 2) L.push(Object.assign({}, base, { from: null, to: null, min: rest, callMin: Math.max(0, (cm[r] || 0) - sg[r].reduce((a, x) => a + x[2], 0)), togMin: 0, kind: (cm[r] || 0) > sg[r].reduce((a, x) => a + x[2], 0) ? 'call' : 'board', short: false }));
+      } else if (cm[r] || om[r]) L.push(Object.assign({}, base, { from: null, to: null, min: Math.max(cm[r] || 0, om[r] || 0), callMin: cm[r] || 0, togMin: om[r] || 0, kind: cm[r] ? 'call' : 'board', short: Math.max(cm[r] || 0, om[r] || 0) < 3 }));
+      else L.push(Object.assign({}, base, { from: null, to: null, min: 0, callMin: 0, togMin: 0, kind: d.tm ? 'alone' : (call[r] ? 'call' : 'old'), short: false }));
+    }
+    L.sort((a, b) => (a.from == null ? 1e4 : a.from) - (b.from == null ? 1e4 : b.from) || a.name.localeCompare(b.name));
+    if (L.length) days.push({ day: k, timed: !!d.tm, exact: !!d.sg, lessons: L });
+  }
+  return { from, to, days, teachers: [owner(), ...teachersOnly()].map(t => ({ id: t.id, name: tn[t.id] })) };
+}
 function admin(req, res, u) {
   const me = auth(req);
   if (!me) { res.writeHead(ADMIN || teachersOnly().length ? 401 : 503); return res.end(); }
@@ -1260,6 +1288,12 @@ function admin(req, res, u) {
   if (req.method === 'GET' && u.pathname === '/api/admin/stats') { // статистика сайта — только владельцу
     if (!isOwner) { res.writeHead(403); return res.end(); }
     return json(res, siteStats());
+  }
+  if (req.method === 'GET' && u.pathname === '/api/admin/lessons') { // уроки по дням: владелец — любого репетитора или всех, остальные — свои
+    const D = /^\d{4}-\d{2}-\d{2}$/, f = String(u.searchParams.get('from') || ''), t = String(u.searchParams.get('to') || '');
+    if (!D.test(f) || !D.test(t)) { res.writeHead(400); return res.end(); }
+    const q = String(u.searchParams.get('tid') || '');
+    return json(res, lessonsReport(f, t, isOwner ? (q && q !== 'all' ? q : null) : me.id));
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/students') return json(res, mine());
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft') return hwTeacher(req, res, u, me);
