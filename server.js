@@ -953,7 +953,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
   const H = hwOf(sid);
   const out = () => {
     const r = room(sid), t = byId(s.owner);
-    json(res, { name: s.name, teacher: t ? t.name : '', groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: TG.token ? { s: tgLink('s' + sid), p: tgLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's') } : null });
+    json(res, { name: s.name, teacher: t ? t.name : '', next: schOcc(s.owner, dayKey(), 14, [sid, ...groupsOf(sid).map(g => g.id)]).slice(0, 6).map(x => ({ date: x.date, tm: x.tm, dur: x.dur, g: x.sid !== sid ? (index.students.find(g => g.id === x.sid) || {}).name : '' })), groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: TG.token ? { s: tgLink('s' + sid), p: tgLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's') } : null });
   };
   if (req.method === 'GET') return out();
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
@@ -1253,6 +1253,54 @@ function siteStats() { // статистика сайта для владель�
   return { since, first, tmSince, days, teachers: list, students: sts.length, groups: index.students.length - sts.length, today: todayData(null), live: liveNow(),
     newTeachers: { d1: teachersOnly().filter(t => t.created && dayKey(t.created) === today).length, d7: teachersOnly().filter(t => t.created && now - t.created < 7 * 864e5).length, d30: teachersOnly().filter(t => t.created && now - t.created < 30 * 864e5).length, all: teachersOnly().length } };
 }
+// ---------- расписание репетитора: уроки каждую неделю или разовые (время московское) ----------
+const SCF = path.join(DIR, '_sched.json');
+let SCH = {}; try { SCH = JSON.parse(fs.readFileSync(SCF, 'utf8')) || {}; } catch (e) {}
+const schSave = () => writeAtomic(SCF, JSON.stringify(SCH));
+const schOf = tid => SCH[tid] || (SCH[tid] = { items: [], skip: {} });
+const DAY = /^\d{4}-\d{2}-\d{2}$/, TM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const dowOf = k => (new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7; // 0 — понедельник
+const addDay = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+function schOcc(tid, from, n, sids) { // занятия на n дней с from: [{date, tm, dur, sid, id}]
+  const S = SCH[tid]; if (!S) return [];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const k = addDay(from, i), w = dowOf(k);
+    for (const x of S.items) {
+      if (sids && !sids.includes(x.sid)) continue;
+      if (x.once ? x.start !== k : (x.dow !== w || k < x.start || (x.end && k > x.end))) continue;
+      if (S.skip[x.id + '|' + k]) continue;
+      out.push({ date: k, tm: x.tm, dur: x.dur, sid: x.sid, id: x.id });
+    }
+  }
+  return out.sort((a, b) => (a.date + a.tm).localeCompare(b.date + b.tm));
+}
+function schedAdmin(req, res, me, own) {
+  const S = schOf(me.id);
+  if (req.method === 'GET') return json(res, S);
+  body(req, res, 20000, j => {
+    const ok = () => { schSave(); json(res, S); };
+    const item = S.items.find(x => x.id === j.id);
+    if (j.t === 'add' || j.t === 'edit') {
+      const st = own(String(j.sid || '')), dur = Math.round(+j.dur);
+      if (!st) return json(res, { error: 'Ученик не найден' });
+      if (!TM.test(String(j.tm)) || !DAY.test(String(j.start)) || !(dur >= 10 && dur <= 300)) return json(res, { error: 'Проверьте день, время и длительность' });
+      const x = j.t === 'edit' ? item : { id: crypto.randomBytes(5).toString('hex') };
+      if (!x) return json(res, { error: 'Урок не найден' });
+      if (j.t === 'add') { if (S.items.length >= 300) return json(res, { error: 'Слишком много уроков в расписании' }); S.items.push(x); }
+      Object.assign(x, { sid: st.id, tm: j.tm, dur, start: j.start, once: !!j.once, dow: dowOf(j.start), end: DAY.test(String(j.end || '')) ? j.end : '' });
+      return ok();
+    }
+    if (!item) return json(res, { error: 'Урок не найден' });
+    if (j.t === 'del') { S.items = S.items.filter(x => x !== item); for (const k in S.skip) if (k.startsWith(item.id + '|')) delete S.skip[k]; return ok(); }
+    if (j.t === 'stop' && DAY.test(String(j.date))) { // «больше не повторять»: последний урок — накануне этой даты
+      if (j.date <= item.start) S.items = S.items.filter(x => x !== item); else item.end = addDay(j.date, -1);
+      return ok();
+    }
+    if (j.t === 'skip' && DAY.test(String(j.date))) { const k = item.id + '|' + j.date; if (j.on) S.skip[k] = 1; else delete S.skip[k]; return ok(); }
+    json(res, { error: 'Не понял' });
+  });
+}
 // подробно: уроки по дням за период (from..to — 'ГГГГ-ММ-ДД'); tid — репетитор или null (все)
 function lessonsReport(from, to, tid) {
   const ownerOf = {}, nameOf = {}, tn = {};
@@ -1299,6 +1347,7 @@ function admin(req, res, u) {
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/trn') return trAdmin(req, res, u, me);
+  if (u.pathname === '/api/admin/sched') return schedAdmin(req, res, me, id => index.students.find(x => x.id === id && x.owner === me.id));
   if (req.method === 'GET' && u.pathname === '/api/admin/backup') return backupOut(req, res, u, mine());
   if (u.pathname === '/api/admin/model') {
     if (!isOwner) { res.writeHead(403); return res.end(); }

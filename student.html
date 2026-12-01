@@ -96,6 +96,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:24px 0 10px;displa
 <div class="wrap">
  <div id="home">
   <header><div class="ava" id="ava">?</div><div class="hd"><h1 id="hi">Мой кабинет</h1><div class="sub" id="tch"></div></div><a id="toBoard" class="open" href="#"><button class="pri">✏️<span> Доска</span></button></a></header>
+  <div id="nxt"></div>
   <div id="grps"></div>
   <div id="trc"></div>
   <div id="streak"></div>
@@ -177,6 +178,16 @@ function home(){
  $('hw').hidden=true;$('home').hidden=false;open=null;
  $('hi').textContent='Привет, '+String(D.name).split(/\s+/)[0]+'!';$('ava').textContent=(String(D.name).trim()[0]||'?').toUpperCase();$('tch').textContent=D.teacher?'Преподаватель: '+D.teacher:'';document.title=D.name+' — кабинет';
  $('toBoard').href=(D.groups||[]).length?'/b/'+D.groups[0].id+'?u='+sid:'/b/'+sid; // ученик из группы — на доску группы
+ // ближайшие уроки по расписанию репетитора (время московское; если у ученика другой пояс — подписываем «по МСК»)
+ const nx=$('nxt');nx.innerHTML='';const N=D.next||[];
+ if(N.length){const pd=n=>String(n).padStart(2,'0'),now=new Date(Date.now()+3*3600e3),tk=now.toISOString().slice(0,10),tm=pd(now.getUTCHours())+':'+pd(now.getUTCMinutes());
+  const tom=new Date(Date.now()+3*3600e3+864e5).toISOString().slice(0,10),msk=new Date().getTimezoneOffset()!==-180;
+  const DW=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'],MN=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  const nm=x=>{const[y,m,d]=x.date.split('-');return (x.date===tk?'Сегодня':x.date===tom?'Завтра':DW[new Date(x.date+'T12:00:00Z').getUTCDay()].replace(/^./,c=>c.toUpperCase())+', '+(+d)+' '+MN[m-1])};
+  const L=N.filter(x=>x.date>tk||(x.date===tk&&(()=>{const e=+x.tm.slice(0,2)*60+ +x.tm.slice(3)+x.dur;return +tm.slice(0,2)*60+ +tm.slice(3)<e})())).slice(0,3);
+  if(L.length){const b=el('div',{className:'box'},el('b',{textContent:'📅 Ближайшие уроки',style:'display:block;margin-bottom:2px'}));
+   L.forEach((x,i)=>b.append(el('div',{style:'margin-top:4px;'+(i?'':'font-weight:600'),textContent:nm(x)+' в '+x.tm+(msk?' (по МСК)':'')+' · '+(x.dur<60?x.dur+' мин':Math.floor(x.dur/60)+' ч'+(x.dur%60?' '+x.dur%60+' мин':''))+(x.g?' · группа «'+x.g+'»':'')})));
+   nx.append(b)}}
  const gp=$('grps');gp.innerHTML='';(D.groups||[]).forEach(g=>gp.append(el('a',{className:'grp',href:'/b/'+g.id+'?u='+sid},el('div',{textContent:'👥',style:'font-size:26px'}),el('div',null,el('b',{textContent:g.name}),el('span',{textContent:'Общая доска группы'})),el('span',{className:'go',textContent:'›'}))));
  const l=$('list');l.innerHTML='';
  if(!D.list.length)l.append(el('div',{className:'empty',textContent:'Домашних заданий пока нет 🎉'}));
