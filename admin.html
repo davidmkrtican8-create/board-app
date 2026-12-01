@@ -136,7 +136,7 @@ body.nosidebar #side{display:none}
  <div id="side">
   <div class="top"><b>Ученики</b><button id="addS">+ Ученик</button><button id="addG" title="Группа: общие доски для нескольких учеников, у каждого свой кабинет">+ Группа</button></div>
   <div id="list"></div>
-  <div id="whoami" style="font-size:12px;color:var(--mut)"></div>
+  <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button></div>
   <div class="foot"><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Telegram-бот: уведомления и конспекты">Telegram</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
  </div>
  <div id="main">
@@ -471,6 +471,9 @@ function dlg(title){const o=document.createElement('div');o.className='dlg';cons
  const h=document.createElement('h2');h.textContent=title;b.appendChild(h);o.appendChild(b);
  o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});document.body.appendChild(o);return{o,b,close:()=>o.remove()}}
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props||{});kids.forEach(k=>e.append(k));return e};
+$('myname').onclick=async()=>{const v=prompt('Ваше имя (как вас увидят в кабинете и статистике):',me.name||'');if(v===null)return;const n=v.trim();if(!n){alert('Имя не может быть пустым');return}
+ const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'myname',name:n})}),j=r.ok?await r.json():{error:'Не получилось'};
+ if(j.error){alert(j.error);return}me.name=j.name;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')'};
 $('cpw').onclick=()=>{const d=dlg('Сменить пароль');
  const o1=el('input',{type:'password',placeholder:'Текущий пароль',autocomplete:'current-password'}),n1=el('input',{type:'password',placeholder:'Новый пароль (от 8 символов)',autocomplete:'new-password'}),n2=el('input',{type:'password',placeholder:'Новый пароль ещё раз',autocomplete:'new-password'});
  const err=el('div',{className:'err'}),ok=el('button',{className:'pri',textContent:'Сохранить'}),no=el('button',{textContent:'Отмена',onclick:d.close});

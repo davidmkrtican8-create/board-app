@@ -1288,6 +1288,13 @@ function admin(req, res, u) {
       if (p.length < 8 || p.length > 200) return json(res, { error: 'Новый пароль должен быть не короче 8 символов' });
       return json(res, { token: makeToken(setPw(me, p)) });
     }
+    if (j.t === 'myname') { // своё имя (видно в кабинете, статистике и сообщениях)
+      if (!nm) return json(res, { error: 'Введите имя' });
+      let rec = T.teachers.find(x => x.id === me.id);
+      if (!rec && me.id === 'owner') { rec = { id: 'owner', login: 'admin' }; T.teachers.push(rec); }
+      if (!rec) return json(res, { error: 'Не получилось' });
+      rec.name = nm; saveT(); return json(res, { name: nm });
+    }
     if (['invite', 'invite-del', 'teacher-del', 'teacher-reset'].includes(j.t)) {
       if (!isOwner) { res.writeHead(403); return res.end(); }
       if (j.t === 'invite') {
