@@ -335,7 +335,8 @@ $('stt').onclick=async()=>{
  const T=S.teachers,D=S.days,fmt=k=>{const[y,m,dd]=k.split('-');return dd+'.'+m},fmtY=k=>{const[y,m,dd]=k.split('-');return dd+'.'+m+'.'+y};
  const hm=m=>{m=Math.round(m);return m<60?m+' мин':Math.floor(m/60)+' ч'+(m%60?' '+m%60+' мин':'')},tmOn=!!S.tmSince;
  const sum=(k,A)=>A.reduce((a,x)=>a+(x[k]||0),0);
- const PER={d7:{t:'За 7 дней',n:7},d30:{t:'За 30 дней',n:30},all:{t:'За весь срок',n:0}};let per='d7';
+ const PER={d1:{t:'Сегодня',n:1},d7:{t:'За 7 дней',n:7},d30:{t:'За 30 дней',n:30},all:{t:'За весь срок',n:0}};let per='d1';
+ const todayBox=el('div'); // «Сегодня»: с кем были уроки и сколько длились
  const top=el('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center'}),cards=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px'}),tblBox=el('div');
  const pill=(txt,on,f)=>el('button',{textContent:txt,onclick:f,style:'border-radius:20px;padding:6px 14px;font-weight:600;'+(on?'background:#6a3fc4;color:#fff;border-color:#6a3fc4':'')});
  const card=(ic,big,title,sub)=>el('div',{style:'background:var(--bg,#f4f1fa);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start'},
@@ -345,15 +346,23 @@ $('stt').onclick=async()=>{
  const render=()=>{
   const n=PER[per].n,A=n?D.slice(-n):D,from=A.length?A[0].day:S.first,act=T.filter(t=>t.last&&t.last>=from).length;
   top.replaceChildren(...Object.keys(PER).map(k=>pill(PER[k].t,per===k,()=>{per=k;render()})),
-   el('span',{className:'mut',style:'font-size:12.5px;margin-left:6px',textContent:per==='all'?'с '+fmtY(S.first)+' (уроки — с '+fmtY(S.since)+(tmOn?', время — с '+fmtY(S.tmSince):'')+')':'с '+fmt(from)+' по '+fmt(D[D.length-1].day)}));
+   el('span',{className:'mut',style:'font-size:12.5px;margin-left:6px',textContent:per==='d1'?fmtY(D[D.length-1].day):per==='all'?'с '+fmtY(S.first)+' (уроки — с '+fmtY(S.since)+(tmOn?', время — с '+fmtY(S.tmSince):'')+')':'с '+fmt(from)+' по '+fmt(D[D.length-1].day)}));
   const les=sum('lessons',A),tl=sum('timedLessons',A),lm=sum('lesMin',A),cm=sum('callMin',A);
   cards.replaceChildren(
-   card('🎓',String(les),'уроков проведено','звонков: '+sum('calls',A)+(n?' · в среднем '+(les/A.length).toFixed(1).replace('.',',')+' в день':'')),
+   card('🎓',String(les),'уроков проведено','звонков: '+sum('calls',A)+(n>1?' · в среднем '+(les/A.length).toFixed(1).replace('.',',')+' в день':'')),
    card('⏱',tmOn?hm(lm):'—','время занятий',!tmOn?'время начнём считать после обновления':tl?'средний урок '+hm(lm/tl)+' · в звонке '+hm(cm):'пока ни одного урока с замером времени'),
    card('📚',String(sum('hw',A)),'домашек задано','сдано учениками: '+sum('sent',A)+' · проверено: '+sum('checked',A)),
    card('👩‍🏫',act+' из '+T.length,'репетиторов заходили',per==='all'?'зарегистрировано по приглашениям: '+S.newTeachers.all:(S.newTeachers[per]?'новых за этот период: '+S.newTeachers[per]:'новых за этот период нет')),
    card('🧑‍🎓',String(S.students),'учеников сейчас',S.groups?'и групп: '+S.groups:'групп нет'),
    card('✈️',T.filter(t=>t.tg).length+' / '+T.reduce((a,t)=>a+t.tgStudents,0),'Telegram подключён','репетиторов / учеников с уведомлениями'));
+  const TD=S.today;todayBox.replaceChildren();
+  if(per==='d1'&&TD){const tb=el('table',{style:'width:100%;border-collapse:collapse;font-size:13.5px'}),many=TD.lessons.some(x=>x.owner!=='owner');
+   const H=['Ученик'].concat(many?['Репетитор']:[],['Время урока','Звонок']);const th=el('tr');H.forEach((h,i)=>th.append(el('th',{textContent:h,style:'text-align:'+(i>=H.length-2?'right':'left')+';padding:7px 8px;border-bottom:2px solid var(--bd);font-weight:600;color:var(--mut);font-size:12.5px'})));tb.append(th);
+   TD.lessons.forEach((x,ri)=>{const tr=el('tr',{style:ri%2?'background:color-mix(in srgb,var(--bd) 22%,transparent)':''});
+    [x.name].concat(many?[x.teacher]:[],[x.min?hm(x.min):(TD.timed?'меньше минуты':'—'),x.call?'📞 да':'—']).forEach((v,i,a)=>tr.append(el('td',{textContent:v,style:'padding:7px 8px;border-bottom:1px solid var(--bd);text-align:'+(i>=a.length-2?'right':'left')+(i===0?';font-weight:600':'')})));tb.append(tr)});
+   todayBox.append(el('div',{style:'font-weight:700;font-size:15px;margin:4px 0 2px',textContent:'Уроки сегодня'}),
+    TD.lessons.length?el('div',{style:'overflow:auto'},tb):el('p',{className:'mut',style:'margin:4px 0',textContent:'Сегодня уроков пока не было.'}),
+    TD.hw.pending?el('p',{className:'mut',style:'margin:6px 0 0',textContent:'⏳ Домашек ждут проверки: '+TD.hw.pending}):'')}
   // таблица репетиторов за выбранный период
   const today=D[D.length-1].day,ago=k=>{if(!k)return 'не заходил(а)';const m=Math.round((Date.parse(today)-Date.parse(k))/864e5);return m===0?'сегодня':m===1?'вчера':m+' дн. назад'};
   const tb=el('table',{style:'width:100%;border-collapse:collapse;font-size:13.5px'}),th=el('tr');
@@ -393,7 +402,7 @@ $('stt').onclick=async()=>{
    ch,el('div',{className:'mut',style:'display:flex;justify-content:space-between;font-size:11px'},el('span',{textContent:P.length?fmt(P[0].from):''}),el('span',{textContent:P.length?(mode==='d'?fmt(P[P.length-1].to):'неделя с '+fmt(P[P.length-1].from)):''})));
  };
  render();draw();
- d.b.append(top,cards,el('div',{style:'border-top:1px solid var(--bd);margin-top:4px'}),tabs,box,tblBox,
+ d.b.append(top,cards,todayBox,el('div',{style:'border-top:1px solid var(--bd);margin-top:4px'}),tabs,box,tblBox,
   el('p',{className:'mut',style:'font-size:12px;margin:0',textContent:'Урок — день, когда на доске ученика заметно писали или был звонок. Время урока — сколько минут на доске были одновременно двое (или шёл звонок вдвоём); если и то и другое — берём большее. «Заходил(а)» — открывал(а) кабинет.'}),
   el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:d.close})));
 };

@@ -621,8 +621,9 @@ function subsOf(id) { // кому писать: ученик и родители
 function tgStudent(sid, f) { (TG.subs[sid] || []).forEach(x => { const t = f(x.who); if (t) tgSay(x.chat, t); }); }
 function tgTeacher(tid, text) { (TG.tsubs[tid] || []).forEach(c => tgSay(c, text)); }
 // ---------- кнопка «📊 Нагрузка» в боте — только владельцу сайта ----------
-const LOADB = '📊 Нагрузка', ownerChats = () => (TG.tsubs && TG.tsubs.owner) || [];
-const tgKb = (chat, text) => tgRetry(() => tgCall('sendMessage', { chat_id: chat, text, disable_web_page_preview: true, reply_markup: { keyboard: [[{ text: LOADB }]], resize_keyboard: true, is_persistent: true } }, 12000), 3);
+const LOADB = '📊 Нагрузка', TODAYB = '📈 Сегодня', ownerChats = () => (TG.tsubs && TG.tsubs.owner) || [];
+const tidOfChat = chat => Object.keys(TG.tsubs || {}).find(t => (TG.tsubs[t] || []).includes(chat)) || null; // какой репетитор подключил этот чат
+const tgKb = (chat, text) => tgRetry(() => tgCall('sendMessage', { chat_id: chat, text, disable_web_page_preview: true, reply_markup: { keyboard: [ownerChats().includes(chat) ? [{ text: TODAYB }, { text: LOADB }] : [{ text: TODAYB }]], resize_keyboard: true, is_persistent: true } }, 12000), 3);
 async function loadReport() {
   const os = require('os'), c0 = os.cpus().map(c => c.times); await new Promise(r => setTimeout(r, 1000));
   const c1 = os.cpus().map(c => c.times); let busy = 0, all = 0;
@@ -646,9 +647,11 @@ async function loadReport() {
     '📞 Звонков: ' + calls + (calls ? ' (участников ' + inCall + ')' : '') + peak + '\n\n' +
     '⏱ Доска работает без перезапуска ' + up(process.uptime()) + ', сервер — ' + up(os.uptime());
 }
-setTimeout(() => { // после обновления — один раз показать владельцу кнопку
-  if (!TG.token || TG.loadKb) return; const L = ownerChats(); if (!L.length) return;
-  TG.loadKb = 1; saveTG(); L.forEach(c => tgKb(c, 'Новая кнопка «' + LOADB + '» внизу: нажмите — пришлю, как сейчас нагружен сервер.'));
+setTimeout(() => { // после обновления — один раз показать новые кнопки
+  if (!TG.token) return;
+  if (!TG.loadKb && ownerChats().length) { TG.loadKb = 1; saveTG(); ownerChats().forEach(c => tgKb(c, 'Новая кнопка «' + LOADB + '» внизу: нажмите — пришлю, как сейчас нагружен сервер.')); }
+  if (!TG.todayKb && ownerChats().length) { TG.todayKb = 1; saveTG(); // кнопку показываем владельцу; другие репетиторы увидят её при следующем подключении бота
+    ownerChats().forEach(c => tgKb(c, 'Новая кнопка «' + TODAYB + '» внизу: нажмите — пришлю, сколько сегодня было уроков (с кем и сколько длились) и что с домашками.')); }
 }, 20000);
 function tgOnMessage(m) {
   if (!m || !m.chat || m.chat.type !== 'private') return;
@@ -656,6 +659,7 @@ function tgOnMessage(m) {
   const st = text.match(/^\/start(?:\s+(\S+))?/);
   if (text === '/stop') { tgDrop(chat); return tgSay(chat, 'Готово, больше не буду писать. Подключиться снова можно по ссылке из кабинета.'); }
   if ((text === LOADB || text === '/load') && ownerChats().includes(chat)) { loadReport().then(t => tgKb(chat, t)).catch(() => {}); return; } // только владельцу
+  if (text === TODAYB || text === '/today') { const tid = tidOfChat(chat); if (tid) { tgKb(chat, todayText(tid)); return; } } // уроки и домашки за сегодня — репетитору (владельцу — по всему сайту)
   if (st && st[1]) {
     const c = st[1], s = index.students.find(x => x.id === c.slice(1));
     if ((c[0] === 's' || c[0] === 'p') && s) {
@@ -669,8 +673,8 @@ function tgOnMessage(m) {
     const t = [owner(), ...teachersOnly()].find(x => tCode(x.id) === c);
     if (t) {
       const L = (TG.tsubs[t.id] = (TG.tsubs[t.id] || []).filter(x => x !== chat)); L.push(chat); saveTG();
-      if (t.id === 'owner') return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопка «' + LOADB + '» внизу — как сейчас нагружен сервер.\nОтключить: /stop');
-      return tgSay(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nОтключить: /stop');
+      if (t.id === 'owner') return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопки внизу: «' + TODAYB + '» — уроки и домашки за сегодня, «' + LOADB + '» — как сейчас нагружен сервер.\nОтключить: /stop');
+      return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопка «' + TODAYB + '» внизу — уроки и домашки за сегодня.\nОтключить: /stop');
     }
   }
   tgSay(chat, 'Это бот УчиДоски. Чтобы подключиться, откройте ссылку из кабинета ученика или ту, что прислал преподаватель.');
@@ -1134,6 +1138,44 @@ function dropRoom(id) { // удалить доску ученика целико
     if (SN[id]) { delete SN[id]; saveSN(); } fs.rm(path.join(SND, id), { recursive: true, force: true }, () => {}); fs.rm(path.join(HWD, id), { recursive: true, force: true }, () => {});
   }
 }
+// уроки и домашки за сегодня (московский день): tid — только у этого репетитора, null — весь сайт
+function todayData(tid) {
+  const k = dayKey(), d = STATS[k] || { brd: {}, call: {} }, cm = d.cm || {}, om = d.om || {};
+  const les = new Set([...Object.keys(d.brd || {}).filter(r => d.brd[r] >= 20), ...Object.keys(d.call || {})]), L = []; // урок: на доске заметно писали или был звонок
+  for (const r of les) {
+    const s = index.students.find(x => x.id === r); if (!s || (tid && s.owner !== tid)) continue;
+    const t = s.owner === 'owner' ? owner() : teachersOnly().find(x => x.id === s.owner);
+    L.push({ name: s.name + (s.type === 'group' ? ' (группа)' : ''), teacher: t ? t.name : '', owner: s.owner, min: Math.max(cm[r] || 0, om[r] || 0), call: !!(d.call || {})[r] });
+  }
+  L.sort((a, b) => b.min - a.min || a.name.localeCompare(b.name));
+  const hw = { given: 0, sent: 0, checked: 0, pending: 0 };
+  for (const s of index.students) {
+    if (s.type === 'group' || (tid && s.owner !== tid)) continue;
+    for (const h of hwOf(s.id).list || []) {
+      if (h.created && dayKey(h.created) === k) hw.given++; if (h.sentAt && dayKey(h.sentAt) === k) hw.sent++;
+      if (h.checkedAt && dayKey(h.checkedAt) === k) hw.checked++; if (h.st === 'sent') hw.pending++;
+    }
+  }
+  return { day: k, timed: !!d.tm, lessons: L, min: L.reduce((a, x) => a + x.min, 0), hw };
+}
+function todayText(tid) { // отчёт «📈 Сегодня» для Telegram: свои уроки; владельцу ещё сводка по всему сайту
+  const D = todayData(tid), hm = m => m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '');
+  const nw = n => n % 10 === 1 && n % 100 !== 11 ? 'урок' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'урока' : 'уроков';
+  const n = D.lessons.length;
+  let t = '📈 Сегодня, ' + dmy(Date.now()) + '\n\n🎓 ' + (n ? n + ' ' + nw(n) + (D.min ? ' · ⏱ ' + hm(D.min) : '') : 'Уроков пока не было') + '\n';
+  D.lessons.slice(0, 40).forEach(x => { t += '• ' + x.name + ' — ' + (x.min ? hm(x.min) : 'меньше минуты') + (x.call ? ' 📞' : '') + '\n'; });
+  if (n > 40) t += '… и ещё ' + (n - 40) + '\n';
+  const h = D.hw;
+  t += '\n📚 Домашки сегодня: задано ' + h.given + ' · сдано ' + h.sent + ' · проверено ' + h.checked + (h.pending ? '\n⏳ Ждут проверки: ' + h.pending : '');
+  if (tid === 'owner') {
+    const A = todayData(null), by = {};
+    if (A.lessons.length > n) {
+      A.lessons.forEach(x => { by[x.teacher] = (by[x.teacher] || 0) + 1; });
+      t += '\n\n🌐 Весь сайт: ' + A.lessons.length + ' ' + nw(A.lessons.length) + (A.min ? ' · ⏱ ' + hm(A.min) : '') + '\n' + Object.keys(by).sort((a, b) => by[b] - by[a]).map(k => '• ' + k + ' — ' + by[k]).join('\n');
+    }
+  }
+  return t;
+}
 function siteStats() { // статистика сайта для владельца: по дням (с начала подсчёта) и по репетиторам за 7 дней, 30 дней и весь срок
   const now = Date.now(), today = dayKey(now), sts = index.students.filter(s => s.type !== 'group'), ownerOf = {};
   index.students.forEach(s => { ownerOf[s.id] = s.owner; });
@@ -1145,11 +1187,12 @@ function siteStats() { // статистика сайта для владель�
     days.push({ day: k, has: !!STATS[k], teachers: 0, lessons: 0, calls: 0, hw: 0, sent: 0, checked: 0, callMin: 0, togMin: 0, lesMin: 0, timedLessons: 0, timed: !!(STATS[k] && STATS[k].tm) });
   }
   const P0 = () => ({ lessons: 0, lesMin: 0, callMin: 0, timed: 0, hw: 0, sent: 0, checked: 0 });
+  // (d1 — «Сегодня»)
   const list = [owner(), ...teachersOnly()].map(t => ({ id: t.id, name: t.id === 'owner' ? (t.name || 'Владелец') + ' (вы)' : t.name, login: t.login, created: t.created || 0,
     students: sts.filter(s => s.owner === t.id).length, groups: index.students.filter(s => s.type === 'group' && s.owner === t.id).length,
-    last: '', pending: 0, p: { d7: P0(), d30: P0(), all: P0() }, tg: !!((TG.tsubs || {})[t.id] || []).length, tgStudents: sts.filter(s => s.owner === t.id && (TG.subs[s.id] || []).length).length }));
+    last: '', pending: 0, p: { d1: P0(), d7: P0(), d30: P0(), all: P0() }, tg: !!((TG.tsubs || {})[t.id] || []).length, tgStudents: sts.filter(s => s.owner === t.id && (TG.subs[s.id] || []).length).length }));
   const byId = Object.fromEntries(list.map(t => [t.id, t])), d7 = dayKey(now - 6 * 864e5), d30 = dayKey(now - 29 * 864e5);
-  const per = k => ['all'].concat(k >= d30 ? ['d30'] : [], k >= d7 ? ['d7'] : []); // в какие периоды попадает день
+  const per = k => ['all'].concat(k >= d30 ? ['d30'] : [], k >= d7 ? ['d7'] : [], k === today ? ['d1'] : []); // в какие периоды попадает день
   for (const k of Object.keys(STATS).sort()) {
     const d = STATS[k], i = at[k], les = new Set([...Object.keys(d.brd).filter(r => d.brd[r] >= 20), ...Object.keys(d.call)]); // урок: на доске заметно писали или был звонок
     for (const tid in d.seen) if (byId[tid]) byId[tid].last = k;
@@ -1178,8 +1221,8 @@ function siteStats() { // статистика сайта для владель�
     }
   }
   const since = Object.keys(STATS).sort()[0] || today, tmSince = Object.keys(STATS).sort().find(k => STATS[k].tm) || '';
-  return { since, first, tmSince, days, teachers: list, students: sts.length, groups: index.students.length - sts.length,
-    newTeachers: { d7: teachersOnly().filter(t => t.created && now - t.created < 7 * 864e5).length, d30: teachersOnly().filter(t => t.created && now - t.created < 30 * 864e5).length, all: teachersOnly().length } };
+  return { since, first, tmSince, days, teachers: list, students: sts.length, groups: index.students.length - sts.length, today: todayData(null),
+    newTeachers: { d1: teachersOnly().filter(t => t.created && dayKey(t.created) === today).length, d7: teachersOnly().filter(t => t.created && now - t.created < 7 * 864e5).length, d30: teachersOnly().filter(t => t.created && now - t.created < 30 * 864e5).length, all: teachersOnly().length } };
 }
 function admin(req, res, u) {
   const me = auth(req);
