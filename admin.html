@@ -139,7 +139,9 @@ body.nosidebar #side{display:none}
   <p style="font-size:13px;margin:10px 0 0"><a href="/privacy" target="_blank">Политика конфиденциальности</a></p>
   <details id="lhelp">
    <summary>Забыли пароль?</summary>
-   <p>Напишите владельцу сайта: он выдаст вам новый пароль.</p>
+   <p>Если к аккаунту привязана почта — впишите выше логин (или саму почту) и нажмите кнопку: придёт письмо со ссылкой для нового пароля.</p>
+   <button type="button" id="fgt">📧 Прислать ссылку на почту</button>
+   <p>Почта не привязана — напишите владельцу сайта: он выдаст вам новый пароль.</p>
    <p>Ученикам пароль не нужен: они открывают только свою личную ссылку.</p>
   </details>
  </form>
@@ -150,7 +152,7 @@ body.nosidebar #side{display:none}
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button></div>
-  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Telegram-бот: уведомления и конспекты">Telegram</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
+  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Telegram-бот: уведомления и конспекты">Telegram</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
  </div>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
@@ -626,6 +628,34 @@ function dlg(title){const o=document.createElement('div');o.className='dlg';cons
  const h=document.createElement('h2');h.textContent=title;b.appendChild(h);o.appendChild(b);
  o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});document.body.appendChild(o);return{o,b,close:()=>o.remove()}}
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props||{});kids.forEach(k=>e.append(k));return e};
+$('fgt').onclick=async()=>{const q=$('lg').value.trim();if(!q){$('msg').className='err';$('msg').textContent='Впишите в поле «Логин» свой логин или почту';$('lg').focus();return}
+ $('fgt').disabled=true;const r=await post('/api/forgot',{login:q}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось, попробуйте ещё раз'};$('fgt').disabled=false;
+ $('msg').className=j.error?'err':'';$('msg').textContent=j.error||'Если к этому аккаунту привязана почта, письмо со ссылкой уже летит (проверьте и «Спам»). Ссылка действует 1 час.'};
+$('eml').onclick=()=>emailDlg();
+function emailDlg(){const d=dlg('📧 Почта для восстановления пароля'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
+ const op=async(o)=>{const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify(o)});return r.ok?await r.json().catch(()=>({error:'Не получилось'})):{error:r.status===403?'Нет доступа':'Не получилось'}};
+ const draw=()=>{box.replaceChildren();
+  if(me.email){box.append(el('p',{style:'margin:0',textContent:'✅ Привязана: '+me.email}),el('p',{className:'mut',style:'margin:0',textContent:'Если забудете пароль — на входе нажмите «Забыли пароль?» → «Прислать ссылку на почту».'}),
+   el('div',{className:'row',style:'border:0'},el('button',{textContent:'Сменить почту',onclick:()=>{me._chg=1;draw()}}),el('button',{textContent:'Отвязать',onclick:async()=>{const p=prompt('Чтобы отвязать почту, введите пароль от кабинета:');if(p===null)return;const j=await op({t:'email-del',password:p});if(j.error){alert(j.error);return}me.email='';draw()}})));
+   if(!me._chg)return}
+  const em=el('input',{type:'email',placeholder:'Ваша почта, например anna@yandex.ru',autocomplete:'email',value:''}),pw=el('input',{type:'password',placeholder:'Пароль от кабинета',autocomplete:'current-password'}),err=el('div',{className:'err'});
+  const code=el('input',{inputMode:'numeric',placeholder:'Код из письма (6 цифр)',maxLength:6,autocomplete:'one-time-code'}),step2=el('div',{style:'display:none;flex-direction:column;gap:8px'});
+  const send=el('button',{className:'pri',textContent:'Прислать код',onclick:async()=>{send.disabled=true;err.textContent='';const j=await op({t:'email-set',email:em.value,password:pw.value});send.disabled=false;
+   if(j.error){err.textContent=j.error;return}step2.style.display='flex';send.textContent='Прислать ещё раз';err.textContent='';code.focus()}});
+  const cf=el('button',{className:'pri',textContent:'Подтвердить',onclick:async()=>{const j=await op({t:'email-confirm',code:code.value});if(j.error){err.textContent=j.error;return}me.email=j.email;me._chg=0;draw()}});
+  step2.append(el('p',{className:'mut',style:'margin:0',textContent:'Письмо с кодом отправлено (если его нет — проверьте «Спам»).'}),code,el('div',{className:'row',style:'border:0'},cf));
+  box.append(el('p',{className:'mut',style:'margin:0',textContent:'Привяжите почту — тогда пароль можно будет восстановить самому, без владельца сайта. Почту видит только владелец сайта, ученикам она не видна.'}),em,pw,el('div',{className:'row',style:'border:0'},send),step2,err)};
+ d.b.append(box);draw();
+ if(me.role==='owner'){ // настройка отправки писем: с какого ящика сайт шлёт письма
+  const mb=el('div',{style:'border-top:1px solid var(--bd);padding-top:10px;display:flex;flex-direction:column;gap:8px'});d.b.append(mb);
+  op({t:'mail-get'}).then(c=>{
+   const host=el('input',{placeholder:'Почтовый сервер, например smtp.yandex.ru',value:c.host||'smtp.yandex.ru'}),user=el('input',{type:'email',placeholder:'Ящик, с которого уходят письма',value:c.user||'',autocomplete:'off'}),
+    pass=el('input',{type:'password',placeholder:c.set?'Пароль приложения (сохранён; впишите, чтобы заменить)':'Пароль приложения',autocomplete:'new-password'}),err=el('div',{className:'err'}),okm=el('div',{className:'ok'});
+   const save=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{err.textContent=okm.textContent='';const j=await op({t:'mail-set',host:host.value,user:user.value,pass:pass.value});if(j.error){err.textContent=j.error;return}pass.value='';okm.textContent='Сохранено. Нажмите «Проверить».'}});
+   const test=el('button',{textContent:'Проверить',onclick:async()=>{err.textContent=okm.textContent='';test.disabled=true;okm.textContent='Отправляю…';const j=await op({t:'mail-test'});test.disabled=false;okm.textContent='';if(j.error){err.textContent=j.error;return}okm.textContent='✅ Письмо отправлено на '+j.to+'. Проверьте ящик.'}});
+   mb.append(el('b',{textContent:'Отправка писем с сайта (только у вас) — '+(c.set?'настроена':'не настроена')}),
+    el('p',{className:'mut',style:'margin:0;font-size:12.5px',textContent:'С этого ящика сайт отправляет коды и ссылки восстановления. Нужен «пароль приложения» (не обычный пароль от почты) — в Яндексе: Яндекс ID → Безопасность → Пароли приложений → Почта.'}),host,user,pass,el('div',{className:'row',style:'border:0'},save,test),okm,err)})}
+ d.b.append(el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:d.close})))}
 $('myname').onclick=async()=>{const v=prompt('Ваше имя (как вас увидят в кабинете и статистике):',me.name||'');if(v===null)return;const n=v.trim();if(!n){alert('Имя не может быть пустым');return}
  const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'myname',name:n})}),j=r.ok?await r.json():{error:'Не получилось'};
  if(j.error){alert(j.error);return}me.name=j.name;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')'};
@@ -681,6 +711,14 @@ $('mdl').onclick=()=>model();
   const r=await fetch('/api/invite?code='+encodeURIComponent(invite)),j=r.ok?await r.json():{};
   if(!j.ok){setReg(false);history.replaceState(null,'','/t');return showLogin('Приглашение недействительно или уже использовано. Попросите у владельца новую ссылку.',true)}
   return showLogin('')}
+ const rc=new URLSearchParams(location.search).get('reset');
+ if(rc){history.replaceState(null,'','/t');$('login').hidden=false;$('app').hidden=true;
+  const d=dlg('Новый пароль'),n1=el('input',{type:'password',placeholder:'Новый пароль (от 8 символов)',autocomplete:'new-password'}),n2=el('input',{type:'password',placeholder:'Новый пароль ещё раз',autocomplete:'new-password'}),err=el('div',{className:'err'});
+  const ok=el('button',{className:'pri',textContent:'Сохранить и войти',onclick:async()=>{
+   if(n1.value.length<8){err.textContent='Пароль должен быть не короче 8 символов';return}if(n1.value!==n2.value){err.textContent='Пароли не совпадают';return}
+   ok.disabled=true;const r=await post('/api/reset',{code:rc,password:n1.value}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось'};ok.disabled=false;
+   if(j.error){err.textContent=j.error;return}setTok(j);d.close();load()}});
+  d.b.append(el('p',{className:'mut',textContent:'Придумайте новый пароль для входа в кабинет. На других устройствах нужно будет войти заново.'}),n1,n2,err,el('div',{className:'row',style:'border:0'},ok,el('button',{textContent:'Отмена',onclick:()=>{d.close();showLogin('')}})));n1.focus();return}
  if(tok)load();else showLogin('');
 })();
 })();

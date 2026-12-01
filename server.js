@@ -276,7 +276,7 @@ const eq = (a, b) => { const h = x => crypto.createHash('sha256').update(String(
 const teachersOnly = () => T.teachers.filter(t => t.id !== 'owner');
 function owner() {
   const o = T.teachers.find(t => t.id === 'owner') || {};
-  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0 };
+  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '' };
 }
 const byId = id => id === 'owner' ? owner() : teachersOnly().find(t => t.id === id);
 function byLogin(l) { l = String(l || '').trim().toLowerCase(); return owner().login === l ? owner() : teachersOnly().find(t => t.login === l); }
@@ -312,7 +312,44 @@ const MF = path.join(DIR, '_models.json');
 let MOD = { v: 0 }; try { MOD = Object.assign(MOD, JSON.parse(fs.readFileSync(MF, 'utf8'))); } catch (e) {}
 const modelCode = () => sign('airport.' + MOD.v).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
 const validInvite = c => T.invites.find(i => i.code === String(c || '') && !i.used && Date.now() - i.created < 14 * 864e5);
-const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher' });
+const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '' });
+// ---------- почта: письма с сервера (подтверждение адреса, восстановление пароля) через SMTP по TLS (порт 465) ----------
+// настройки (сервер, логин, пароль приложения) вводит владелец в кабинете → _mail.json (только для root)
+const MAILF = path.join(DIR, '_mail.json');
+let MAIL = {}; try { MAIL = JSON.parse(fs.readFileSync(MAILF, 'utf8')) || {}; } catch (e) {}
+const mailOn = () => !!(MAIL.host && MAIL.user && MAIL.pass);
+const EMAIL = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[a-zа-яё]{2,}$/i;
+function sendMail(to, subject, text) {
+  return new Promise((ok, bad) => {
+    if (!mailOn()) return bad(new Error('Почта для писем не настроена'));
+    const tls = require('tls'), b64 = x => Buffer.from(x, 'utf8').toString('base64');
+    const from = MAIL.from || MAIL.user, enc = x => '=?UTF-8?B?' + b64(x) + '?=';
+    const msg = ['From: ' + enc(MAIL.name || 'УчиДоска') + ' <' + from + '>', 'To: <' + to + '>', 'Subject: ' + enc(subject),
+      'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + crypto.randomBytes(12).toString('hex') + '@' + from.split('@')[1] + '>',
+      'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '',
+      b64(text).replace(/.{76}/g, '$&\r\n')].join('\r\n');
+    const steps = [null, 'EHLO uchidoska', 'AUTH LOGIN', b64(MAIL.user), b64(MAIL.pass), 'MAIL FROM:<' + from + '>', 'RCPT TO:<' + to + '>', 'DATA', msg + '\r\n.', 'QUIT'];
+    const want = [220, 250, 334, 334, 235, 250, 250, 354, 250, 221];
+    let i = 0, buf = '', done = false;
+    const sock = tls.connect({ host: MAIL.host, port: +MAIL.port || 465, servername: MAIL.host, timeout: 20000 });
+    const end = e => { if (done) return; done = true; sock.destroy(); e ? bad(e) : ok(); };
+    sock.on('timeout', () => end(new Error('Почтовый сервер не отвечает')));
+    sock.on('error', e => end(new Error('Нет связи с почтовым сервером: ' + e.message)));
+    sock.on('data', d => {
+      buf += d; const lines = buf.split('\r\n'); if (!/^\d{3} /m.test(buf) || !buf.endsWith('\r\n')) return; // ждём последнюю строку ответа («250 …», не «250-…»)
+      const last = lines.filter(Boolean).pop(), code = +last.slice(0, 3); buf = '';
+      if (code !== want[i]) return end(new Error(code === 535 ? 'Почта не приняла логин или пароль приложения' : 'Почтовый сервер ответил: ' + last.slice(0, 200)));
+      if (++i >= steps.length) return end();
+      sock.write(steps[i] + '\r\n');
+      if (i === steps.length - 1) setTimeout(() => end(), 1500); // QUIT: письмо уже принято
+    });
+  });
+}
+const recOf = t => { let r = T.teachers.find(x => x.id === t.id); if (!r && t.id === 'owner') { r = { id: 'owner', login: 'admin', name: 'Владелец' }; T.teachers.push(r); } return r; };
+const byEmail = e => [owner(), ...teachersOnly()].find(t => t.email && t.email === e);
+const resets = new Map(); // одноразовые ссылки восстановления: sha256(код) → {tid, exp}
+const lastMail = new Map(); // не чаще письма в 2 минуты одному репетитору
+const h256 = x => crypto.createHash('sha256').update(String(x)).digest('hex');
 const randPw = () => crypto.randomBytes(9).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 10) || 'board' + Date.now();
 
 function account(req, res, u) { // вход и регистрация (без авторизации)
@@ -321,6 +358,29 @@ function account(req, res, u) { // вход и регистрация (без а
     const t = byLogin(j.login);
     if (!t || !checkPw(t, String(j.password || ''))) { fail(req); res.writeHead(401); return res.end(); }
     json(res, Object.assign({ token: makeToken(t) }, who(t)));
+  });
+  if (req.method === 'POST' && u.pathname === '/api/forgot') return body(req, res, 2000, j => { // «Забыли пароль?»: письмо со ссылкой на привязанную почту
+    if (limited(req)) { res.writeHead(429); return res.end(); }
+    fail(req); // считаем каждую просьбу: не больше 10 за 10 минут с одного адреса
+    const q = String(j.login || '').trim().toLowerCase(), t = q.includes('@') ? byEmail(q) : byLogin(q);
+    if (!mailOn()) return json(res, { error: 'Восстановление по почте пока не настроено. Напишите владельцу сайта.' });
+    if (!t || !t.email) return json(res, { ok: true }); // не говорим, есть ли такой аккаунт
+    if (Date.now() - (lastMail.get(t.id) || 0) < 120e3) return json(res, { ok: true });
+    lastMail.set(t.id, Date.now());
+    for (const [k, v] of resets) if (v.tid === t.id || v.exp < Date.now()) resets.delete(k);
+    const code = crypto.randomBytes(24).toString('base64url'); resets.set(h256(code), { tid: t.id, exp: Date.now() + 3600e3 });
+    sendMail(t.email, 'Восстановление пароля — УчиДоска', 'Здравствуйте, ' + t.name + '!\n\nКто-то (надеемся, вы) попросил восстановить пароль от кабинета УчиДоски (логин ' + t.login + ').\n\nЧтобы задать новый пароль, откройте ссылку (она действует 1 час):\n' + siteOf(req) + '/t?reset=' + code + '\n\nЕсли вы ничего не просили — просто удалите это письмо, пароль останется прежним.')
+      .catch(e => console.error('mail: ' + e.message));
+    json(res, { ok: true });
+  });
+  if (req.method === 'POST' && u.pathname === '/api/reset') return body(req, res, 4000, j => {
+    if (limited(req)) { res.writeHead(429); return res.end(); }
+    const k = h256(String(j.code || '')), r = resets.get(k), t = r && r.exp > Date.now() && byId(r.tid);
+    if (!t) { fail(req); return json(res, { error: 'Ссылка устарела или уже использована. Попросите новую: «Забыли пароль?».' }); }
+    const p = String(j.password || '');
+    if (p.length < 8 || p.length > 200) return json(res, { error: 'Пароль должен быть не короче 8 символов' });
+    resets.delete(k); const nt = setPw(t, p);
+    json(res, Object.assign({ token: makeToken(nt) }, who(nt)));
   });
   if (req.method === 'GET' && u.pathname === '/api/invite') return json(res, { ok: !!validInvite(u.searchParams.get('code')) });
   if (req.method === 'POST' && u.pathname === '/api/register') return body(req, res, 4000, j => {
@@ -1372,6 +1432,45 @@ function admin(req, res, u) {
       if (p.length < 8 || p.length > 200) return json(res, { error: 'Новый пароль должен быть не короче 8 символов' });
       return json(res, { token: makeToken(setPw(me, p)) });
     }
+    if (j.t === 'email-set') { // привязать почту: проверяем пароль, шлём код
+      if (!checkPw(me, String(j.password || ''))) return json(res, { error: 'Пароль указан неверно' });
+      const e = String(j.email || '').trim().toLowerCase();
+      if (!EMAIL.test(e)) return json(res, { error: 'Проверьте адрес почты' });
+      const o = byEmail(e); if (o && o.id !== me.id) return json(res, { error: 'Эта почта уже привязана к другому аккаунту' });
+      if (!mailOn()) return json(res, { error: 'Отправка писем пока не настроена владельцем сайта' });
+      if (Date.now() - (lastMail.get(me.id) || 0) < 60e3) return json(res, { error: 'Письмо уже отправлено, подождите минуту' });
+      const rec = recOf(me), code = String(crypto.randomInt(100000, 1000000));
+      rec.emailPend = { email: e, h: h256(code), exp: Date.now() + 30 * 60e3, n: 0 }; saveT(); lastMail.set(me.id, Date.now());
+      return sendMail(e, 'Код подтверждения: ' + code + ' — УчиДоска', 'Здравствуйте, ' + me.name + '!\n\nВаш код подтверждения почты: ' + code + '\n\nВведите его в кабинете УчиДоски. Код действует 30 минут.\nЕсли вы ничего не делали — просто удалите письмо.')
+        .then(() => json(res, { ok: true }), e2 => { lastMail.delete(me.id); json(res, { error: 'Письмо не отправилось: ' + e2.message }); });
+    }
+    if (j.t === 'email-confirm') {
+      const rec = recOf(me), P = rec && rec.emailPend;
+      if (!P || P.exp < Date.now() || P.n >= 5) return json(res, { error: 'Код устарел. Отправьте новый.' });
+      if (h256(String(j.code || '').trim()) !== P.h) { P.n++; saveT(); return json(res, { error: 'Код неверный' + (P.n >= 5 ? '. Отправьте новый.' : '') }); }
+      const o = byEmail(P.email); if (o && o.id !== me.id) return json(res, { error: 'Эта почта уже привязана к другому аккаунту' });
+      rec.email = P.email; delete rec.emailPend; saveT(); return json(res, { email: rec.email });
+    }
+    if (j.t === 'email-del') {
+      if (!checkPw(me, String(j.password || ''))) return json(res, { error: 'Пароль указан неверно' });
+      const rec = recOf(me); if (rec) { delete rec.email; delete rec.emailPend; saveT(); } return json(res, { email: '' });
+    }
+    if (j.t === 'mail-get' || j.t === 'mail-set' || j.t === 'mail-test') { // настройка отправки писем — только владелец
+      if (!isOwner) { res.writeHead(403); return res.end(); }
+      if (j.t === 'mail-set') {
+        const host = String(j.host || '').trim().toLowerCase(), user = String(j.user || '').trim();
+        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || !EMAIL.test(user)) return json(res, { error: 'Проверьте почтовый сервер и адрес' });
+        MAIL = { host, port: 465, user, pass: j.pass ? String(j.pass).slice(0, 200) : MAIL.pass, name: 'УчиДоска' };
+        if (!MAIL.pass) return json(res, { error: 'Введите пароль приложения' });
+        fs.writeFileSync(MAILF, JSON.stringify(MAIL), { mode: 0o600 });
+      }
+      if (j.t === 'mail-test') {
+        const to = me.email || MAIL.user;
+        return sendMail(to, 'Проверка почты — УчиДоска', 'Это проверочное письмо. Если вы его читаете — отправка писем с сайта работает.')
+          .then(() => json(res, { ok: true, to }), e2 => json(res, { error: e2.message }));
+      }
+      return json(res, { host: MAIL.host || '', user: MAIL.user || '', set: mailOn() });
+    }
     if (j.t === 'myname') { // своё имя (видно в кабинете, статистике и сообщениях)
       if (!nm) return json(res, { error: 'Введите имя' });
       let rec = T.teachers.find(x => x.id === me.id);
@@ -1457,7 +1556,7 @@ function admin(req, res, u) {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);
-  if (['/api/login', '/api/register', '/api/invite'].includes(u.pathname)) return account(req, res, u);
+  if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset'].includes(u.pathname)) return account(req, res, u);
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)
   if (u.pathname === '/three.module.js') return sendFile(req, res, path.join(__dirname, 'three.module.js'), 'text/javascript; charset=utf-8', 'public, max-age=86400'); // 3D-библиотека для airport.html — со своего сервера, без внешних CDN
   const pj = u.pathname.match(/^\/pdfjs\/(pdf(?:\.worker)?\.min\.mjs)$/);
