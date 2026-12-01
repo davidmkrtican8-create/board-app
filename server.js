@@ -540,7 +540,8 @@ setInterval(() => {
   let d = stDay(), ch = !d.tm; d.tm = 1; // tm — в этот день минуты уже считаются
   for (const id in rooms) {
     const r = rooms[id], c = r.call.size >= 2, o = r.clients.size >= 2;
-    if (!c && !o) continue;
+    if (!c && !o) { delete r.lesSince; continue; }
+    if (!r.lesSince) r.lesSince = Date.now() - 60e3; // урок идёт с… (для «Сейчас ведут урок»)
     d.cm = d.cm || {}; d.om = d.om || {}; ch = true;
     if (c) d.cm[id] = (d.cm[id] || 0) + 1;
     if (o) d.om[id] = (d.om[id] || 0) + 1;
@@ -645,7 +646,7 @@ async function loadReport() {
     '🗄 Диск: ' + disk + '\n\n' +
     '👥 Сейчас на сайте: ' + people + ' ' + (people % 10 === 1 && people % 100 !== 11 ? 'подключение' : [2, 3, 4].includes(people % 10) && ![12, 13, 14].includes(people % 100) ? 'подключения' : 'подключений') + ' на ' + boards + ' досках\n' +
     '📞 Звонков: ' + calls + (calls ? ' (участников ' + inCall + ')' : '') + peak + '\n\n' +
-    '⏱ Доска работает без перезапуска ' + up(process.uptime()) + ', сервер — ' + up(os.uptime());
+    '⏱ Доска работает без перезапуска ' + up(process.uptime()) + ', сервер — ' + up(os.uptime()) + '\n\n' + liveText();
 }
 setTimeout(() => { // после обновления — один раз показать новые кнопки
   if (!TG.token) return;
@@ -1138,6 +1139,25 @@ function dropRoom(id) { // удалить доску ученика целико
     if (SN[id]) { delete SN[id]; saveSN(); } fs.rm(path.join(SND, id), { recursive: true, force: true }, () => {}); fs.rm(path.join(HWD, id), { recursive: true, force: true }, () => {});
   }
 }
+// кто из репетиторов сейчас онлайн и ведёт урок (для владельца: статистика и бот)
+const tSeen = {};
+function liveNow() {
+  const now = Date.now(), tn = id => { const t = id === 'owner' ? owner() : teachersOnly().find(x => x.id === id); return t ? (id === 'owner' ? (t.name || 'Владелец') : t.name) : ''; }, by = {};
+  const T = id => by[id] || (by[id] = { id, name: tn(id), online: false, ago: null, lessons: [] });
+  for (const id in tSeen) if (now - tSeen[id] < 150e3 && tn(id)) { const t = T(id); t.online = true; t.ago = Math.round((now - tSeen[id]) / 1000); }
+  for (const id in rooms) {
+    const r = rooms[id], s = index.students.find(x => x.id === id); if (!s || !tn(s.owner)) continue;
+    const tch = [...r.clients].some(c => c.tch), call = r.call.size >= 2, two = r.clients.size >= 2;
+    if (tch) T(s.owner).online = true;
+    if (call || two) T(s.owner).lessons.push({ student: s.name + (s.type === 'group' ? ' (группа)' : ''), min: r.lesSince ? Math.max(1, Math.round((now - r.lesSince) / 60e3)) : 0, call, people: r.clients.size });
+  }
+  return Object.values(by).filter(t => t.online || t.lessons.length).sort((a, b) => b.lessons.length - a.lessons.length || a.name.localeCompare(b.name));
+}
+function liveText() { // для Telegram
+  const L = liveNow(); if (!L.length) return '🟢 Сейчас никого из репетиторов нет онлайн';
+  const hm = m => m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '');
+  return '🟢 Сейчас онлайн: ' + L.length + '\n' + L.map(t => '• ' + t.name + (t.lessons.length ? ' — урок: ' + t.lessons.map(x => x.student + (x.min ? ', ' + hm(x.min) : '') + (x.call ? ' 📞' : '')).join('; ') : ' — без урока')).join('\n');
+}
 // уроки и домашки за сегодня (московский день): tid — только у этого репетитора, null — весь сайт
 function todayData(tid) {
   const k = dayKey(), d = STATS[k] || { brd: {}, call: {} }, cm = d.cm || {}, om = d.om || {};
@@ -1168,6 +1188,7 @@ function todayText(tid) { // отчёт «📈 Сегодня» для Telegram:
   const h = D.hw;
   t += '\n📚 Домашки сегодня: задано ' + h.given + ' · сдано ' + h.sent + ' · проверено ' + h.checked + (h.pending ? '\n⏳ Ждут проверки: ' + h.pending : '');
   if (tid === 'owner') {
+    t += '\n\n' + liveText();
     const A = todayData(null), by = {};
     if (A.lessons.length > n) {
       A.lessons.forEach(x => { by[x.teacher] = (by[x.teacher] || 0) + 1; });
@@ -1221,7 +1242,7 @@ function siteStats() { // статистика сайта для владель�
     }
   }
   const since = Object.keys(STATS).sort()[0] || today, tmSince = Object.keys(STATS).sort().find(k => STATS[k].tm) || '';
-  return { since, first, tmSince, days, teachers: list, students: sts.length, groups: index.students.length - sts.length, today: todayData(null),
+  return { since, first, tmSince, days, teachers: list, students: sts.length, groups: index.students.length - sts.length, today: todayData(null), live: liveNow(),
     newTeachers: { d1: teachersOnly().filter(t => t.created && dayKey(t.created) === today).length, d7: teachersOnly().filter(t => t.created && now - t.created < 7 * 864e5).length, d30: teachersOnly().filter(t => t.created && now - t.created < 30 * 864e5).length, all: teachersOnly().length } };
 }
 function admin(req, res, u) {
@@ -1229,7 +1250,7 @@ function admin(req, res, u) {
   if (!me) { res.writeHead(ADMIN || teachersOnly().length ? 401 : 503); return res.end(); }
   const mine = () => index.students.filter(s => s.owner === me.id);
   const isOwner = me.id === 'owner';
-  statSeen(me.id);
+  statSeen(me.id); tSeen[me.id] = Date.now(); // кабинет открыт — раз в минуту он сам обращается к серверу
   if (req.method === 'GET' && u.pathname === '/api/admin/me') return json(res, who(me));
   if (req.method === 'GET' && u.pathname === '/api/admin/stats') { // статистика сайта — только владельцу
     if (!isOwner) { res.writeHead(403); return res.end(); }
@@ -1430,7 +1451,7 @@ http.createServer((req, res) => {
         cl = { write: d => { z.write(d); z.flush(); }, end: () => z.end() };
       }
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
-      const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who;
+      const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1'; // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
       cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call] }) + '\n\n');
       r.clients.add(cl);

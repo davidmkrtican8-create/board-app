@@ -402,7 +402,14 @@ $('stt').onclick=async()=>{
    ch,el('div',{className:'mut',style:'display:flex;justify-content:space-between;font-size:11px'},el('span',{textContent:P.length?fmt(P[0].from):''}),el('span',{textContent:P.length?(mode==='d'?fmt(P[P.length-1].to):'неделя с '+fmt(P[P.length-1].from)):''})));
  };
  render();draw();
- d.b.append(top,cards,todayBox,el('div',{style:'border-top:1px solid var(--bd);margin-top:4px'}),tabs,box,tblBox,
+ // кто из репетиторов сейчас онлайн и ведёт урок
+ const LV=S.live||[],live=el('div',{style:'background:color-mix(in srgb,#2e9e6b 9%,transparent);border:1px solid color-mix(in srgb,#2e9e6b 35%,transparent);border-radius:14px;padding:10px 14px'});
+ live.append(el('div',{style:'font-weight:700;font-size:15px;margin-bottom:4px',textContent:'🟢 Сейчас онлайн: '+LV.length+(LV.length?' · ведут урок: '+LV.filter(t=>t.lessons.length).length:'')}));
+ if(!LV.length)live.append(el('div',{className:'mut',style:'font-size:13px',textContent:'Сейчас никого из репетиторов нет: ни кабинет, ни доска не открыты.'}));
+ LV.forEach(t=>live.append(el('div',{style:'display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:3px 0;font-size:13.5px'},
+  el('b',{textContent:t.name}),
+  t.lessons.length?el('span',{textContent:'— урок: '+t.lessons.map(x=>x.student+(x.min?' ('+hm(x.min)+')':'')+(x.call?' 📞':'')).join(', ')}):el('span',{className:'mut',textContent:'— в кабинете, сейчас без урока'}))));
+ d.b.append(live,top,cards,todayBox,el('div',{style:'border-top:1px solid var(--bd);margin-top:4px'}),tabs,box,tblBox,
   el('p',{className:'mut',style:'font-size:12px;margin:0',textContent:'Урок — день, когда на доске ученика заметно писали или был звонок. Время урока — сколько минут на доске были одновременно двое (или шёл звонок вдвоём); если и то и другое — берём большее. «Заходил(а)» — открывал(а) кабинет.'}),
   el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:d.close})));
 };
