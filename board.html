@@ -62,7 +62,7 @@ body.cabside #bar .rg,body.focus #bar .rg{order:4;margin-left:0}body.cabside #ba
 #tlaser svg{color:#e53935}#tlaser.on svg{color:#fff}
 #callb{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:10px;background:#2e7d32;border-color:#2e7d32;color:#fff;font-weight:600}#callb svg{width:18px;height:18px}
 #bar .sw{width:20px;height:20px;margin:0 2px;border-width:2px}#bar .sw.pal{font-size:12px}
-#wdw #wd{width:60px}#wdw #wdv{display:none}
+
 #more.on{background:color-mix(in srgb,var(--ac) 16%,transparent)}
 #mmenu{position:absolute;z-index:11;background:var(--panel);border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(40,30,90,.18);padding:6px;width:270px;font-size:14px}
 #mmenu[hidden]{display:none}#mmenu hr{border:0;border-top:1px solid var(--bd);margin:5px 4px}
@@ -133,7 +133,11 @@ body.focus #main{padding:4px;gap:4px}
 #ersp button{display:flex;align-items:center;gap:10px;text-align:left;border-color:transparent;background:transparent}
 #ersp button:hover{background:color-mix(in srgb,var(--ac) 8%,transparent)}#ersp button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}
 #ersp .dot{flex:none;width:26px;display:flex;justify-content:center;align-items:center}#ersp .dot i{display:block;border-radius:50%;border:1.5px solid var(--tx)}
-#wdw{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--mut)}#wd{width:90px;padding:0;border:0;background:none;accent-color:var(--ac)}#wdv{min-width:32px}
+#wdw{display:inline-flex;align-items:center}#wdb{display:inline-flex;align-items:center;justify-content:center}#wdi{display:block;border-radius:50%;background:currentColor}
+#wdp[hidden]{display:none}#wdp{position:absolute;z-index:10;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:2px;min-width:170px}
+#wdp h4{margin:2px 6px 4px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+#wdp button{display:flex;align-items:center;gap:10px;border-color:transparent;background:transparent;padding:5px 8px}#wdp button:hover{background:color-mix(in srgb,var(--ac) 8%,transparent)}
+#wdp button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}#wdp svg{flex:none}#wdp small{color:var(--mut);margin-left:auto;padding-left:8px}
 #shp[hidden]{display:none}
 #shp{position:absolute;z-index:10;width:372px;max-width:calc(100% - 20px);max-height:calc(100% - 70px);overflow:auto;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #shp h4{margin:6px 2px 4px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
@@ -214,7 +218,7 @@ body.focus #main{padding:4px;gap:4px}
    <button id="leadb" class="keep tb ib" hidden title="«За мной»: ученик видит то же место доски, что и вы"></button>
    <i class="sep"></i>
    <span id="cols" class="keep"></span>
-   <span id="wdw" class="keep" title="Толщина пера"><input type="range" id="wd" min="1" max="10" step="1"><span id="wdv"></span></span>
+   <span id="wdw" class="keep"><button id="wdb" class="ib" title="Толщина пера ( [ — тоньше, ] — толще )"><i id="wdi"></i></button></span>
    <i class="sep"></i>
    <button id="undo" class="keep ib" title="Отменить (⌘Z)"></button><button id="redo" class="keep ib" title="Вернуть (⌘⇧Z)"></button>
    <button id="more" class="keep ib" title="Ещё: картинка, PDF, масштаб, настройки"></button>
@@ -249,6 +253,7 @@ body.focus #main{padding:4px;gap:4px}
  <div id="shp" hidden></div>
  <div id="ersp" hidden></div>
  <div id="hlp" hidden></div>
+ <div id="wdp" hidden></div>
  <div id="palp" hidden></div>
  <div id="set" hidden>
   <h3>Настройки</h3>
@@ -338,7 +343,9 @@ const HK=[
  {id:'text',name:'Текст',btn:'ttext',def:'KeyT',run:()=>setTool(tool()==='text'?'pen':'text')},
  {id:'mv',name:'Стрелка (двигать)',btn:'tmv',def:'KeyV',run:()=>setTool(tool()==='mv'?'pen':'mv')},
  {id:'hand',name:'Рука (двигать лист)',btn:'thand',def:'KeyN',run:()=>setTool(tool()==='hand'?'pen':'hand')},
- {id:'laser',name:'Указка',btn:'tlaser',def:'KeyL',run:()=>setTool(tool()==='laser'?'pen':'laser')}];
+ {id:'laser',name:'Указка',btn:'tlaser',def:'KeyL',run:()=>setTool(tool()==='laser'?'pen':'laser')},
+ {id:'wdn',name:'Перо тоньше',btn:'',def:'BracketLeft',run:()=>setWl(lvl())},
+ {id:'wup',name:'Перо толще',btn:'',def:'BracketRight',run:()=>setWl(lvl()+2)}];
 const hk=id=>{const m=S.hk||{};return id in m?m[id]:(HK.find(h=>h.id===id)||{}).def||''};
 let hkSet=null; // какое действие сейчас ждёт новую клавишу
 // толщина: 10 ступеней (10%…100%); текст масштабируется вместе с пером
@@ -2897,8 +2904,19 @@ $('ttext').onclick=()=>setTool('text');$('tlaser').onclick=()=>setTool(tool()===
 $('tshape').onclick=()=>{const m=$('shp');if(!m.hidden){m.hidden=true;return}
  buildShapeMenu();m.hidden=false;const b=$('tshape');
  m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'};
-$('wd').value=lvl()+1;const showW=()=>{$('wdv').textContent=(lvl()+1)*10+'%'};showW();
-$('wd').oninput=()=>{S.wl=+$('wd').value;saveS();showW();drawOverlay()};
+// толщина пера: кнопка с кружком (размер и цвет как у пера) → список толщин линиями; [ и ] — тоньше/толще
+const WDL=[[1,'Очень тонкое'],[2,'Тонкое'],[3,'Тоньше обычного'],[4,'Обычное'],[5,'Чуть толще'],[6,'Толстое'],[8,'Очень толстое'],[10,'Самое толстое']];
+function showW(){const i=$('wdi'),d=Math.max(3,Math.min(18,PENW[lvl()]*1.15+2));i.style.width=i.style.height=d+'px';i.style.color=color;$('wdb').title='Толщина пера: '+(lvl()+1)*10+'% ( [ — тоньше, ] — толще )'}
+function setWl(v){S.wl=Math.max(1,Math.min(10,v));saveS();showW();drawOverlay();if(isEr(tool())||['mv','hand','laser'].includes(tool()))setTool('pen')}
+$('wdb').onclick=()=>{const m=$('wdp');if(!m.hidden){m.hidden=true;return}
+ m.innerHTML='<h4>Толщина пера</h4>';
+ WDL.forEach(([v,label])=>{const b=document.createElement('button');b.className=v===lvl()+1?'on':'';
+  const w=1+PENW[v-1]*.65,sv='<svg width="56" height="22" viewBox="0 0 56 22"><path d="M4 15 C 18 3, 34 19, 52 7" fill="none" stroke="'+color+'" stroke-width="'+w+'" stroke-linecap="round"/></svg>';
+  b.innerHTML=sv;const t=document.createElement('span');t.textContent=label;b.appendChild(t);
+  b.onclick=()=>{setWl(v);m.hidden=true};m.appendChild(b)});
+ m.hidden=false;const b=$('wdb');
+ m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'};
+showW();
 $('redo').onclick=()=>{if(!viewOnly)redoAct()};
 $('undo').onclick=()=>{if(!viewOnly)undo()};
 $('zi').onclick=()=>zoomAt(cw/2,ch/2,1.25);$('zo').onclick=()=>zoomAt(cw/2,ch/2,.8);$('fit').onclick=fit;
@@ -2966,6 +2984,7 @@ function setColor(c){ // выбрать цвет пера (из быстрых �
  color=c;if(['er','ers','mv','hand','hl'].includes(tool()))setTool('pen');setCursor();
  let q=false;document.querySelectorAll('#cols .sw').forEach(x=>{const on=x.dataset.c===c;x.classList.toggle('on',on);if(on)q=true});
  const pb=$('palb');pb.classList.toggle('on',!q);pb.style.background=q?'':c;pb.textContent=q?'🎨':'';
+ if(typeof showW==='function')showW();
 }
 ['#1a1a1a','#d32f2f','#1565c0','#2e7d32','#ef6c00','#7b1fa2'].forEach((c,i)=>{
  const b=document.createElement('button');b.className='sw'+(i?'':' on');b.style.background=c;b.dataset.c=c;
@@ -2996,7 +3015,7 @@ if(navigator.maxTouchPoints>0){$('fp').hidden=false;const fpT=()=>{$('fp').textC
 $('gear').onclick=()=>{$('set').hidden=!$('set').hidden;if($('set').hidden)hkStop()};
 // ---------- горячие клавиши: каждый настраивает под себя (хранятся в этом браузере) ----------
 // клавиши по коду (e.code) — работают в любой раскладке; на одну клавишу — одно действие
-function hkName(c){return !c?'—':/^Key[A-Z]$/.test(c)?c.slice(3):/^Digit\d$/.test(c)?c.slice(5):c}
+function hkName(c){return !c?'—':/^Key[A-Z]$/.test(c)?c.slice(3):/^Digit\d$/.test(c)?c.slice(5):c==='BracketLeft'?'[':c==='BracketRight'?']':c}
 function hkRender(){const l=$('hkl');l.innerHTML='';
  HK.forEach(h=>{const r=document.createElement('div');r.className='hr';const n=document.createElement('span');n.textContent=h.name;
   const b=document.createElement('button');b.type='button';b.textContent=hkSet===h.id?'нажмите…':hkName(hk(h.id));b.classList.toggle('wait',hkSet===h.id);
@@ -3008,7 +3027,7 @@ function hkCatch(e){const id=hkSet;
  if(e.code==='Escape'){hkStop();return}
  const m=Object.assign({},S.hk||{});
  if(e.code==='Delete'||e.code==='Backspace')m[id]='';
- else if(/^(Key[A-Z]|Digit[1-9])$/.test(e.code)){HK.forEach(h=>{if(h.id!==id&&hk(h.id)===e.code)m[h.id]=''});m[id]=e.code} // клавиша была у другого действия — там её снимаем
+ else if(/^(Key[A-Z]|Digit[1-9]|BracketLeft|BracketRight)$/.test(e.code)){HK.forEach(h=>{if(h.id!==id&&hk(h.id)===e.code)m[h.id]=''});m[id]=e.code} // клавиша была у другого действия — там её снимаем
  else{$('st').textContent='Можно букву или цифру 1–9';return}
  S.hk=m;saveS();hkSet=null;hkRender()}
 function hkApply(){HK.forEach(h=>{const b=$(h.btn);if(!b)return;const k=hkName(hk(h.id));
@@ -3022,7 +3041,8 @@ document.addEventListener('pointerdown',e=>{
  if(!$('set').hidden&&!$('set').contains(e.target)&&e.target!==$('gear'))$('set').hidden=true;
  if(!$('shp').hidden&&!$('shp').contains(e.target)&&!$('tshape').contains(e.target))$('shp').hidden=true;
  if(!$('ersp').hidden&&!$('ersp').contains(e.target)&&!$('ersb').contains(e.target))$('ersp').hidden=true;
- if(!$('hlp').hidden&&!$('hlp').contains(e.target)&&!$('thl').contains(e.target))$('hlp').hidden=true},true);
+ if(!$('hlp').hidden&&!$('hlp').contains(e.target)&&!$('thl').contains(e.target))$('hlp').hidden=true;
+ if(!$('wdp').hidden&&!$('wdp').contains(e.target)&&!$('wdb').contains(e.target))$('wdp').hidden=true},true);
 ['snap','prs','palm','ring','seec','showme'].forEach(id=>{$(id).checked=!!S[id];$(id).onchange=()=>{S[id]=$(id).checked;saveS();setCursor();drawOverlay()}});
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
 if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
