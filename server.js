@@ -631,6 +631,7 @@ function tgCall(method, params, timeout, token) {
   });
 }
 function tgDoc(chat, buf, fname, caption) { // отправить файл (PDF конспекта)
+  if (isVk(chat)) return vkDoc(chat, buf, fname, caption);
   return new Promise((ok, bad) => {
     const bd = '----b' + crypto.randomBytes(8).toString('hex'), parts = [];
     const field = (n, v) => parts.push(Buffer.from('--' + bd + '\r\nContent-Disposition: form-data; name="' + n + '"\r\n\r\n' + v + '\r\n'));
@@ -643,21 +644,68 @@ function tgDoc(chat, buf, fname, caption) { // отправить файл (PDF 
     rq.on('timeout', () => rq.destroy(new Error('timeout'))); rq.on('error', bad); rq.end(body);
   });
 }
+// ---------- бот ВКонтакте (сообщения сообщества): те же уведомления, что в Telegram ----------
+// чат ВК хранится в тех же списках, что и Telegram, но строкой 'vk:<id>' — так все рассылки (домашки, напоминания, конспекты) идут и туда
+const VKF = path.join(DIR, '_vk.json'), VKV = '5.199';
+let VK = { token: '', gid: 0, screen: '', name: '' }; try { VK = Object.assign(VK, JSON.parse(fs.readFileSync(VKF, 'utf8'))); } catch (e) {}
+const saveVK = () => fs.writeFileSync(VKF, JSON.stringify(VK), { mode: 0o600 });
+const isVk = chat => typeof chat === 'string' && chat.startsWith('vk:');
+const botOn = () => !!(TG.token || VK.token);
+const vkLink = code => VK.token && VK.screen ? 'https://vk.me/' + VK.screen + '?ref=' + encodeURIComponent(code) : '';
+function vkCall(method, params, timeout, token) {
+  return new Promise((ok, bad) => {
+    const b = Buffer.from(new URLSearchParams(Object.assign({}, params, { access_token: token || VK.token, v: VKV })).toString());
+    const rq = https.request({ host: 'api.vk.com', path: '/method/' + method, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': b.length }, timeout: timeout || 20000 }, r => {
+      let d = ''; r.on('data', c => d += c); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { bad(e); } });
+    });
+    rq.on('timeout', () => rq.destroy(new Error('timeout'))); rq.on('error', bad); rq.end(b);
+  });
+}
+// ответ ВК → как у Telegram: {ok:true} или {error_code:403} (писать нельзя насовсем — человек запретил сообщения или удалил диалог)
+const vkRes = r => r && r.response !== undefined ? { ok: true, result: r.response } : r && r.error && [7, 15, 900, 901, 902, 936].includes(r.error.error_code) ? { error_code: 403 } : r && r.error && r.error.error_code === 100 ? { error_code: 400 } : null;
+const vkKb = rows => JSON.stringify({ one_time: false, buttons: rows.map(r => r.map(t => ({ action: { type: 'text', label: t }, color: 'secondary' }))) });
+async function vkSay(chat, text, kb) {
+  const p = { peer_id: chat.slice(3), message: String(text).slice(0, 4000), random_id: crypto.randomInt(1, 2 ** 31 - 1), dont_parse_links: 1 };
+  if (kb) p.keyboard = vkKb(kb);
+  try { return vkRes(await vkCall('messages.send', p, 15000)); } catch (e) { return null; }
+}
+function vkUpload(url, buf, fname) { // загрузка файла на сервер ВК (multipart, поле file)
+  return new Promise((ok, bad) => {
+    const U = new URL(url), bd = '----b' + crypto.randomBytes(8).toString('hex');
+    const body = Buffer.concat([Buffer.from('--' + bd + '\r\nContent-Disposition: form-data; name="file"; filename="' + encodeURIComponent(fname) + '"\r\nContent-Type: application/pdf\r\n\r\n'), buf, Buffer.from('\r\n--' + bd + '--\r\n')]);
+    const rq = https.request({ host: U.host, path: U.pathname + U.search, method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=' + bd, 'Content-Length': body.length }, timeout: 60000 }, r => {
+      let d = ''; r.on('data', c => d += c); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { bad(e); } });
+    });
+    rq.on('timeout', () => rq.destroy(new Error('timeout'))); rq.on('error', bad); rq.end(body);
+  });
+}
+async function vkDoc(chat, buf, fname, caption) { // PDF конспекта в ВК: загрузить как документ и прислать сообщением
+  const peer = chat.slice(3);
+  let r = await vkCall('docs.getMessagesUploadServer', { type: 'doc', peer_id: peer }, 15000);
+  if (!r.response) return vkRes(r);
+  const up = await vkUpload(r.response.upload_url, buf, fname);
+  if (!up || !up.file) return null;
+  r = await vkCall('docs.save', { file: up.file, title: fname }, 20000);
+  const d = r.response && (r.response.doc || (Array.isArray(r.response) && r.response[0]));
+  if (!d) return vkRes(r);
+  return vkRes(await vkCall('messages.send', { peer_id: peer, message: caption || '', attachment: 'doc' + d.owner_id + '_' + d.id, random_id: crypto.randomInt(1, 2 ** 31 - 1) }, 20000));
+}
 // Связь сервера (Москва) с Telegram то и дело обрывается. Поэтому сообщения идут через очередь (она хранится в _tg.json):
 // бот повторяет отправку, пока сообщение не дойдёт (до двух суток), — уведомление не пропадёт.
 let tgBusy = false;
 function tgSay(chat, text) {
-  if (!TG.token || !text) return Promise.resolve(null);
+  if (!(isVk(chat) ? VK.token : TG.token) || !text) return Promise.resolve(null);
   TG.out = TG.out || []; TG.out.push({ chat, text, t0: Date.now(), n: 0, next: 0 }); saveTG();
   setImmediate(tgFlush); return Promise.resolve({ ok: true, queued: true });
 }
 async function tgFlush() {
-  if (tgBusy || !TG.token || !(TG.out || []).length) return; tgBusy = true;
+  if (tgBusy || !botOn() || !(TG.out || []).length) return; tgBusy = true;
   try {
     let ch = false;
     for (const m of TG.out.slice()) {
       if (m.next > Date.now()) continue;
-      let r = null; try { r = await tgCall('sendMessage', { chat_id: m.chat, text: m.text, disable_web_page_preview: true }, 12000); } catch (e) {}
+      if (!(isVk(m.chat) ? VK.token : TG.token)) { if (Date.now() - m.t0 > 48 * 3600e3) { TG.out = TG.out.filter(x => x !== m); ch = true; } continue; } // этот бот сейчас отключён — подождём (до 2 суток)
+      let r = null; try { r = isVk(m.chat) ? await vkSay(m.chat, m.text) : await tgCall('sendMessage', { chat_id: m.chat, text: m.text, disable_web_page_preview: true }, 12000); } catch (e) {}
       if (r && (r.ok || r.error_code === 400 || r.error_code === 403)) { // доставлено, или такого чата нет / бот заблокирован — больше не пытаемся
         if (r.error_code === 403) tgDrop(m.chat);
         TG.out = TG.out.filter(x => x !== m); ch = true;
@@ -692,7 +740,7 @@ function tgTeacher(tid, text) { (TG.tsubs[tid] || []).forEach(c => tgSay(c, text
 // ---------- кнопка «📊 Нагрузка» в боте — только владельцу сайта ----------
 const LOADB = '📊 Нагрузка', TODAYB = '📈 Сегодня', ownerChats = () => (TG.tsubs && TG.tsubs.owner) || [];
 const tidOfChat = chat => Object.keys(TG.tsubs || {}).find(t => (TG.tsubs[t] || []).includes(chat)) || null; // какой репетитор подключил этот чат
-const tgKb = (chat, text) => tgRetry(() => tgCall('sendMessage', { chat_id: chat, text, disable_web_page_preview: true, reply_markup: { keyboard: [ownerChats().includes(chat) ? [{ text: TODAYB }, { text: LOADB }] : [{ text: TODAYB }]], resize_keyboard: true, is_persistent: true } }, 12000), 3);
+const tgKb = (chat, text) => isVk(chat) ? tgRetry(() => vkSay(chat, text, [ownerChats().includes(chat) ? [TODAYB, LOADB] : [TODAYB]]), 3) : tgRetry(() => tgCall('sendMessage', { chat_id: chat, text, disable_web_page_preview: true, reply_markup: { keyboard: [ownerChats().includes(chat) ? [{ text: TODAYB }, { text: LOADB }] : [{ text: TODAYB }]], resize_keyboard: true, is_persistent: true } }, 12000), 3);
 async function loadReport() {
   const os = require('os'), c0 = os.cpus().map(c => c.times); await new Promise(r => setTimeout(r, 1000));
   const c1 = os.cpus().map(c => c.times); let busy = 0, all = 0;
@@ -725,8 +773,12 @@ setTimeout(() => { // после обновления — один раз пок
 function tgOnMessage(m) {
   if (!m || !m.chat || m.chat.type !== 'private') return;
   const chat = m.chat.id, text = String(m.text || '').trim(), who = [m.from && m.from.first_name, m.from && m.from.last_name].filter(Boolean).join(' ').slice(0, 60);
-  const st = text.match(/^\/start(?:\s+(\S+))?/);
-  if (text === '/stop') { tgDrop(chat); return tgSay(chat, 'Готово, больше не буду писать. Подключиться снова можно по ссылке из кабинета.'); }
+  botMessage(chat, text, who, (text.match(/^\/start(?:\s+(\S+))?/) || [])[1]);
+}
+// сообщение боту (Telegram или ВК): code — код из ссылки подключения (start= в Telegram, ref= в ВК)
+function botMessage(chat, text, who, code) {
+  const vk = isVk(chat), st = code ? [0, code] : null, stopT = vk ? /^(\/?stop|стоп|отписаться)$/i : /^\/stop$/;
+  if (stopT.test(text)) { tgDrop(chat); return tgSay(chat, 'Готово, больше не буду писать. Подключиться снова можно по ссылке из кабинета.'); }
   if ((text === LOADB || text === '/load') && ownerChats().includes(chat)) { loadReport().then(t => tgKb(chat, t)).catch(() => {}); return; } // только владельцу
   if (text === TODAYB || text === '/today') { const tid = tidOfChat(chat); if (tid) { tgKb(chat, todayText(tid)); return; } } // уроки и домашки за сегодня — репетитору (владельцу — по всему сайту)
   if (st && st[1]) {
@@ -736,18 +788,51 @@ function tgOnMessage(m) {
       if (L.length >= 10) L.shift();
       L.push({ chat, who: c[0], name: who }); saveTG();
       return tgSay(chat, c[0] === 's'
-        ? 'Готово, ' + s.name + '! Сюда будут приходить домашки, напоминания о сроках и результаты проверки.\nКабинет: ' + TG.site + '/s/' + s.id + '\nОтключить: /stop\nКак мы храним данные: ' + TG.site + '/privacy'
-        : 'Готово! Сюда будут приходить новости об уроках и домашках ученика: ' + s.name + '.\nОтключить: /stop\nКак мы храним данные: ' + TG.site + '/privacy');
+        ? 'Готово, ' + s.name + '! Сюда будут приходить домашки, напоминания о сроках и результаты проверки.\nКабинет: ' + TG.site + '/s/' + s.id + '\nОтключить: ' + (vk ? 'напишите «стоп»' : '/stop') + '\nКак мы храним данные: ' + TG.site + '/privacy'
+        : 'Готово! Сюда будут приходить новости об уроках и домашках ученика: ' + s.name + '.\nОтключить: ' + (vk ? 'напишите «стоп»' : '/stop') + '\nКак мы храним данные: ' + TG.site + '/privacy');
     }
     const t = [owner(), ...teachersOnly()].find(x => tCode(x.id) === c);
     if (t) {
       const L = (TG.tsubs[t.id] = (TG.tsubs[t.id] || []).filter(x => x !== chat)); L.push(chat); saveTG();
-      if (t.id === 'owner') return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопки внизу: «' + TODAYB + '» — уроки и домашки за сегодня, «' + LOADB + '» — как сейчас нагружен сервер.\nОтключить: /stop');
-      return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопка «' + TODAYB + '» внизу — уроки и домашки за сегодня.\nОтключить: /stop');
+      const off = '\nОтключить: ' + (vk ? 'напишите «стоп»' : '/stop');
+      if (t.id === 'owner') return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопки внизу: «' + TODAYB + '» — уроки и домашки за сегодня, «' + LOADB + '» — как сейчас нагружен сервер.' + off);
+      return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопка «' + TODAYB + '» внизу — уроки и домашки за сегодня.' + off);
     }
   }
+  if (vk && Object.values(TG.subs).some(L => L.some(x => x.chat === chat)) || vk && tidOfChat(chat)) return; // уже подключён и просто пишет — молчим (ответит репетитор, если читает сообщения сообщества)
   tgSay(chat, 'Это бот УчиДоски. Чтобы подключиться, откройте ссылку из кабинета ученика или ту, что прислал преподаватель.');
 }
+// приём сообщений ВК: Long Poll сообщества
+let vkPolling = false;
+async function vkPoll() {
+  if (vkPolling) return; vkPolling = true;
+  let srv = null, newTs = false;
+  for (;;) {
+    if (!VK.token) { srv = null; await new Promise(r => setTimeout(r, 10000)); continue; }
+    try {
+      const tok = VK.token;
+      if (!srv) { const r = await vkCall('groups.getLongPollServer', { group_id: VK.gid }, 15000); if (!r.response) { await new Promise(x => setTimeout(x, 30000)); continue; } srv = r.response; if (!VK.ts || newTs) VK.ts = srv.ts; newTs = false; }
+      const U = new URL(srv.server), q = '?act=a_check&key=' + encodeURIComponent(srv.key) + '&ts=' + encodeURIComponent(VK.ts) + '&wait=25';
+      const r = await new Promise((ok, bad) => { const rq = https.request({ host: U.host, path: U.pathname + q, method: 'GET', timeout: 40000 }, rs => { let d = ''; rs.on('data', c => d += c); rs.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { bad(e); } }); }); rq.on('timeout', () => rq.destroy(new Error('timeout'))); rq.on('error', bad); rq.end(); });
+      if (tok !== VK.token) { srv = null; continue; }
+      if (r.failed) { if (r.failed === 1 && r.ts) VK.ts = r.ts; else { srv = null; newTs = r.failed === 3; } continue; } // 2 — ключ устарел, 3 — нужно начать заново
+      VK.ts = r.ts;
+      for (const u of r.updates || []) {
+        if (u.type !== 'message_new') continue;
+        const m = (u.object && u.object.message) || u.object || {};
+        if (!m.from_id || m.from_id < 0 || m.peer_id !== m.from_id) continue; // только личные сообщения людей
+        const chat = 'vk:' + m.peer_id, text = String(m.text || '').trim();
+        let code = m.ref || ''; if (!code && /^[spt][\w-]{8,}$/.test(text)) code = text; // зашёл по ссылке (ref) или прислал код
+        if (!code && m.payload) { try { const p = JSON.parse(m.payload); if (p && p.command === 'start') code = ''; } catch (e) {} }
+        let who = '';
+        if (code) { try { const ur = await vkCall('users.get', { user_ids: m.from_id }, 10000); const x = ur.response && ur.response[0]; if (x) who = (x.first_name + ' ' + x.last_name).slice(0, 60); } catch (e) {} }
+        try { botMessage(chat, text, who, code); } catch (e) {}
+      }
+      saveVK();
+    } catch (e) { srv = null; await new Promise(x => setTimeout(x, 5000)); }
+  }
+}
+vkPoll();
 let tgPolling = false;
 async function tgPoll() {
   if (tgPolling) return; tgPolling = true;
@@ -766,7 +851,7 @@ tgPoll();
 const dmy = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
 setInterval(() => { // напоминание о сроке: накануне, с 15 до 21 по Москве; родителям — если срок прошёл, а домашку не сдали
   const hr = (new Date().getUTCHours() + 3) % 24;
-  if (!TG.token || hr < 15 || hr >= 21) return;
+  if (!botOn() || hr < 15 || hr >= 21) return;
   for (const sid in TG.subs) {
     if (!TG.subs[sid].length || !index.students.some(x => x.id === sid)) continue;
     const H = hwOf(sid); let ch = false;
@@ -822,7 +907,7 @@ async function snapSend() {
       if (!due.length) { if (!Object.keys(m).length) delete SN[sid]; continue; }
       const last = Math.max(...due.map(pg => m[pg].t)), old = due.some(pg => m[pg].day !== today);
       if (Date.now() - last < 30 * 60e3 || (hr < 21 && !old)) continue;
-      const L = TG.token && !(TG.noAuto || {})[s.owner] ? subsOf(sid) : [];
+      const L = botOn() && !(TG.noAuto || {})[s.owner] ? subsOf(sid) : [];
       const rr = room(sid);
       for (const pg of due.sort((a, b) => m[a].t - m[b].t)) {
         const e = m[pg]; let buf = null; try { buf = fs.readFileSync(path.join(SND, sid, pg + '.pdf')); } catch (er) {}
@@ -844,11 +929,12 @@ async function snapSend() {
 setInterval(() => { snapSend().catch(() => {}); }, 10 * 60e3);
 function tgAdmin(req, res, u, me) { // /api/admin/tg…
   const isOwner = me.id === 'owner', own = id => index.students.find(x => x.id === id && x.owner === me.id);
-  if (req.headers.host) { const s = siteOf(req); if (TG.site !== s && TG.token) { TG.site = s; saveTG(); } }
-  if (req.method === 'GET' && u.pathname === '/api/admin/tg') return json(res, { on: !!TG.token, bot: TG.bot, owner: isOwner, me: (TG.tsubs[me.id] || []).length, link: tgLink(tCode(me.id)), auto: !(TG.noAuto || {})[me.id] });
+  if (req.headers.host) { const s = siteOf(req); if (TG.site !== s && botOn()) { TG.site = s; saveTG(); } }
+  if (req.method === 'GET' && u.pathname === '/api/admin/tg') return json(res, { on: !!TG.token, bot: TG.bot, owner: isOwner, me: (TG.tsubs[me.id] || []).length, link: tgLink(tCode(me.id)), auto: !(TG.noAuto || {})[me.id],
+    vk: { on: !!VK.token, name: VK.name, screen: VK.screen, link: vkLink(tCode(me.id)), me: (TG.tsubs[me.id] || []).filter(isVk).length } });
   if (req.method === 'GET' && u.pathname === '/api/admin/tg-student') {
     const sid = String(u.searchParams.get('s') || ''); if (!own(sid)) { res.writeHead(404); return res.end(); }
-    return json(res, { on: !!TG.token, group: isGroup(sid), s: tgLink('s' + sid), p: tgLink('p' + sid), subs: subsOf(sid).map(x => ({ who: x.who, name: x.name })) });
+    return json(res, { on: botOn(), tg: !!TG.token, group: isGroup(sid), s: tgLink('s' + sid), p: tgLink('p' + sid), vs: vkLink('s' + sid), vp: vkLink('p' + sid), subs: subsOf(sid).map(x => ({ who: x.who, name: x.name, vk: isVk(x.chat) })) });
   }
   if (req.method === 'POST' && u.pathname === '/api/admin/tg') return body(req, res, 30e6, j => tgPost(req, res, j, me, isOwner, own).catch(() => { try { res.writeHead(500); res.end(); } catch (e) {} }));
   res.writeHead(404); res.end();
@@ -864,10 +950,25 @@ async function tgPost(req, res, j, me, isOwner, own) {
       TG.token = tok; TG.bot = r.result.username; TG.offset = 0; TG.site = siteOf(req); saveTG();
       return json(res, { ok: true, bot: TG.bot });
     }
+    if (j.t === 'vk-token') { // ключ доступа сообщества ВК — только владелец
+      if (!isOwner) { res.writeHead(403); return res.end(); }
+      const tok = String(j.token || '').trim();
+      if (!tok) { VK.token = ''; saveVK(); return json(res, { ok: true }); }
+      if (!/^vk1\.a\.[\w-]{20,}$|^[0-9a-f]{60,100}$/i.test(tok)) return json(res, { error: 'Это не похоже на ключ доступа сообщества. Скопируйте его целиком (обычно начинается с vk1.a.).' });
+      let r = null; try { r = await vkCall('groups.getById', {}, 15000, tok); } catch (e) {}
+      const g = r && r.response && (r.response.groups || r.response)[0];
+      if (!g || !g.id) return json(res, { error: 'ВКонтакте не принял этот ключ' + (r && r.error ? ': ' + String(r.error.error_msg).replace(/\.$/, '') : '') + '. Проверьте, что это ключ сообщества, а не ваш личный.' });
+      // включаем Long Poll с событием «новое сообщение» (если ключ без права «управление» — попросим включить вручную)
+      let lp = null; try { lp = await vkCall('groups.setLongPollSettings', { group_id: g.id, enabled: 1, api_version: VKV, message_new: 1 }, 15000, tok); } catch (e) {}
+      let ms = null; try { ms = await vkCall('groups.getLongPollServer', { group_id: g.id }, 15000, tok); } catch (e) {}
+      if (!ms || !ms.response) return json(res, { error: 'Ключ принят, но ВК не даёт получать сообщения. В сообществе: Управление → Работа с API → Long Poll API: включите «Long Poll API» (версия ' + VKV + '), на вкладке «Типы событий» отметьте «Входящее сообщение». И проверьте, что у ключа есть право «сообщения сообщества».' });
+      VK = { token: tok, gid: g.id, screen: g.screen_name || 'club' + g.id, name: g.name || '', ts: '' }; TG.site = siteOf(req); saveVK(); saveTG();
+      return json(res, { ok: true, name: VK.name, screen: VK.screen, lpWarn: !(lp && lp.response) });
+    }
     if (j.t === 'auto') { TG.noAuto = TG.noAuto || {}; if (j.on) delete TG.noAuto[me.id]; else TG.noAuto[me.id] = true; saveTG(); return json(res, { ok: true }); }
     if (j.t === 'send') { // конспект урока
       const s = own(String(j.s || '')); if (!s) { res.writeHead(404); return res.end(); }
-      if (!TG.token) return json(res, { error: 'Telegram-бот не подключён' });
+      if (!botOn()) return json(res, { error: 'Бот (Telegram или ВК) не подключён' });
       const L = subsOf(s.id); if (!L.length) return json(res, { error: isGroup(s.id) ? 'Никто из группы ещё не подключил Telegram' : 'Ни ученик, ни родители ещё не подключили Telegram' });
       const text = String(j.text || '').trim().slice(0, 3500);
       let pdf = null; if (typeof j.pdf === 'string' && j.pdf.length < 28e6) pdf = Buffer.from(j.pdf, 'base64');
@@ -875,7 +976,7 @@ async function tgPost(req, res, j, me, isOwner, own) {
       let n = 0;
       for (const x of L) {
         try {
-          if (text) { const r = await tgRetry(() => tgCall('sendMessage', { chat_id: x.chat, text, disable_web_page_preview: true }, 12000)); if (!r) { tgSay(x.chat, text); } }
+          if (text) { const r = await tgRetry(() => isVk(x.chat) ? vkSay(x.chat, text) : tgCall('sendMessage', { chat_id: x.chat, text, disable_web_page_preview: true }, 12000)); if (!r) { tgSay(x.chat, text); } }
           if (pdf) { const r = await tgRetry(() => tgDoc(x.chat, pdf, fname, '')); if (r && r.ok) n++; } else n++;
         } catch (e) {}
       }
@@ -1013,7 +1114,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
   const H = hwOf(sid);
   const out = () => {
     const r = room(sid), t = byId(s.owner);
-    json(res, { name: s.name, teacher: t ? t.name : '', next: schOcc(s.owner, dayKey(), 14, [sid, ...groupsOf(sid).map(g => g.id)]).slice(0, 6).map(x => ({ date: x.date, tm: x.tm, dur: x.dur, g: x.sid !== sid ? (index.students.find(g => g.id === x.sid) || {}).name : '' })), groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: TG.token ? { s: tgLink('s' + sid), p: tgLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's') } : null });
+    json(res, { name: s.name, teacher: t ? t.name : '', next: schOcc(s.owner, dayKey(), 14, [sid, ...groupsOf(sid).map(g => g.id)]).slice(0, 6).map(x => ({ date: x.date, tm: x.tm, dur: x.dur, g: x.sid !== sid ? (index.students.find(g => g.id === x.sid) || {}).name : '' })), groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: botOn() ? { s: tgLink('s' + sid), p: tgLink('p' + sid), vs: vkLink('s' + sid), vp: vkLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's' && !isVk(x.chat)), von: (TG.subs[sid] || []).some(x => x.who === 's' && isVk(x.chat)) } : null });
   };
   if (req.method === 'GET') return out();
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }

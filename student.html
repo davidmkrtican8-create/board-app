@@ -209,9 +209,12 @@ function home(){
 }
 function tgCard(){
  const c=$('tgc');c.innerHTML='';if(!D.tg)return;
- const cp=el('button',{textContent:'Ссылка для родителей',title:'Скопировать ссылку: родители будут получать новости об уроках и домашках',onclick:()=>{(navigator.clipboard?navigator.clipboard.writeText(D.tg.p):Promise.reject()).then(()=>toast('Ссылка скопирована — отправьте её родителям'),()=>prompt('Ссылка для родителей:',D.tg.p))}});
- c.append(el('div',{className:'tg'},el('div',{className:'t',textContent:D.tg.on?'🔔 Telegram подключён: домашки и напоминания приходят туда.':'🔔 Получайте домашку, напоминания о сроках и оценки в Telegram'}),
-  D.tg.on?null:el('a',{href:D.tg.s,target:'_blank',rel:'noopener'},el('button',{className:'pri',textContent:'Подключить'})),cp));
+ const T=D.tg,cpy=(lbl,u)=>el('button',{textContent:lbl,title:'Скопировать ссылку: родители будут получать новости об уроках и домашках',onclick:()=>{(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Ссылка скопирована — отправьте её родителям'),()=>prompt('Ссылка для родителей:',u))}});
+ const on=[T.on?'Telegram':'',T.von?'ВКонтакте':''].filter(Boolean),hasT=!!T.s,hasV=!!T.vs,both=hasT&&hasV;
+ c.append(el('div',{className:'tg'},el('div',{className:'t',textContent:on.length?'🔔 Подключено: '+on.join(' и ')+' — домашки и напоминания приходят туда.':'🔔 Получайте домашку, напоминания о сроках и оценки в '+(both?'Telegram или ВКонтакте':hasV?'ВКонтакте':'Telegram')}),
+  hasT&&!T.on?el('a',{href:T.s,target:'_blank',rel:'noopener'},el('button',{className:'pri',textContent:both?'Telegram':'Подключить'})):null,
+  hasV&&!T.von?el('a',{href:T.vs,target:'_blank',rel:'noopener'},el('button',{className:'pri',textContent:both?'ВКонтакте':'Подключить'})):null,
+  hasT?cpy(both?'Ссылка родителям (TG)':'Ссылка для родителей',T.p):null,hasV?cpy(both?'Ссылка родителям (ВК)':'Ссылка для родителей',T.vp):null));
 }
 const plural=(n,a,b,c)=>{n%=100;if(n>10&&n<20)return c;n%=10;return n===1?a:n>1&&n<5?b:c};
 function solveBtns(h,edit,top){ // «Решать на доске» и «Добавить фото тетради»

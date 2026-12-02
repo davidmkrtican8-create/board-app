@@ -152,7 +152,7 @@ body.nosidebar #side{display:none}
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button></div>
-  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Telegram-бот: уведомления и конспекты">Telegram</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
+  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
  </div>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
@@ -1656,7 +1656,7 @@ const copyBtn=(label,text)=>el('button',{textContent:label,onclick:e=>{const b=e
 const post=async o=>{const r=await api('/api/admin/tg',{method:'POST',body:JSON.stringify(o)});return r.ok?r.json():{error:'Не получилось (код '+r.status+')'}};
 // --- окно «Telegram» ---
 $('tgb').onclick=async()=>{
- const d=dlg('Telegram-бот');const r=await api('/api/admin/tg');if(!r.ok){d.close();alert('Не получилось');return}const g=await r.json();
+ const d=dlg('Боты: Telegram и ВКонтакте');d.o.firstChild.style.maxWidth='600px';const r=await api('/api/admin/tg');if(!r.ok){d.close();alert('Не получилось');return}const g=await r.json();
  if(g.on){
   d.b.append(el('p',{textContent:'✅ Бот @'+g.bot+' работает. Ученики и родители подключаются по ссылкам из окна «Домашка» или из кабинета ученика.'}));
   d.b.append(el('div',{className:'row'},el('span',{className:'grow',textContent:g.me?'🔔 Вы получаете уведомления, когда ученики сдают домашку.':'Получать себе уведомления, когда ученики сдают домашку:'}),
@@ -1673,13 +1673,34 @@ $('tgb').onclick=async()=>{
   if(!g.on)d.b.append(steps);
   d.b.append(inp,err,el('div',{className:'row'},save,g.on?el('button',{textContent:'Отключить бота',onclick:async()=>{if(confirm('Отключить бота? Уведомления перестанут приходить всем.')){await post({t:'token',token:''});d.close()}}}):null,el('button',{textContent:'Закрыть',onclick:d.close})));
  }else d.b.append(el('div',{className:'row'},el('button',{textContent:'Закрыть',onclick:d.close})));
+ // --- ВКонтакте ---
+ const V=g.vk||{},vb=el('div',{style:'border-top:2px solid var(--bd);margin-top:6px;padding-top:10px;display:flex;flex-direction:column;gap:8px'});
+ vb.append(el('h2',{textContent:'Бот ВКонтакте',style:'font-size:17px'}));
+ if(V.on){vb.append(el('p',{style:'margin:0',textContent:'✅ Работает сообщество «'+V.name+'» (vk.com/'+V.screen+'). Ученики и родители подключаются по ссылкам «ВК ученику» / «ВК родителям» из окна «Домашка» — им приходит то же, что в Telegram.'}),
+   el('div',{className:'row'},el('span',{className:'grow',textContent:V.me?'🔔 Вы получаете уведомления и во ВКонтакте.':'Получать себе уведомления во ВКонтакте:'}),el('a',{href:V.link,target:'_blank',rel:'noopener'},el('button',{className:'pri',textContent:V.me?'Подключить ещё раз':'Подключить ВК'}))),
+   el('p',{className:'mut',style:'margin:0;font-size:12.5px',textContent:'По ссылке откроется диалог с сообществом — нажмите «Начать» (или напишите любое сообщение).'}))}
+ else if(!g.owner)vb.append(el('p',{className:'mut',style:'margin:0',textContent:'Бот ВКонтакте ещё не подключён. Его подключает владелец сайта.'}));
+ if(g.owner){
+  const steps=el('ol',{style:'margin:0;padding-left:20px;line-height:1.6'});
+  ['Создайте сообщество ВК (vk.com → Сообщества → Создать сообщество → «Тематическое» или «Бизнес»), название, например «УчиДоска». Можно сразу сделать его закрытым — бот всё равно будет писать.',
+   'В сообществе: Управление → Сообщения → включите «Сообщения сообщества». Там же «Настройки для бота»: «Возможности ботов» — Включены, и отметьте «Добавить кнопку „Начать“».',
+   'Управление → Работа с API → «Создать ключ»: отметьте «Разрешить приложению доступ к управлению сообществом», «к сообщениям сообщества» и «к документам сообщества». Нажмите «Создать», подтвердите кодом.',
+   'Скопируйте ключ (длинная строка, начинается с vk1.a.) и вставьте ниже. Никому его не пересылайте.'].forEach(t=>steps.append(el('li',{textContent:t})));
+  const inp=el('input',{type:'password',placeholder:'Ключ доступа сообщества ВК',autocomplete:'off'}),err=el('div',{className:'err'});
+  const save=el('button',{className:'pri',textContent:V.on?'Заменить сообщество':'Подключить ВК',onclick:async()=>{err.textContent='';save.disabled=true;save.textContent='Проверяю…';const j=await post({t:'vk-token',token:inp.value});save.disabled=false;save.textContent=V.on?'Заменить сообщество':'Подключить ВК';
+   if(j.error){err.textContent=j.error;return}d.close();alert('Готово! Сообщество «'+j.name+'» подключено.');$('tgb').click()}});
+  vb.append(el('b',{textContent:V.on?'Заменить сообщество (только владелец)':'Как подключить ВК (один раз, 5 минут)'}));if(!V.on)vb.append(steps);
+  vb.append(inp,err,el('div',{className:'row',style:'border:0'},save,V.on?el('button',{textContent:'Отключить ВК',onclick:async()=>{if(confirm('Отключить бота ВКонтакте? Уведомления во ВК перестанут приходить всем.')){await post({t:'vk-token',token:''});d.close()}}}):null));
+ }
+ d.b.append(vb);
 };
 // --- строка Telegram в окне «Домашка» ---
 window.hwTgRow=async(box,sid)=>{
- const r=await api('/api/admin/tg-student?s='+sid);if(!r.ok)return;const g=await r.json();if(!g.on){box.append(el('span',{className:'mut',textContent:'Telegram: бот не подключён (кнопка «Telegram» внизу слева)'}));return}
- const st=g.subs.filter(x=>x.who==='s').length,pa=g.subs.filter(x=>x.who==='p').length;
- if(g.group){box.append(el('span',{className:'grow',textContent:'Telegram: подключено учеников '+st+', родителей '+pa+'. Ссылки — у каждого ученика в его окне «Домашка».'}));return}
- box.append(el('span',{className:'grow',textContent:'Telegram: ученик '+(st?'✅':'— не подключён')+' · родители: '+(pa||'нет')}),copyBtn('Ссылка ученику',g.s),copyBtn('Ссылка родителям',g.p));
+ const r=await api('/api/admin/tg-student?s='+sid);if(!r.ok)return;const g=await r.json();if(!g.on){box.append(el('span',{className:'mut',textContent:'Уведомления: бот не подключён (кнопка «Telegram · ВК» внизу слева)'}));return}
+ const st=g.subs.filter(x=>x.who==='s'),pa=g.subs.filter(x=>x.who==='p'),wh=L=>L.length?L.map(x=>x.vk?'ВК':'TG').join('+'):'';
+ if(g.group){box.append(el('span',{className:'grow',textContent:'Уведомления: подключено учеников '+st.length+', родителей '+pa.length+'. Ссылки — у каждого ученика в его окне «Домашка».'}));return}
+ box.append(el('span',{className:'grow',textContent:'Уведомления: ученик '+(st.length?'✅ '+wh(st):'— не подключён')+' · родители: '+(pa.length?pa.length+' ('+wh(pa)+')':'нет')}),
+  g.tg?copyBtn('TG ученику',g.s):null,g.tg?copyBtn('TG родителям',g.p):null,g.vs?copyBtn('ВК ученику',g.vs):null,g.vp?copyBtn('ВК родителям',g.vp):null);
 };
 // --- конспект урока ---
 function askPdf(){return new Promise((ok,bad)=>{const f=$('fr');const h=e=>{if(e.origin!==location.origin||!e.data||e.data.t!=='pdfres')return;removeEventListener('message',h);clearTimeout(t);e.data.err?bad():ok(e.data)};
@@ -1689,8 +1710,8 @@ $('tgs').onclick=async()=>{
  const s=C().students().find(x=>x.id===sid),d=dlg('Конспект урока: '+s.name);
  const [gr,hr]=await Promise.all([api('/api/admin/tg-student?s='+sid),api('/api/admin/hw?s='+sid)]);const g=gr.ok?await gr.json():{},H=hr.ok?await hr.json():[];
  if(!g.on||!g.subs||!g.subs.length){
-  d.b.append(el('p',{textContent:g.on?'Ни ученик, ни родители ещё не подключили Telegram. Отправьте им ссылки — после этого конспекты можно будет присылать одной кнопкой.':'Telegram-бот ещё не подключён: кнопка «Telegram» внизу слева.'}));
-  if(g.on)d.b.append(el('div',{className:'row'},copyBtn('Ссылка ученику',g.s),copyBtn('Ссылка родителям',g.p)));
+  d.b.append(el('p',{textContent:g.on?'Ни ученик, ни родители ещё не подключили Telegram или ВК. Отправьте им ссылки — после этого конспекты можно будет присылать одной кнопкой.':'Бот ещё не подключён: кнопка «Telegram · ВК» внизу слева.'}));
+  if(g.on)d.b.append(el('div',{className:'row'},g.tg?copyBtn('TG ученику',g.s):null,g.tg?copyBtn('TG родителям',g.p):null,g.vs?copyBtn('ВК ученику',g.vs):null,g.vp?copyBtn('ВК родителям',g.vp):null));
   d.b.append(el('div',{className:'row'},el('button',{textContent:'Закрыть',onclick:d.close})));return}
  const day=new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),hw=H.find(h=>h.st==='new');
  const ta=el('textarea',{style:'min-height:150px',value:'📝 Урок '+day+'\nЧто прошли: \n'+(hw?'Домашка: «'+hw.title+'»'+(hw.due?' — до '+new Date(hw.due).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}):'')+' (в кабинете ученика)':'')});
