@@ -1963,7 +1963,7 @@ function modal(msg,opt){
 // создать / изменить заметку; список заметок со всех досок с переходом к месту
 async function noteEdit(id,at){
  if(viewOnly)return;const old=id&&(strokes[page]||{})[id];let col=old?old.c:NOTEC[0];
- const b=document.createElement('div');b.className='ntf';const ta=document.createElement('textarea');ta.maxLength=600;ta.placeholder='Например: вернуться к теме «Мейоз» · из фотосинтеза выросла тема «Дыхание» · в школе писали контрольную по клетке — повторить';ta.value=old?old.s:'';
+ const b=document.createElement('div');b.className='ntf';const ta=document.createElement('textarea');ta.maxLength=600;ta.value=old?old.s:'';
  const cl=document.createElement('div');cl.className='cl';NOTEC.forEach(c=>{const i=document.createElement('i');i.style.background=c;if(c===col)i.className='on';i.onclick=()=>{col=c;cl.querySelectorAll('i').forEach(x=>x.className=x===i?'on':'')};cl.append(i)});
  b.append(ta,cl);setTimeout(()=>ta.focus(),50);ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))b.closest('.mc').querySelector('.pri').click()});
  if(!await modal(old?'📌 Изменить заметку (пустая — удалить)':'📌 Заметка на доске — её увидят и вы, и ученик',{body:b,ok:old?'Сохранить':'Поставить'}))return;
