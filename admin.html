@@ -93,11 +93,7 @@ body.nosidebar #side{display:none}
 .memlist{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto;margin:8px 0}.memlist label{display:flex;gap:8px;align-items:center;padding:6px 8px;border:1px solid var(--bd);border-radius:8px;cursor:pointer}
 .badge{background:#d32f2f;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 6px;margin-left:auto}
 #hwk{background:var(--ac);color:var(--panel);border:1px solid var(--ac);font-weight:700}#hwk:hover{background:color-mix(in srgb,var(--ac) 88%,var(--tx))}
-#ntbar{margin:0 10px 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,#f5b700 16%,var(--panel));border:1px solid color-mix(in srgb,#f5b700 45%,transparent);font-size:13.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#ntbar[hidden]{display:none}#ntbar .tx{flex:1;min-width:200px}#ntbar button{padding:3px 10px;font-size:13px}
-.ntl{display:flex;flex-direction:column;gap:4px}.ntl .n{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border:1px solid var(--bd);border-radius:10px}
-.ntl .n input{width:auto;margin-top:3px}.ntl .n .x{flex:1;white-space:pre-wrap;word-break:break-word}.ntl .n.dn .x{text-decoration:line-through;opacity:.55}.ntl .n small{color:var(--mut);display:block;font-size:11.5px;text-decoration:none}
-#ntsn:not(:empty),#hwkn:not(:empty){background:var(--panel);color:var(--ac);border-radius:10px;font-size:11px;font-weight:800;padding:1px 6px;margin-left:6px}
+#hwkn:not(:empty){background:var(--panel);color:var(--ac);border-radius:10px;font-size:11px;font-weight:800;padding:1px 6px;margin-left:6px}
 .dlg>div.wide{max-width:920px}
 .hwplus{width:auto;padding:0 8px;font-size:12px;border-radius:15px;background:var(--ac);border-color:var(--ac)}
 #hwtray{border-top:2px solid var(--ac);background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-height:46%;min-height:0}
@@ -159,8 +155,7 @@ body.nosidebar #side{display:none}
   <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
  </div>
  <div id="main">
-  <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="nts" class="keep" title="Заметки к ученику: к какой теме вернуться, что намечается (видите только вы)">📌 Заметки<span id="ntsn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
-  <div id="ntbar" hidden></div>
+  <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
   <div id="work">
    <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write"></iframe>
    <div id="tasks" hidden>
@@ -255,10 +250,10 @@ function render(){if(window.sortDrag)return;const l=$('list');l.innerHTML='';
  if(groups.length){const h=document.createElement('div');h.className='lh';h.textContent='Группы';l.appendChild(h)}
  groups.forEach(g=>{if((g.members||[]).includes(cur))gOpen.add(g.id);row(g);
   if(gOpen.has(g.id))(g.members||[]).map(id=>students.find(x=>x.id===id)).filter(Boolean).forEach(s=>row(s,true))});
- if(window.hwOnPick)window.hwOnPick();ntsUpd()}
+ if(window.hwOnPick)window.hwOnPick()}
 function pick(id,hash){cur=id;if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
  if(!s){cur=null;$('nm').textContent='Выберите ученика';$('fr').src='about:blank';render();return}
- $('nm').textContent=(s.type==='group'?'👥 ':'')+s.name;render();ntsStrip();$('mem').hidden=s.type!=='group';$('lnk').hidden=s.type==='group';
+ $('nm').textContent=(s.type==='group'?'👥 ':'')+s.name;render();$('mem').hidden=s.type!=='group';$('lnk').hidden=s.type==='group';
  const f=$('fr'),prev=f.getAttribute('src')||'',pk=document.getElementById('frpark'),sidOf=u=>(u||'').split(/[/#?]/)[2];
  // вернулись к ученику, чья доска со звонком спрятана, — показываем её же (звонок не прерывался)
  if(pk&&pk.dataset.sid===id){f.remove();pk.id='fr';pk.style.display='';delete pk.dataset.sid;callPill();try{pk.contentWindow.postMessage({t:'side',hide:document.body.classList.contains('admfocus')},location.origin)}catch(e){}
@@ -452,27 +447,6 @@ function schToday(){const b=$('tday'),td=sKey(Date.now()),L=schOcc(td,1),now=sNo
  if(!L.length)b.append(el('span',{className:'mut',textContent:'уроков по расписанию нет'}));
  L.forEach(o=>{const a=sMin(o.x.tm),e=a+o.x.dur,s=stOf(o.x.sid);b.append(el('span',{className:'c'+(now>=a-10&&now<e?' now':now>=e?' past':''),title:o.x.tm+'–'+sClk(e)+' · '+s.name+' — открыть доску',textContent:o.x.tm+' '+s.name,onclick:()=>pick(s.id)}))})}
 $('sch').onclick=()=>schDlg();
-// ---------- 📌 заметки к ученику: «вернуться к теме», «скоро контрольная» — видит только репетитор ----------
-const ntOpen=s=>(s&&s.notes||[]).filter(n=>!n.done);
-function ntsUpd(){const s=stOf(cur),n=ntOpen(s).length;$('ntsn').textContent=n?n:'';$('nts').hidden=!s;const b=$('ntbar');if(!b.hidden&&!n)b.hidden=true;else if(!b.hidden)ntsStrip(true)}
-function ntsStrip(keep){const b=$('ntbar'),s=stOf(cur),L=ntOpen(s);if(!L.length||(keep&&b.hidden)){b.hidden=true;return}
- b.replaceChildren(el('span',{textContent:'📌'}),el('span',{className:'tx',textContent:L.slice(-2).reverse().map(n=>n.text.split('\n')[0].slice(0,90)).join(' · ')+(L.length>2?' · и ещё '+(L.length-2):'')}),
-  el('button',{textContent:'Открыть',onclick:()=>notesDlg()}),el('button',{textContent:'✕',title:'Скрыть до следующего открытия ученика',onclick:()=>{b.hidden=true}}));b.hidden=false}
-$('nts').onclick=()=>notesDlg();
-function notesDlg(){const sid=cur,s0=stOf(sid);if(!s0){alert('Сначала выберите ученика слева');return}
- const d=dlg('📌 Заметки: '+s0.name),ta=el('textarea',{placeholder:'Например: вернуться к логарифмам · в пятницу контрольная по векторам · спросить про пробник',style:'min-height:60px'}),list=el('div',{className:'ntl'});
- const add=el('button',{className:'pri',textContent:'Добавить',onclick:async()=>{const t=ta.value.trim();if(!t)return ta.focus();add.disabled=true;const j=await op({t:'note-add',id:sid,text:t});add.disabled=false;if(j){ta.value='';draw();ta.focus()}}});
- ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();add.click()}});
- const fmt=t=>new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
- const draw=()=>{const s=stOf(sid),N=(s&&s.notes||[]).slice(),A=N.filter(n=>!n.done).reverse(),D=N.filter(n=>n.done).sort((a,b)=>b.done-a.done);list.replaceChildren();
-  const row=n=>{const cb=el('input',{type:'checkbox',checked:!!n.done,title:n.done?'Вернуть в список':'Отметить: сделано',onchange:async()=>{await op({t:'note-set',id:sid,nid:n.id,done:cb.checked});draw()}});
-   return el('div',{className:'n'+(n.done?' dn':'')},cb,el('div',{className:'x'},n.text,el('small',{textContent:fmt(n.t)+(n.done?' · сделано '+fmt(n.done):'')})),
-    el('button',{textContent:'🗑',title:'Удалить',style:'padding:2px 8px',onclick:async()=>{if(confirm('Удалить заметку?')){await op({t:'note-del',id:sid,nid:n.id});draw()}}}))};
-  if(!A.length)list.append(el('p',{className:'mut',style:'margin:4px 0',textContent:'Активных заметок нет.'}));A.forEach(n=>list.append(row(n)));
-  if(D.length){const det=el('details',null,el('summary',{className:'mut',style:'cursor:pointer;margin-top:6px',textContent:'Сделано: '+D.length}));const dl=el('div',{className:'ntl',style:'margin-top:4px'});D.forEach(n=>dl.append(row(n)));det.append(dl);list.append(det)}};
- d.b.append(el('p',{className:'mut',style:'margin:0;font-size:12.5px',textContent:'Заметки видите только вы. Открытые заметки показываются жёлтой полоской, когда вы открываете этого ученика. Сделали — поставьте галочку.'}),ta,
-  el('div',{className:'row',style:'border:0;padding:0'},add,el('span',{className:'mut',style:'font-size:12px',textContent:'⌘ + Enter — добавить'})),list,el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:d.close})));
- draw();ta.focus()}
 function schDlg(){
  const d=dlg('📅 Расписание');d.o.firstChild.style.maxWidth='1000px';
  const today=sKey(Date.now());let mon=sAdd(today,-sDow(today));

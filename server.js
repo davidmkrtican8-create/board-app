@@ -7,7 +7,7 @@ const ADMIN = process.env.ADMIN_KEY || '';
 fs.mkdirSync(DIR, { recursive: true });
 const rooms = {};
 const ID = /^[\w-]{1,40}$/, RID = /^[a-z0-9]{4,32}$/;
-const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl'];
+const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl', 'note'];
 const SOLIDS = ['cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere']; // вращаемые 3D-тела
 // готовые фигуры: плоские и объёмные (школьная программа)
 const SHAPES = ['tri', 'rtri', 'square', 'circle', 'para', 'trap', 'rhomb', 'hex', 'cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere'];
@@ -116,7 +116,7 @@ function apply(s, op) {
       const k = op.stroke;
       if (!k || typeof k.id !== 'string' || !ID.test(k.id) || !Array.isArray(k.pts) || k.pts.length > 20000 || !/^#[0-9a-f]{3,6}$/i.test(k.c)) return false;
       const kind = KINDS.includes(k.k) ? k.k : 'pen';
-      const single = kind === 'text' || kind === 'axes' || kind === 'plot';
+      const single = kind === 'text' || kind === 'axes' || kind === 'plot' || kind === 'note';
       if (kind === 'poly' ? (k.pts.length < 6 || k.pts.length > 40 || k.pts.length % 2) : single ? k.pts.length !== 2 : (kind !== 'pen' && kind !== 'ers' && kind !== 'hl' && k.pts.length !== 4)) return false;
       const pts = k.pts.map(Number);
       if (!pts.every(Number.isFinite)) return false;
@@ -124,6 +124,10 @@ function apply(s, op) {
       if (kind === 'text') { // напечатанный текст
         if (typeof k.s !== 'string' || !k.s.trim() || k.s.length > 800) return false;
         o.s = k.s; o.w = num(k.w, 6, 300, 36);
+      }
+      if (kind === 'note') { // 📌 заметка-стикер на доске (видят и репетитор, и ученик)
+        if (typeof k.s !== 'string' || !k.s.trim() || k.s.length > 600) return false;
+        o.s = k.s; o.w = num(k.w, 10, 60, 20);
       }
       if (kind === 'axes') { // координатная плоскость: «xmin,xmax,ymin,ymax,сетка»
         if (typeof k.s !== 'string' || !/^-?\d+(\.\d+)?(,-?\d+(\.\d+)?){3}(,[01])?$/.test(k.s)) return false;
@@ -1625,15 +1629,6 @@ function admin(req, res, u) {
       rb.s.pages.push({ id: nid, title }); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
       bcast(rb, { t: 'addPage', id: nid, title }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
       return json(res, { ok: true, page: nid, name: b.name });
-    } else if (j.t === 'note-add' || j.t === 'note-set' || j.t === 'note-del') { // 📌 заметки репетитора к ученику: «вернуться к теме», «скоро контрольная» — ученик их не видит
-      const s = own(j.id); if (!s) return json(res, { error: 'Ученик не найден' });
-      const N = s.notes = Array.isArray(s.notes) ? s.notes : [], txt = String(j.text || '').trim().slice(0, 400);
-      if (j.t === 'note-add') { if (!txt) return json(res, { error: 'Пустая заметка' }); if (N.length >= 200) N.splice(N.findIndex(x => x.done) >= 0 ? N.findIndex(x => x.done) : 0, 1); N.push({ id: crypto.randomBytes(4).toString('hex'), t: Date.now(), text: txt }); }
-      const x = N.find(n => n.id === j.nid);
-      if (j.t === 'note-set' && x) { if (txt) x.text = txt; if (j.done !== undefined) { if (j.done) x.done = Date.now(); else delete x.done; } }
-      if (j.t === 'note-del') s.notes = N.filter(n => n.id !== j.nid);
-      if (!s.notes.length) delete s.notes;
-      saveIndex();
     } else if (j.t === 'rename' && nm) {
       const s = own(j.id); if (s) { s.name = nm; saveIndex(); }
     } else if (j.t === 'delete') {
@@ -1641,7 +1636,7 @@ function admin(req, res, u) {
     } else if (j.t === 'restore' && j.data && j.data.index && Array.isArray(j.data.index.students)) {
       const taken = new Set(index.students.filter(s => s.owner !== me.id).map(s => s.id)); // чужих учеников копия не трогает
       const inc = j.data.index.students.filter(s => RID.test(String(s.id)) && !taken.has(s.id))
-        .map(s => Object.assign({ id: s.id, name: String(s.name || '').slice(0, 60), color: String(s.color || '#888').slice(0, 9), owner: me.id }, Array.isArray(s.notes) ? { notes: s.notes.slice(0, 200).map(n => ({ id: String(n.id || '').slice(0, 12), t: +n.t || 0, text: String(n.text || '').slice(0, 400), ...(n.done ? { done: +n.done || 1 } : {}) })) } : {}, s.type === 'group' ? { type: 'group', members: (Array.isArray(s.members) ? s.members : []).map(String).filter(m => RID.test(m)) } : {}));
+        .map(s => Object.assign({ id: s.id, name: String(s.name || '').slice(0, 60), color: String(s.color || '#888').slice(0, 9), owner: me.id }, s.type === 'group' ? { type: 'group', members: (Array.isArray(s.members) ? s.members : []).map(String).filter(m => RID.test(m)) } : {}));
       let todo = inc;
       if (j.merge) { // вернуть только недостающих, существующих не трогать
         const have = new Set(mine().map(x => x.id));

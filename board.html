@@ -78,6 +78,11 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #ovl{position:absolute;left:0;top:0;pointer-events:none}
 #set[hidden]{display:none}
 #st{font-size:12px;color:var(--mut)}
+#ntb{padding:3px 8px;border-radius:14px;font-size:13px;white-space:nowrap}#ntc:not(:empty){margin-left:3px;font-weight:700}
+#ntp{position:fixed;z-index:60;top:52px;left:50%;transform:translateX(-50%);width:min(420px,94vw);max-height:70vh;overflow:auto;background:var(--panel,#fff);color:var(--tx,#222);border:1px solid var(--bd,#ddd);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px;display:flex;flex-direction:column;gap:6px}
+#ntp[hidden]{display:none}#ntp h4{margin:0 0 2px;font-size:15px}#ntp .ni{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border-radius:10px;background:#fff6c2;color:#3a2f00;cursor:pointer;border:1px solid #f0dc7a}
+#ntp .ni:hover{filter:brightness(.97)}#ntp .ni .t{flex:1;white-space:pre-wrap;word-break:break-word;font-size:13.5px}#ntp .ni small{display:block;opacity:.65;font-size:11.5px}#ntp .ni button{padding:1px 7px;font-size:12px}
+.ntf textarea{width:100%;min-height:90px;font:inherit;font-size:15px;padding:8px;border-radius:8px;border:1px solid var(--bd,#ccc);box-sizing:border-box}.ntf .cl{display:flex;gap:6px;margin-top:8px}.ntf .cl i{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent}.ntf .cl i.on{border-color:#6a3fc4}
 body.noside #side,body.focus #side,body.cabside #side{display:none}
 body.sideon #side{display:flex!important}
 body.focus #bar>*:not(.keep){display:none}
@@ -204,6 +209,8 @@ body.focus #main{padding:4px;gap:4px}
   <button id="hp" class="ib" title="Список досок">◧</button>
   <input id="title" class="opt" placeholder="Название доски">
   <span id="st">Подключение…</span>
+  <button id="ntb" class="keep" title="📌 Заметки на доске: к какой теме вернуться, что повторить (видят и репетитор, и ученик)">📌<span id="ntc"></span></button>
+  <div id="ntp" hidden></div>
   <i class="br keep"></i>
   <span class="tg keep">
    <button id="tpen" data-k="P" class="keep tb ib" title="Перо (P): с Shift — прямая линия"></button>
@@ -405,6 +412,17 @@ function resize(){
 
 // ---------- рисование объектов ----------
 const FONT='system-ui,-apple-system,Arial,sans-serif';
+// ---------- 📌 заметка-стикер на доске: «вернуться к теме…», «из этой темы выросла следующая» ----------
+const NOTEC=['#fff1a8','#ffd6e0','#cdeffd','#d6f5d6','#eadcff'];
+function noteLines(s){const w=s.w,max=w*14;mctx.font=w+'px '+FONT;const out=[];
+ for(const para of s.s.split('\n')){let line='';for(const word of para.split(' ')){const t=line?line+' '+word:word;if(mctx.measureText(t).width>max&&line){out.push(line);line=word}else line=t}out.push(line)}return out.slice(0,30)}
+function noteBox(s){const key=s.w+'|'+s.s+'|'+s.pts[0]+'|'+s.pts[1];if(!s._nb||s._nbk!==key){const L=noteLines(s);mctx.font=s.w+'px '+FONT;let w=0;L.forEach(l=>{w=Math.max(w,mctx.measureText(l).width)});const pd=s.w*.7;
+ s._nl=L;s._nb=[s.pts[0],s.pts[1],s.pts[0]+Math.max(w,s.w*5)+pd*2+s.w*1.3,s.pts[1]+L.length*s.w*1.3+pd*2];s._nbk=key}return s._nb}
+function drawNote(s){const b=noteBox(s),w=s.w,pd=w*.7;ctx.save();
+ ctx.shadowColor='rgba(0,0,0,.18)';ctx.shadowBlur=w*.6;ctx.shadowOffsetY=w*.15;ctx.fillStyle=NOTEC.includes(s.c)?s.c:NOTEC[0];
+ const r=w*.4;ctx.beginPath();ctx.moveTo(b[0]+r,b[1]);ctx.arcTo(b[2],b[1],b[2],b[3],r);ctx.arcTo(b[2],b[3],b[0],b[3],r);ctx.arcTo(b[0],b[3],b[0],b[1],r);ctx.arcTo(b[0],b[1],b[2],b[1],r);ctx.closePath();ctx.fill();
+ ctx.shadowColor='transparent';ctx.font=w*.95+'px '+FONT;ctx.textBaseline='top';ctx.fillText('📌',b[0]+pd*.6,b[1]+pd);
+ ctx.fillStyle='#3a2f00';ctx.font=w+'px '+FONT;s._nl.forEach((l,i)=>ctx.fillText(l,b[0]+pd+w*1.3,b[1]+pd+i*w*1.3));ctx.restore()}
 function textBox(s){ // рамка текста (кэшируется)
  const key=s.w+'|'+s.s;
  if(!s._tb||s._tbk!==key){mctx.font=s.w+'px '+FONT;let w=0;const ls=s.s.split('\n');ls.forEach(l=>{w=Math.max(w,mctx.measureText(l).width)});s._tb=[s.pts[0],s.pts[1],s.pts[0]+w,s.pts[1]+ls.length*s.w*1.25];s._tbk=key}
@@ -503,6 +521,7 @@ function drawStroke0(s){
  if(k==='plot'){drawPlot(s,col);return}
  if(k==='solid'){drawSolid(s,col);return}
  if(k==='text'){if(!s.s)return;ctx.fillStyle=col;ctx.font=s.w+'px '+FONT;ctx.textBaseline='top';ctx.textAlign='left';s.s.split('\n').forEach((l,i)=>ctx.fillText(l,p[0],p[1]+i*s.w*1.25));return}
+ if(k==='note'){drawNote(s);return}
  if(k==='axes'){if(s.s)drawAxes(s,col);return}
  if(k==='pen'){drawPen(s,col);return}
  ctx.strokeStyle=col;ctx.lineWidth=s.w;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
@@ -537,6 +556,7 @@ function samples0(s){ // контур объекта точками (ласти�
  const o=[],seg=(ax,ay,bx,by)=>{for(let i=0;i<=12;i++){const t=i/12;o.push(ax+(bx-ax)*t,ay+(by-ay)*t)}};
  const rect=b=>{seg(b[0],b[1],b[2],b[1]);seg(b[2],b[1],b[2],b[3]);seg(b[2],b[3],b[0],b[3]);seg(b[0],b[3],b[0],b[1])};
  if(k==='text'){if(!s.s)return p;rect(textBox(s));return o}
+ if(k==='note'){rect(noteBox(s));return o}
  if(k==='axes'){if(!s.s)return p;const b=axesBox(s),c=axesCfg(s);rect(b);seg(b[0],c.oy,b[2],c.oy);seg(c.ox,b[1],c.ox,b[3]);return o}
  if(k==='plot'){const ps=plotPolys(s,160);return ps.length?[].concat(...ps):[]}
  if(k==='pen'||k==='ers'||k==='hl'||p.length<4)return p;
@@ -984,6 +1004,7 @@ function openPage(id){page=id;live={};$('newt').hidden=true;jump=null;editImg=nu
 // ---------- сообщения от сервера ----------
 const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'imgGone',ids:ids.map(String)},location.origin)}catch(e){}}; // кабинет убирает из черновика домашки аналоги стёртых задач
 function onOp(o){
+ if(['init','stroke','erase','pageData','delPage','clear','addPage'].includes(o.t))ntUpd(); // счётчик заметок 📌
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
  if(inkC&&!['live','cursor','laser','view','rtc','away','snow','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
@@ -1309,6 +1330,7 @@ function hit(sk,x,y,rad,forMove){
  if(sk.k==='hl')rad+=sk.w/2; // маркер — попадание по всей ширине полосы
  const B=bbox(sk);if(x<B[0]-rad||x>B[2]+rad||y<B[1]-rad||y>B[3]+rad)return false; // быстрый отсев
  if(sk.k==='text'&&sk.s)return inBox(textBox(sk),x,y);
+ if(sk.k==='note'&&sk.s)return inBox(noteBox(sk),x,y);
  if(sk.k==='axes'&&sk.s&&forMove)return inBox(axesBox(sk),x,y);
  if(sk.k==='solid')return inBox(bbox(sk),x,y);
  if(sk.k==='shape'&&sk.s)return forMove?inBox(bbox(sk),x,y):shapeGeo(sk).some(g=>near(rotFlat(g.p,sk),x,y,rad));
@@ -1316,7 +1338,7 @@ function hit(sk,x,y,rad,forMove){
 }
 function strokeAt(x,y,forMove,onlyText){
  const ps=strokes[page]||{},rad=(forMove?14:16)/view.s;let f=null;
- for(const id in ps){const sk=ps[id];if(sk.k==='ers'||(forMove&&sk.k==='plot')||(onlyText&&sk.k!=='text'))continue;if(hit(sk,x,y,rad,forMove))f=id}
+ for(const id in ps){const sk=ps[id];if(sk.k==='ers'||(forMove&&sk.k==='plot')||(onlyText&&sk.k!=='text'&&sk.k!=='note'))continue;if(hit(sk,x,y,rad,forMove))f=id}
  return f;
 }
 function flushErase(){ // стёртое уходит одним сообщением, а не десятками
@@ -1432,7 +1454,7 @@ cv.addEventListener('pointerdown',e=>{
   if(!viewOnly&&t!=='text'&&lt&&nw-lt.t<450&&Math.hypot(e.clientX-lt.x,e.clientY-lt.y)<16){const q=pos(e),tid=strokeAt(q[0],q[1],true,true);
    if(tid){lastTap=null;const m=mine[mine.length-1],d=m&&m.page===page&&(strokes[page]||{})[m.id]; // первое касание пером поставило точку — убираем её
     if(d&&(d.k==='pen'||d.k==='hl')&&d.pts.length<=4){delete strokes[page][m.id];mine.pop();send({t:'erase',page:page,id:m.id})}
-    pan=null;editStroke=null;editImg=null;msel=null;const sk=strokes[page][tid];openText(sk.pts[0],sk.pts[1],tid);return}}
+    pan=null;editStroke=null;editImg=null;msel=null;const sk=strokes[page][tid];if(sk.k==='note'){noteEdit(tid);return}openText(sk.pts[0],sk.pts[1],tid);return}}
  }
  const panMode=(e.button===1&&!mvBtn)||space||t==='hand'||viewOnly||(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen)));
  if(panMode){pan={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.style.cursor='grabbing';return}
@@ -1938,6 +1960,30 @@ function modal(msg,opt){
   row.append(no,ok);c.appendChild(row);ov.appendChild(c);document.body.appendChild(ov);ok.focus();
  });
 }
+// создать / изменить заметку; список заметок со всех досок с переходом к месту
+async function noteEdit(id,at){
+ if(viewOnly)return;const old=id&&(strokes[page]||{})[id];let col=old?old.c:NOTEC[0];
+ const b=document.createElement('div');b.className='ntf';const ta=document.createElement('textarea');ta.maxLength=600;ta.placeholder='Например: вернуться к теме «Мейоз» · из фотосинтеза выросла тема «Дыхание» · в школе писали контрольную по клетке — повторить';ta.value=old?old.s:'';
+ const cl=document.createElement('div');cl.className='cl';NOTEC.forEach(c=>{const i=document.createElement('i');i.style.background=c;if(c===col)i.className='on';i.onclick=()=>{col=c;cl.querySelectorAll('i').forEach(x=>x.className=x===i?'on':'')};cl.append(i)});
+ b.append(ta,cl);setTimeout(()=>ta.focus(),50);ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))b.closest('.mc').querySelector('.pri').click()});
+ if(!await modal(old?'📌 Изменить заметку (пустая — удалить)':'📌 Заметка на доске — её увидят и вы, и ученик',{body:b,ok:old?'Сохранить':'Поставить'}))return;
+ const t=ta.value.trim().slice(0,600);
+ if(old){if(!t){delete strokes[page][id];mine.push({page:page,dels:[{id:id,stroke:old}]});redo=[];send({t:'erase',page:page,ids:[id]});redraw();ntUpd();return}
+  old.s=t;old.c=col;inval(old);old._nb=null;send({t:'stroke',page:page,stroke:clean(old)});redraw();ntUpd();return}
+ if(!t)return;const p=at||[view.x+cw/view.s*.5-140,view.y+ch/view.s*.3];
+ addObj({id:newId(),k:'note',pts:[r2(p[0]),r2(p[1])],c:col,w:20,s:t});ntUpd()}
+function ntAll(){const L=[];for(const pg of pages){const P=strokes[pg.id]||{};for(const id in P)if(P[id].k==='note'&&P[id].s)L.push({pg,id,sk:P[id]})}return L}
+let ntT=0;function ntUpd(){clearTimeout(ntT);ntT=setTimeout(()=>{const n=ntAll().length;$('ntc').textContent=n?n:'';if(!$('ntp').hidden)ntList()},250)}
+function ntGo(o){$('ntp').hidden=true;if(o.pg.id!==page)openPage(o.pg.id);const b=noteBox(o.sk);view.y=b[1]-ch/view.s*.3;view.x=Math.min(view.x,b[0]-20);clampView();redraw();try{userView()}catch(e){}}
+function ntList(){const P=$('ntp'),L=ntAll();P.replaceChildren();const h=document.createElement('h4');h.textContent='📌 Заметки на доске'+(L.length?' ('+L.length+')':'');P.append(h);
+ if(!viewOnly){const a=document.createElement('button');a.className='pri';a.textContent='+ Новая заметка сюда';a.onclick=()=>{P.hidden=true;noteEdit(null)};P.append(a)}
+ if(!L.length){const p=document.createElement('div');p.style.cssText='font-size:13px;opacity:.7';p.textContent='Пока заметок нет. Заметка — жёлтый стикер прямо на доске: к какой теме вернуться, что повторить, откуда выросла тема. Её видят и репетитор, и ученик. Изменить — двойной щелчок по стикеру.';P.append(p)}
+ L.sort((a,b)=>pages.indexOf(a.pg)-pages.indexOf(b.pg)||a.sk.pts[1]-b.sk.pts[1]).forEach(o=>{const d=document.createElement('div');d.className='ni';d.style.background=o.sk.c;d.title='Перейти к заметке';
+  const t=document.createElement('div');t.className='t';t.textContent=o.sk.s;const sm=document.createElement('small');sm.textContent=(o.pg.title||'Доска')+(o.pg.id===page?' · эта доска':'');t.append(sm);d.append(t);
+  if(!viewOnly){const e=document.createElement('button');e.textContent='✏️';e.title='Изменить';e.onclick=ev=>{ev.stopPropagation();P.hidden=true;if(o.pg.id!==page)openPage(o.pg.id);noteEdit(o.id)};d.append(e)}
+  d.onclick=()=>ntGo(o);P.append(d)})}
+$('ntb').onclick=e=>{e.stopPropagation();const P=$('ntp');P.hidden=!P.hidden;if(!P.hidden)ntList()};
+document.addEventListener('pointerdown',e=>{const P=$('ntp');if(!P.hidden&&!P.contains(e.target)&&e.target!==$('ntb')&&!$('ntb').contains(e.target))P.hidden=true},true);
 async function insertAxes(){
  const b=document.createElement('div');b.className='af';
  b.innerHTML='<label>x от <input id="ax1" type="number" value="-5"></label><label>x до <input id="ax2" type="number" value="5"></label><label>y от <input id="ay1" type="number" value="-5"></label><label>y до <input id="ay2" type="number" value="5"></label><label>Размер <select id="asz"><option value=".45">Маленький</option><option value=".65" selected>Средний</option><option value=".9">Большой</option></select></label>';
