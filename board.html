@@ -78,7 +78,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #ovl{position:absolute;left:0;top:0;pointer-events:none}
 #set[hidden]{display:none}
 #st{font-size:12px;color:var(--mut)}
-#ntb{padding:3px 8px;border-radius:14px;font-size:13px;white-space:nowrap}#ntc:not(:empty){margin-left:3px;font-weight:700}
+#ntb[hidden]{display:none}#ntb{padding:3px 8px;border-radius:14px;font-size:13px;white-space:nowrap}#ntc:not(:empty){margin-left:3px;font-weight:700}
 #ntp{position:fixed;z-index:60;top:52px;left:50%;transform:translateX(-50%);width:min(420px,94vw);max-height:70vh;overflow:auto;background:var(--panel,#fff);color:var(--tx,#222);border:1px solid var(--bd,#ddd);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px;display:flex;flex-direction:column;gap:6px}
 #ntp[hidden]{display:none}#ntp h4{margin:0 0 2px;font-size:15px}#ntp .ni{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border-radius:10px;background:#fff6c2;color:#3a2f00;cursor:pointer;border:1px solid #f0dc7a}
 #ntp .ni:hover{filter:brightness(.97)}#ntp .ni .t{flex:1;white-space:pre-wrap;word-break:break-word;font-size:13.5px}#ntp .ni small{display:block;opacity:.65;font-size:11.5px}#ntp .ni button{padding:1px 7px;font-size:12px}
@@ -209,7 +209,7 @@ body.focus #main{padding:4px;gap:4px}
   <button id="hp" class="ib" title="Список досок">◧</button>
   <input id="title" class="opt" placeholder="Название доски">
   <span id="st">Подключение…</span>
-  <button id="ntb" class="keep" title="📌 Заметки на доске: к какой теме вернуться, что повторить (видят и репетитор, и ученик)">📌<span id="ntc"></span></button>
+  <button id="ntb" hidden class="keep" title="📌 Заметки на доске: к какой теме вернуться, что повторить (видят и репетитор, и ученик)">📌<span id="ntc"></span></button>
   <div id="ntp" hidden></div>
   <i class="br keep"></i>
   <span class="tg keep">
@@ -1014,7 +1014,7 @@ function onOp(o){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
   if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
- if(o.t==='init'){callInit(o.call);bcSave(o);{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){callInit(o.call);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}

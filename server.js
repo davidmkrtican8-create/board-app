@@ -1753,7 +1753,7 @@ http.createServer((req, res) => {
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
       const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1'; // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
-      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call] }) + '\n\n');
+      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: ((index.students.find(x => x.id === r.id) || {}).owner === 'owner') ? 1 : undefined }) + '\n\n'); // nt — заметки 📌 (пока только на досках владельца)
       r.clients.add(cl);
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);
