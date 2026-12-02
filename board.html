@@ -260,6 +260,8 @@ body.focus #main{padding:4px;gap:4px}
   <label>Тема <select id="theme"><option value="auto">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
   <label>Фон листа <select id="bgs"><option value="grid">Клетка</option><option value="line">Линейка</option><option value="none">Чистый</option></select></label>
   <label>Шумоподавление в звонке <select id="nrs"><option value="strong">Сильное — убирает скрип пера и шорохи</option><option value="normal">Обычное</option><option value="off">Выключено</option></select></label>
+  <label>Микрофон для звонка <select id="mics"><option value="">Как в системе</option></select></label>
+  <div id="micw" hidden style="font-size:12.5px;line-height:1.35;color:#b45309;margin:-4px 0 6px"></div>
   <label class="c"><input type="checkbox" id="snap"> Ровные фигуры (задержать перо)</label>
   <label class="c"><input type="checkbox" id="prs"> Нажим пера: толщина зависит от силы нажатия (обычно лучше выключить)</label>
   <label class="c"><input type="checkbox" id="palm"> Со стилусом пальцы только листают</label>
@@ -331,7 +333,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const r2=v=>Math.round(v*100)/100;
 
 // ---------- настройки ----------
-const DEF={nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25'};
+const DEF={mic:'',nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25'};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('bset')||'{}'))}catch(e){}
 const saveS=()=>{try{localStorage.setItem('bset',JSON.stringify(S))}catch(e){}};
@@ -986,7 +988,12 @@ function onOp(o){
  if(inkC&&!['live','cursor','laser','view','rtc','away','snow','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
  if(o.t==='rtc'){onRtc(o);return}
- if(o.t==='init'){callInit(o.call);myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'&&o.cached){ // сохранённая в браузере копия: показываем сразу, пока идёт свежая с сервера
+  if(initDone)return;cacheShown=true;myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
+  pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
+  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
+  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
+ if(o.t==='init'){callInit(o.call);bcSave(o);{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
@@ -1038,6 +1045,18 @@ function connectES(){
   try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'sse-nogz-fallback',u:navigator.userAgent,p:location.pathname}))}catch(e){}
   connectES()},7000);
 }
+// ---------- быстрая загрузка: последняя версия доски хранится в браузере (IndexedDB) и показывается сразу, пока с сервера идёт свежая ----------
+let cacheShown=false;
+const bcDb=()=>new Promise((ok,bad)=>{try{const r=indexedDB.open('uchidoska',1);r.onupgradeneeded=()=>r.result.createObjectStore('boards');r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error)}catch(e){bad(e)}});
+const bcKey=()=>room+'|'+(ME||'');
+function bcPut(v){bcDb().then(db=>{const tx=db.transaction('boards','readwrite');tx.objectStore('boards').put(v,bcKey());tx.oncomplete=()=>db.close()}).catch(()=>{})}
+let bcT=0;
+function bcSave(o){ // o — init с сервера; дальше копию обновляем, когда уходим со страницы
+ bcPut({t:Date.now(),name:o.name||'',group:o.group||'',s:JSON.stringify(o.s,(k,v)=>k[0]==='_'?undefined:v)})}
+function bcNow(){if(!initDone)return;try{bcPut({t:Date.now(),name:myName||'',group:'',s:JSON.stringify({pages,folders,strokes,images},(k,v)=>k[0]==='_'?undefined:v)})}catch(e){}}
+addEventListener('pagehide',bcNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')bcNow()});
+(async()=>{try{const db=await bcDb();const v=await new Promise(ok=>{const r=db.transaction('boards').objectStore('boards').get(bcKey());r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});db.close();
+ if(v&&!initDone&&Date.now()-v.t<30*864e5){const st=JSON.parse(v.s);if(st&&Array.isArray(st.pages)&&st.pages.length)onOp({t:'init',cached:1,name:v.name,group:v.group,s:st})}}catch(e){}})();
 connectES();
 setInterval(()=>{if(Object.keys(cursors).length)drawOverlay()},1000);
 // плавное движение чужих курсоров: каждый кадр подтягиваем видимое положение к последнему присланному
@@ -1373,6 +1392,7 @@ function flushCursor(){
 }
 cv.addEventListener('pointerdown',e=>{
  rectC=rectO=null;e.preventDefault();
+ if(!initDone){if(cacheShown)note('Секунду — догружаю свежую версию доски…','',2500,'cache');return} // пока показана сохранённая копия — не пишем, чтобы ничего не потерялось
  // кнопка на стилусе (XP-Pen, Wacom…) или обратный конец пера — стираем, пока кнопка зажата; правая кнопка мыши — тоже ластик
  // (драйвер планшета часто присылает кнопку стилуса как правый щелчок мыши)
  const erBtn=!viewOnly&&((e.pointerType==='pen'&&!!(e.buttons&34))||(e.pointerType==='mouse'&&e.button===2));
@@ -1607,7 +1627,7 @@ function end(e){
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
  const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
- if(s.snapped||canRot(o)||o.k==='solid')editStroke=s.id; // новую фигуру сразу можно двигать и вращать
+ if(!s.snapped&&(canRot(o)||o.k==='solid'))editStroke=s.id; // новую фигуру сразу можно двигать и вращать; выпрямленную от руки — нет: пишем дальше без «Готово»
  // отрыв пера: вся линия, кроме кончика, уже на холсте — дорисовываем кончик вместо полной перерисовки доски
  const fk=page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.height+'|'+dark+'|'+s.id;
  if(o.k==='pen'&&!s.snapped&&!s.nofast&&pf&&pf.key===fk&&canvasCurrent()&&!msel&&!liveMain()){
@@ -1816,10 +1836,11 @@ function mselBox(){
  for(const id of msel.imgs){const g=ims[id];a=Math.min(a,g.x);b=Math.min(b,g.y);c=Math.max(c,g.x+g.w);d=Math.max(d,g.y+g.h)}
  if(a>c){msel=null;return}msel.box=[a,b,c,d];
 }
-function mselPick(q){ // в выделение попадает всё, у чего середина внутри рамки
+function mselPick(q){ // в выделение попадает всё, у чего середина внутри рамки или хотя бы 40% линии (стрелка над буквой, хвост буквы, вылезший за рамку, не остаются на месте)
  const x0=Math.min(q[0],q[2]),x1=Math.max(q[0],q[2]),y0=Math.min(q[1],q[3]),y1=Math.max(q[1],q[3]),inR=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1;
  const ps=strokes[page]||{},ims=images[page]||{};
- const ids=Object.keys(ps).filter(id=>{const b=strokeBox(ps[id]);return inR((b[0]+b[2])/2,(b[1]+b[3])/2)});
+ const part=sk=>{const p=smp(sk);let n=0,m=0;for(let i=0;i+1<p.length;i+=2){m++;if(inR(p[i],p[i+1]))n++}return m?n/m:0};
+ const ids=Object.keys(ps).filter(id=>{const b=strokeBox(ps[id]);if(b[2]<x0||b[0]>x1||b[3]<y0||b[1]>y1)return false;return inR((b[0]+b[2])/2,(b[1]+b[3])/2)||part(ps[id])>=.4});
  const imgs=Object.keys(ims).filter(id=>{const g=ims[id];return inR(g.x+g.w/2,g.y+g.h/2)});
  msel=ids.length||imgs.length?{ids:ids,imgs:imgs}:null;if(msel)mselBox();
 }
@@ -2355,6 +2376,27 @@ function micFilter(raw){
  const tr=dst.stream.getAudioTracks()[0];
  return{track:tr,close:()=>{clearInterval(t);docs.forEach(d=>{try{d.removeEventListener('keydown',click,true);d.removeEventListener('pointerdown',click,true)}catch(e){}});try{src.disconnect();gate.disconnect()}catch(e){}tr.stop()}};
 }
+// выбор микрофона: «как в системе» или конкретный (в настройках доски). Микрофон беспроводных наушников (Bluetooth) переводит их
+// в «телефонный» режим: собеседников слышно хуже и появляется задержка — так устроен сам Bluetooth, поэтому предупреждаем
+const BT=/airpods|bluetooth|hands-?free|headset|buds|beats|jbl|wh-1000|wf-1000|freebuds|redmi|xiaomi|honor|huawei|marshall|наушн|гарнитур/i;
+function btWarn(label,inCall){const w=$('micw'),bt=BT.test(label||'');w.hidden=!bt;
+ w.textContent=bt?'⚠️ «'+label+'» — похоже, микрофон беспроводных наушников. Когда он включён, наушники переходят в «телефонный» режим: учеников слышно глуше и появляется задержка. Лучше говорить в микрофон ноутбука, а слушать в наушниках.':'';
+ if(bt&&inCall&&!window._btNoted){window._btNoted=1;note('🎧 Включён микрофон беспроводных наушников — из-за этого звук хуже и бывает задержка. Выберите микрофон ноутбука: ⚙ Настройки → «Микрофон для звонка».','',12000,'bt')}}
+async function micGet(){
+ const a={echoCancellation:true,noiseSuppression:nrMode()!=='off',autoGainControl:true,voiceIsolation:nrMode()==='strong'};
+ if(S.mic)try{return await navigator.mediaDevices.getUserMedia({audio:Object.assign({deviceId:{exact:S.mic}},a),video:false})}catch(e){} // выбранного микрофона нет (отключили) — берём системный
+ return navigator.mediaDevices.getUserMedia({audio:a,video:false});
+}
+async function micList(){const sel=$('mics');if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
+ let L=[];try{L=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications')}catch(e){}
+ sel.replaceChildren(new Option('Как в системе',''),...L.map((d,i)=>new Option(d.label||('Микрофон '+(i+1)),d.deviceId)));
+ sel.value=L.some(d=>d.deviceId===S.mic)?S.mic:'';
+ const curL=call.raw?call.raw.label:(L.find(d=>d.deviceId===S.mic)||{}).label;btWarn(curL||'',false);
+ if(!L.some(d=>d.label))sel.title='Названия микрофонов видны после первого звонка (браузер спросит разрешение)'}
+async function micSwitch(){ // поменяли микрофон посреди звонка — без переподключения
+ if(!call.on||!call.raw)return;
+ try{const ms=await micGet(),old=call.raw;call.raw=ms.getAudioTracks()[0];await micMode();try{old.stop()}catch(e){}btWarn(call.raw.label,true)}catch(e){note('Не получилось включить этот микрофон','',4000,'mic')}}
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{if(!$('set').hidden)micList()});
 async function micMode(){ // применить выбранный режим (и посреди звонка — без переподключения)
  if(!call.on||!call.raw)return;
  try{await call.raw.applyConstraints({echoCancellation:true,autoGainControl:true,noiseSuppression:nrMode()!=='off'})}catch(e){}
@@ -2370,8 +2412,8 @@ async function callStart(){
  $('callb').disabled=true;
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC()}catch(e){} // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
-  const ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:nrMode()!=='off',autoGainControl:true,voiceIsolation:nrMode()==='strong'},video:false}); // voiceIsolation — «Изоляция голоса», где браузер её умеет
-  call.raw=ms.getAudioTracks()[0];call.flt=nrMode()==='strong'?micFilter(call.raw):null;
+  const ms=await micGet(); // voiceIsolation — «Изоляция голоса», где браузер её умеет
+  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'?micFilter(call.raw):null;
   call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);
   try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
   call.on=true;call.mic=true;call.cam=false;
@@ -3012,7 +3054,7 @@ if(navigator.maxTouchPoints>0){$('fp').hidden=false;const fpT=()=>{$('fp').textC
  try{fingerPan=localStorage.getItem('fingerPan')==='1'}catch(_){}fpT(); // выбор запоминается на этом устройстве
  $('fp').onclick=()=>{fingerPan=!fingerPan;try{localStorage.setItem('fingerPan',fingerPan?'1':'0')}catch(_){}fpT()}}
 // настройки
-$('gear').onclick=()=>{$('set').hidden=!$('set').hidden;if($('set').hidden)hkStop()};
+$('gear').onclick=()=>{$('set').hidden=!$('set').hidden;if($('set').hidden)hkStop();else micList()};
 // ---------- горячие клавиши: каждый настраивает под себя (хранятся в этом браузере) ----------
 // клавиши по коду (e.code) — работают в любой раскладке; на одну клавишу — одно действие
 function hkName(c){return !c?'—':/^Key[A-Z]$/.test(c)?c.slice(3):/^Digit\d$/.test(c)?c.slice(5):c==='BracketLeft'?'[':c==='BracketRight'?']':c}
@@ -3047,6 +3089,7 @@ document.addEventListener('pointerdown',e=>{
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
 if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
 $('nrs').value=S.nr;$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
+$('mics').onchange=()=>{S.mic=$('mics').value;saveS();micSwitch();micList()};
 $('bgs').value=S.bg;$('bgs').onchange=()=>{bg=$('bgs').value;S.bg=bg;saveS();redraw()};
 function setView(v){viewOnly=v;$('vbadge').hidden=!v;closeText();editImg=null;editStroke=null;setCursor();redraw()}
 $('vbadge').onclick=()=>setView(false);

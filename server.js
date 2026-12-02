@@ -1625,6 +1625,15 @@ function admin(req, res, u) {
       rb.s.pages.push({ id: nid, title }); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
       bcast(rb, { t: 'addPage', id: nid, title }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
       return json(res, { ok: true, page: nid, name: b.name });
+    } else if (j.t === 'note-add' || j.t === 'note-set' || j.t === 'note-del') { // 📌 заметки репетитора к ученику: «вернуться к теме», «скоро контрольная» — ученик их не видит
+      const s = own(j.id); if (!s) return json(res, { error: 'Ученик не найден' });
+      const N = s.notes = Array.isArray(s.notes) ? s.notes : [], txt = String(j.text || '').trim().slice(0, 400);
+      if (j.t === 'note-add') { if (!txt) return json(res, { error: 'Пустая заметка' }); if (N.length >= 200) N.splice(N.findIndex(x => x.done) >= 0 ? N.findIndex(x => x.done) : 0, 1); N.push({ id: crypto.randomBytes(4).toString('hex'), t: Date.now(), text: txt }); }
+      const x = N.find(n => n.id === j.nid);
+      if (j.t === 'note-set' && x) { if (txt) x.text = txt; if (j.done !== undefined) { if (j.done) x.done = Date.now(); else delete x.done; } }
+      if (j.t === 'note-del') s.notes = N.filter(n => n.id !== j.nid);
+      if (!s.notes.length) delete s.notes;
+      saveIndex();
     } else if (j.t === 'rename' && nm) {
       const s = own(j.id); if (s) { s.name = nm; saveIndex(); }
     } else if (j.t === 'delete') {
@@ -1632,7 +1641,7 @@ function admin(req, res, u) {
     } else if (j.t === 'restore' && j.data && j.data.index && Array.isArray(j.data.index.students)) {
       const taken = new Set(index.students.filter(s => s.owner !== me.id).map(s => s.id)); // чужих учеников копия не трогает
       const inc = j.data.index.students.filter(s => RID.test(String(s.id)) && !taken.has(s.id))
-        .map(s => Object.assign({ id: s.id, name: String(s.name || '').slice(0, 60), color: String(s.color || '#888').slice(0, 9), owner: me.id }, s.type === 'group' ? { type: 'group', members: (Array.isArray(s.members) ? s.members : []).map(String).filter(m => RID.test(m)) } : {}));
+        .map(s => Object.assign({ id: s.id, name: String(s.name || '').slice(0, 60), color: String(s.color || '#888').slice(0, 9), owner: me.id }, Array.isArray(s.notes) ? { notes: s.notes.slice(0, 200).map(n => ({ id: String(n.id || '').slice(0, 12), t: +n.t || 0, text: String(n.text || '').slice(0, 400), ...(n.done ? { done: +n.done || 1 } : {}) })) } : {}, s.type === 'group' ? { type: 'group', members: (Array.isArray(s.members) ? s.members : []).map(String).filter(m => RID.test(m)) } : {}));
       let todo = inc;
       if (j.merge) { // вернуть только недостающих, существующих не трогать
         const have = new Set(mine().map(x => x.id));
