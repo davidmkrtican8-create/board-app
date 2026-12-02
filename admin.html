@@ -152,7 +152,7 @@ body.nosidebar #side{display:none}
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button></div>
-  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
+  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
  </div>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
@@ -212,7 +212,7 @@ async function load(){
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
- chanAsk();$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
+ chanAsk();$('one').hidden=me.role!=='owner';$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
 }
 const gOpen=new Set(); // какие группы раскрыты в списке
 let lastClk={};
@@ -447,6 +447,150 @@ function schToday(){const b=$('tday'),td=sKey(Date.now()),L=schOcc(td,1),now=sNo
  if(!L.length)b.append(el('span',{className:'mut',textContent:'уроков по расписанию нет'}));
  L.forEach(o=>{const a=sMin(o.x.tm),e=a+o.x.dur,s=stOf(o.x.sid);b.append(el('span',{className:'c'+(now>=a-10&&now<e?' now':now>=e?' past':''),title:o.x.tm+'–'+sClk(e)+' · '+s.name+' — открыть доску',textContent:o.x.tm+' '+s.name,onclick:()=>pick(s.id)}))})}
 $('sch').onclick=()=>schDlg();
+// ---------- 📥 перенос из OneNote: вход в Microsoft прямо из браузера (без пароля на нашем сервере), страницы → доски ученика ----------
+// рукописные записи (InkML) становятся линиями пера, текст — текстом, картинки — картинками; длинные страницы — «сплошной лист»
+const MS={tok:'',exp:0,rt:'',client:''},msSleep=ms=>new Promise(r=>setTimeout(r,ms));
+const b64u=buf=>{let s='';new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const MS_SC='Notes.Read User.Read offline_access',MS_AU='https://login.microsoftonline.com/common/oauth2/v2.0/';
+async function msClient(){try{const r=await api('/api/admin/ms');return r.ok?((await r.json()).client||''):''}catch(e){return ''}}
+async function msLogin(client){
+ const v=b64u(crypto.getRandomValues(new Uint8Array(48))),ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),st=b64u(crypto.getRandomValues(new Uint8Array(16)));
+ sessionStorage.setItem('msPkce',JSON.stringify({v,st,client}));
+ location.href=MS_AU+'authorize?'+new URLSearchParams({client_id:client,response_type:'code',redirect_uri:location.origin+'/t',scope:MS_SC,code_challenge:ch,code_challenge_method:'S256',state:st,prompt:'select_account'})}
+async function msToken(p){const r=await fetch(MS_AU+'token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({client_id:MS.client,scope:MS_SC},p))});
+ const j=await r.json().catch(()=>({}));if(!j.access_token)throw new Error(j.error_description||j.error||('код '+r.status));MS.tok=j.access_token;MS.exp=Date.now()+(j.expires_in||3600)*1000;if(j.refresh_token)MS.rt=j.refresh_token}
+async function msBack(){ // вернулись со страницы входа Microsoft: ?code=…&state=…
+ const q=new URLSearchParams(location.search),code=q.get('code'),st=q.get('state'),err=q.get('error_description')||q.get('error');
+ const P=JSON.parse(sessionStorage.getItem('msPkce')||'null');if(!P||!st)return false;
+ history.replaceState(null,'','/t');sessionStorage.removeItem('msPkce');if(P.st!==st)return false;
+ if(err){alert('Microsoft не дал доступ: '+err);return false}
+ MS.client=P.client;try{await msToken({grant_type:'authorization_code',code,redirect_uri:location.origin+'/t',code_verifier:P.v});return true}catch(e){alert('Не получилось войти в Microsoft: '+e.message);return false}}
+async function gx(url,raw){ // запрос к Microsoft Graph с повторами (ограничение частоты, сбои)
+ for(let i=0;i<7;i++){
+  if(MS.rt&&Date.now()>MS.exp-5*60e3)try{await msToken({grant_type:'refresh_token',refresh_token:MS.rt})}catch(e){}
+  let r;try{r=await fetch(url.startsWith('http')?url:'https://graph.microsoft.com/v1.0'+url,{headers:{Authorization:'Bearer '+MS.tok}})}catch(e){await msSleep(2000*(i+1));continue}
+  if(r.status===429||r.status>=500){await msSleep((+(r.headers.get('Retry-After')||0)*1000)||3000*(i+1));continue}
+  if(r.status===401)throw new Error('вход в Microsoft устарел — нажмите «Войти в Microsoft» ещё раз');
+  if(!r.ok)throw new Error('Microsoft ответил '+r.status);return raw?r:r.json()}
+ throw new Error('Microsoft не отвечает')}
+async function gxAll(url){let out=[];while(url){const j=await gx(url);out=out.concat(j.value||[]);url=j['@odata.nextLink']}return out}
+// --- InkML → линии (координаты в пикселях страницы OneNote, 96 на дюйм) ---
+function inkParse(xml){
+ const d=new DOMParser().parseFromString(xml,'application/xml'),Q=(n,t)=>[...n.getElementsByTagNameNS('*',t)],at=(n,a)=>n.getAttribute(a)||'';
+ const toPx=u=>{u=(u||'').toLowerCase();return u==='cm'?96/2.54:u==='mm'?96/25.4:u==='in'?96:u==='pt'?96/72:u==='px'?1:96/2540}; // по умолчанию — himetric (сотые доли мм), как пишет OneNote
+ const ctx={};Q(d,'context').forEach(c=>{const ch=Q(c,'channel').map(x=>({n:at(x,'name').toUpperCase(),u:at(x,'units'),max:+at(x,'max')||0}));const res={};
+  Q(c,'channelProperty').forEach(p=>{if(at(p,'name')==='resolution')res[at(p,'channel').toUpperCase()]=+at(p,'value')||1});ctx['#'+at(c,'xml:id')]={ch,res}});
+ const br={};Q(d,'brush').forEach(b=>{const o={w:.0529,c:'#000000',tr:0,hl:false};Q(b,'brushProperty').forEach(p=>{const n=at(p,'name'),v=at(p,'value');
+  if(n==='width')o.w=(+v||.05)*(toPx(at(p,'units')||'cm'))/(96/2.54);if(n==='color')o.c=v;if(n==='transparency')o.tr=+v||0;if(n==='tip'&&v==='rectangle')o.hl=true;if(n==='rasterOp'&&/mask|maskpen/i.test(v))o.hl=true});
+  br['#'+at(b,'xml:id')]=o});
+ const def=Object.values(ctx)[0]||{ch:[{n:'X'},{n:'Y'},{n:'F',max:32767}],res:{}},out=[];
+ for(const t of Q(d,'trace')){
+  const cx=ctx[at(t,'contextRef')]||def,b=br[at(t,'brushRef')]||{w:.0529,c:'#000000',tr:0},ch=cx.ch,ix=ch.findIndex(c=>c.n==='X'),iy=ch.findIndex(c=>c.n==='Y'),iF=ch.findIndex(c=>c.n==='F');
+  if(ix<0||iy<0)continue;
+  const sx=toPx(ch[ix].u)/(cx.res.X||1),sy=toPx(ch[iy].u)/(cx.res.Y||1),fmax=iF>=0?(ch[iF].max||32767):0;
+  const last=ch.map(()=>0),dl=ch.map(()=>0),mode=ch.map(()=>'!'),P=[],F=[];
+  for(const pt of t.textContent.split(',')){const tk=pt.match(/[!'"]|-?\d*\.?\d+(?:[eE][-+]?\d+)?/g);if(!tk)continue;let k=0,pm=null;
+   for(const x of tk){if(x==='!'||x==="'"||x==='"'){pm=x;continue}if(k>=ch.length)break;if(pm){mode[k]=pm;pm=null}const v=+x;
+    if(mode[k]==='!'){dl[k]=v-last[k];last[k]=v}else if(mode[k]==="'"){dl[k]=v;last[k]+=v}else{dl[k]+=v;last[k]+=dl[k]}k++}
+   if(k<2)continue;P.push(last[ix]*sx,last[iy]*sy);if(iF>=0)F.push(fmax?Math.max(0,Math.min(1,last[iF]/fmax)):.5)}
+  if(P.length>=2)out.push({p:P,f:F.length*2===P.length?F:null,w:b.w*96/2.54,c:/^#[0-9a-f]{6}$/i.test(b.c)?b.c.toLowerCase():'#000000',hl:b.hl||b.tr>.3})}
+ return out}
+// --- страница OneNote → набор операций доски ---
+async function imgData(blob){ // картинка → data:URL не больше ~850 КБ
+ const bmp=await createImageBitmap(blob);let W=bmp.width,H=bmp.height;const k=Math.min(1,1600/Math.max(W,H));W=Math.max(1,Math.round(W*k));H=Math.max(1,Math.round(H*k));
+ const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(bmp,0,0,W,H);
+ for(const q of [.86,.75,.62,.5]){const u=c.toDataURL('image/jpeg',q);if(u.length<850000)return u}return null}
+async function convertPage(pg,newPid,onImg){
+ const r=await gx('/me/onenote/pages/'+pg.id+'/content?includeInkML=true',true),ct=r.headers.get('Content-Type')||'',body=await r.text();
+ let html=body,ink='';
+ if(/multipart/i.test(ct)){const bd=(ct.match(/boundary="?([^";]+)"?/i)||[])[1];if(bd)for(const p of body.split('--'+bd)){const m=p.match(/\r?\n\r?\n/);if(!m)continue;const h=p.slice(0,m.index),b=p.slice(m.index+m[0].length);
+  if(/text\/html/i.test(h))html=b;else if(/inkml/i.test(h))ink=b}}
+ // HTML кладём в скрытый блок — браузер сам расставит текст и картинки, а мы снимем их места
+ const doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('script,iframe,object,embed,link,meta,style,form,input,button').forEach(e=>e.remove());
+ doc.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))e.removeAttribute(a.name)}));
+ const box=document.createElement('div');box.style.cssText='position:absolute;left:-30000px;top:0;width:1600px;background:#fff;color:#000;font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.25';
+ const inner=document.createElement('div');inner.style.cssText='position:relative;width:100%';box.append(inner);[...doc.body.childNodes].forEach(n=>inner.append(document.importNode(n,true)));document.body.append(box);
+ try{
+  const imgs=[...inner.querySelectorAll('img')],urls=[];
+  await Promise.all(imgs.map(async im=>{const src=im.getAttribute('data-fullres-src')||im.getAttribute('src')||'';im.removeAttribute('src');
+   if(!/^https:\/\/graph\.microsoft\.com\//.test(src))return;try{const b=await (await gx(src,true)).blob();im._blob=b;const u=URL.createObjectURL(b);urls.push(u);
+    await new Promise(ok=>{im.onload=im.onerror=ok;im.src=u;setTimeout(ok,8000)})}catch(e){}}));
+  const R0=inner.getBoundingClientRect(),rel=el=>{const q=el.getBoundingClientRect();return[q.left-R0.left,q.top-R0.top,q.width,q.height]};
+  const items=[];
+  for(const im of imgs)if(im._blob){const q=rel(im);if(q[2]>2&&q[3]>2)items.push({k:'img',q,b:im._blob})}
+  // текст: по абзацам (p, li, заголовки, ячейки таблиц); длинные строки переносим по ширине абзаца
+  const blocks=new Set(),tw=document.createTreeWalker(inner,NodeFilter.SHOW_TEXT);let tn;
+  while((tn=tw.nextNode()))if(tn.nodeValue.trim()){const b=tn.parentElement.closest('p,li,h1,h2,h3,h4,h5,h6,td,th,div,pre');if(b)blocks.add(b)}
+  const mc=document.createElement('canvas').getContext('2d');
+  for(const b of blocks){let own='';b.childNodes.forEach(n=>{if(n.nodeType===3)own+=n.nodeValue;else if(n.nodeType===1&&!n.matches('p,li,h1,h2,h3,h4,h5,h6,td,th,div,pre,table,ul,ol,img'))own+=n.textContent});
+   own=own.replace(/\s+/g,' ').trim();if(!own)continue;const cs=getComputedStyle(b),fs=parseFloat(cs.fontSize)||15,q=rel(b),col=(()=>{const m=cs.color.match(/\d+/g);return m?'#'+m.slice(0,3).map(v=>(+v).toString(16).padStart(2,'0')).join(''):'#000000'})();
+   mc.font=fs+'px Arial';const max=Math.max(q[2],fs*6),L=[];let line='';for(const w of own.split(' ')){const t=line?line+' '+w:w;if(mc.measureText(t).width>max&&line){L.push(line);line=w}else line=t}L.push(line);
+   const pre=b.tagName==='LI'?'• ':'';items.push({k:'text',q,fs,c:col,s:(pre+L.join('\n')).slice(0,780)})}
+  const strokes=ink?inkParse(ink):[];
+  // масштаб: ширина содержимого → ширина листа (1000), с полем
+  let mx=400;items.forEach(o=>{mx=Math.max(mx,o.q[0]+o.q[2])});strokes.forEach(s=>{for(let i=0;i<s.p.length;i+=2)mx=Math.max(mx,s.p[i])});
+  const K=Math.min(1.4,940/mx),X=v=>Math.round((30+v*K)*100)/100,Y=v=>Math.round((40+v*K)*100)/100,ops=[];let n=0;const nid=()=>'on'+(n++).toString(36)+Math.random().toString(36).slice(2,6);
+  for(const o of items){
+   if(o.k==='img'){const u=await imgData(o.b).catch(()=>null);if(u)ops.push({t:'image',page:newPid,img:{id:'oi'+nid(),src:u,x:X(o.q[0]),y:Y(o.q[1]),w:Math.round(o.q[2]*K*100)/100,h:Math.round(o.q[3]*K*100)/100}});if(onImg)onImg()}
+   else ops.push({t:'stroke',page:newPid,stroke:{id:nid(),k:'text',pts:[X(o.q[0]),Y(o.q[1])],c:o.c,w:Math.max(6,Math.round(o.fs*K*100)/100),s:o.s}})}
+  for(const s of strokes){const w=Math.max(.4,Math.round(s.w*K*100)/100);
+   for(let a=0;a<s.p.length;a+=19000){const p=s.p.slice(a,a+19000),pts=[];for(let i=0;i<p.length;i+=2)pts.push(X(p[i]),Y(p[i+1]));
+    const o={id:nid(),k:s.hl?'hl':'pen',pts,c:s.c,w:s.hl?Math.max(w,6):w};
+    if(!s.hl&&s.f){const f=s.f.slice(a/2,a/2+pts.length/2),mn=Math.min(...f),mxf=Math.max(...f);if(mxf-mn>.06&&f.length===pts.length/2)o.pr=f.map(v=>Math.round(v*100)/100)}
+    ops.push({t:'stroke',page:newPid,stroke:o})}}
+  return ops}
+ finally{box.remove()}}
+async function importSend(sid,ops){ // шлём пачками до ~8 МБ
+ let i=0,ok=0,bad=0;while(i<ops.length){let sz=0,j=i;while(j<ops.length&&(j===i||sz<8e6)&&j-i<4000){sz+=JSON.stringify(ops[j]).length;j++}
+  const r=await api('/api/admin/import',{method:'POST',body:JSON.stringify({sid,ops:ops.slice(i,j)})});if(!r.ok)throw new Error('сайт не принял доску (код '+r.status+')');const q=await r.json();ok+=q.ok;bad+=q.bad;i=j}
+ return{ok,bad}}
+$('one').onclick=()=>oneNoteDlg();
+async function oneNoteDlg(){
+ const d=dlg('📥 Перенос из OneNote');d.o.firstChild.style.maxWidth='760px';const box=el('div',{style:'display:flex;flex-direction:column;gap:8px'});d.b.append(box,el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:()=>{if(!busy||confirm('Перенос ещё идёт. Остановить?')){stop=true;d.close()}}})));
+ let busy=false,stop=false;const client=await msClient();
+ if(!client){
+  if(me.role!=='owner'){box.append(el('p',{textContent:'Перенос из OneNote ещё не настроен владельцем сайта.'}));return}
+  const ol=el('ol',{style:'margin:0;padding-left:20px;line-height:1.55'});
+  ['Откройте entra.microsoft.com и войдите тем же аккаунтом Microsoft, где лежат ваши записи OneNote.','Слева: «Приложения» → «Регистрация приложений» → «Новая регистрация».','Имя — «УчиДоска». Типы учётных записей — «…в любом каталоге организации и личные учётные записи Майкрософт».','«URI перенаправления»: выберите «Одностраничное приложение (SPA)» и впишите '+location.origin+'/t → «Зарегистрировать».','Скопируйте «Идентификатор приложения (клиента)» (вида 1a2b3c4d-…) и вставьте ниже. Это не пароль — его можно не прятать.']
+   .forEach(t=>ol.append(el('li',{textContent:t})));
+  const inp=el('input',{placeholder:'Идентификатор приложения (клиента)'}),err=el('div',{className:'err'});
+  box.append(el('p',{style:'margin:0',textContent:'Один раз нужно зарегистрировать сайт в Microsoft (10 минут) — тогда он сможет с вашего разрешения прочитать записные книжки OneNote:'}),ol,inp,err,
+   el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{const r=await api('/api/admin/ms',{method:'POST',body:JSON.stringify({client:inp.value})}),j=r.ok?await r.json():{error:'Не получилось'};if(j.error){err.textContent=j.error;return}d.close();oneNoteDlg()}}));return}
+ if(!MS.tok){box.append(el('p',{style:'margin:0',textContent:'Войдите в свой аккаунт Microsoft — пароль вы вводите на странице Microsoft, сайт его не видит. Разрешение нужно только на чтение записей OneNote.'}),
+  el('button',{className:'pri',textContent:'Войти в Microsoft',onclick:()=>msLogin(client)}),
+  me.role==='owner'?el('button',{textContent:'Сменить идентификатор приложения',style:'align-self:flex-start;font-size:12px',onclick:async()=>{if(!confirm('Удалить сохранённый идентификатор приложения?'))return;await api('/api/admin/ms',{method:'POST',body:JSON.stringify({client:''})});d.close();oneNoteDlg()}}):'');return}
+ const st=el('p',{className:'mut',style:'margin:0',textContent:'Загружаю список записных книжек…'});box.append(st);
+ let NB;try{NB=await gxAll('/me/onenote/notebooks?$select=id,displayName&$expand=sections($select=id,displayName),sectionGroups($select=id,displayName;$expand=sections($select=id,displayName))')}catch(e){st.textContent='Не получилось: '+e.message;return}
+ const secs=[];NB.forEach(nb=>{(nb.sections||[]).forEach(s=>secs.push({nb:nb.displayName,name:s.displayName,id:s.id}));(nb.sectionGroups||[]).forEach(g=>(g.sections||[]).forEach(s=>secs.push({nb:nb.displayName+' › '+g.displayName,name:s.displayName,id:s.id})))});
+ if(!secs.length){st.textContent='В этом аккаунте нет записных книжек OneNote.';return}
+ st.textContent='Отметьте разделы и выберите, к какому ученику их положить. Каждая страница раздела станет отдельной доской («сплошной лист»). Записи в OneNote не меняются.';
+ const plain=students.filter(s=>s.type!=='group'),norm=x=>String(x||'').trim().toLowerCase();
+ const rows=secs.map(sc=>{const cb=el('input',{type:'checkbox',style:'width:auto'}),sel=el('select',{style:'padding:6px;max-width:240px'});
+  sel.append(el('option',{value:'',textContent:'➕ Новый ученик «'+sc.name+'»'}),...students.map(s=>el('option',{value:s.id,textContent:(s.type==='group'?'👥 ':'')+s.name})));
+  const same=students.find(s=>norm(s.name)===norm(sc.name));if(same)sel.value=same.id;
+  const info=el('span',{className:'mut',style:'font-size:12px'});
+  box.append(el('div',{className:'row',style:'gap:8px'},cb,el('div',{className:'grow'},el('b',{textContent:sc.name}),el('div',{className:'mut',style:'font-size:12px',textContent:sc.nb})),sel,info));return{sc,cb,sel,info}});
+ const all=el('label',{style:'display:flex;gap:6px;align-items:center;font-size:13px'},Object.assign(el('input',{type:'checkbox',style:'width:auto'}),{onchange:e=>rows.forEach(r=>r.cb.checked=e.target.checked)}),'Отметить все');
+ const prog=el('div',{style:'font-size:13.5px;white-space:pre-wrap'}),go=el('button',{className:'pri',textContent:'Перенести отмеченные'});
+ box.insertBefore(all,box.children[1]);box.append(go,prog);
+ go.onclick=async()=>{const R=rows.filter(r=>r.cb.checked);if(!R.length){prog.textContent='Отметьте хотя бы один раздел';return}
+  busy=true;go.disabled=true;let pagesDone=0,fails=[];
+  try{for(const r of R){if(stop)break;r.info.textContent='…';
+   let sid=r.sel.value;if(!sid){const j=await op({t:'add',name:r.sc.name.slice(0,60)});if(!j){r.info.textContent='не создан';continue}sid=students[students.length-1].id;
+    r.sel.append(el('option',{value:sid,textContent:r.sc.name}));r.sel.value=sid}
+   let P;try{P=await gxAll('/me/onenote/sections/'+r.sc.id+'/pages?$select=id,title,order,createdDateTime&$top=100')}catch(e){r.info.textContent='ошибка: '+e.message;fails.push(r.sc.name);continue}
+   P.sort((a,b)=>(a.order??0)-(b.order??0)||String(a.createdDateTime).localeCompare(String(b.createdDateTime)));
+   for(let i=0;i<P.length&&!stop;i++){const pg=P[i];r.info.textContent=(i+1)+' из '+P.length;prog.textContent='«'+r.sc.name+'»: страница '+(i+1)+' из '+P.length+' — '+(pg.title||'без названия');
+    try{const pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),title=(pg.title||'OneNote').slice(0,80);
+     const ops=[{t:'addPage',id:pid,title},{t:'pageCont',id:pid,on:1}].concat(await convertPage(pg,pid));
+     const q=await importSend(sid,ops);if(!q.ok)throw new Error('доска не создана (у ученика уже 200 досок?)');pagesDone++}
+    catch(e){fails.push(r.sc.name+' / '+(pg.title||'страница')+': '+e.message)}}
+   r.info.textContent=stop?'остановлено':'✅ готово'}}
+  finally{busy=false;go.disabled=false}
+  prog.textContent=(stop?'Остановлено. ':'Готово! ')+'Перенесено страниц: '+pagesDone+'.'+(fails.length?'\nНе получилось ('+fails.length+'):\n'+fails.slice(0,15).join('\n'):'')+'\nОткройте ученика — новые доски в конце списка.';
+  if(cur)pick(cur)};
+}
+
 function schDlg(){
  const d=dlg('📅 Расписание');d.o.firstChild.style.maxWidth='1000px';
  const today=sKey(Date.now());let mon=sAdd(today,-sDow(today));
@@ -719,7 +863,7 @@ $('mdl').onclick=()=>model();
    ok.disabled=true;const r=await post('/api/reset',{code:rc,password:n1.value}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось'};ok.disabled=false;
    if(j.error){err.textContent=j.error;return}setTok(j);d.close();load()}});
   d.b.append(el('p',{className:'mut',textContent:'Придумайте новый пароль для входа в кабинет. На других устройствах нужно будет войти заново.'}),n1,n2,err,el('div',{className:'row',style:'border:0'},ok,el('button',{textContent:'Отмена',onclick:()=>{d.close();showLogin('')}})));n1.focus();return}
- if(tok)load();else showLogin('');
+ if(tok){if(sessionStorage.getItem('msPkce')&&new URLSearchParams(location.search).get('state')){await load();if(await msBack())oneNoteDlg();return}load()}else showLogin('');
 })();
 })();
 </script>

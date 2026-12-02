@@ -1419,6 +1419,7 @@ function siteStats() { // статистика сайта для владель�
     newTeachers: { d1: teachersOnly().filter(t => t.created && dayKey(t.created) === today).length, d7: teachersOnly().filter(t => t.created && now - t.created < 7 * 864e5).length, d30: teachersOnly().filter(t => t.created && now - t.created < 30 * 864e5).length, all: teachersOnly().length } };
 }
 // ---------- расписание репетитора: уроки каждую неделю или разовые (время московское) ----------
+const MSCF = path.join(DIR, '_ms.json'); let MSC = {}; try { MSC = JSON.parse(fs.readFileSync(MSCF, 'utf8')) || {}; } catch (e) {}
 const SCF = path.join(DIR, '_sched.json');
 let SCH = {}; try { SCH = JSON.parse(fs.readFileSync(SCF, 'utf8')) || {}; } catch (e) {}
 const schSave = () => writeAtomic(SCF, JSON.stringify(SCH));
@@ -1512,6 +1513,23 @@ function admin(req, res, u) {
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/trn') return trAdmin(req, res, u, me);
+  if (u.pathname === '/api/admin/ms') { // перенос из OneNote: «ID приложения» Microsoft (не секрет; вход и чтение записей идут из браузера репетитора)
+    if (req.method === 'GET') return json(res, { client: MSC.client || '' });
+    if (!isOwner) { res.writeHead(403); return res.end(); }
+    return body(req, res, 2000, j => { const c = String(j.client || '').trim().toLowerCase();
+      if (c && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c)) return json(res, { error: 'Это не похоже на «Идентификатор приложения (клиента)» — он вида 1234abcd-…-…' });
+      MSC.client = c; fs.writeFileSync(MSCF, JSON.stringify(MSC)); json(res, { client: c }); });
+  }
+  if (req.method === 'POST' && u.pathname === '/api/admin/import') return body(req, res, 40e6, j => { // доски пачкой (перенос из OneNote): addPage, stroke, image, pageCont
+    const st = index.students.find(x => x.id === String(j.sid || '') && x.owner === me.id);
+    if (!st || !Array.isArray(j.ops) || j.ops.length > 20000) { res.writeHead(400); return res.end(); }
+    const r = room(st.id); let ok = 0, bad = 0;
+    for (const op of j.ops) {
+      if (!op || !['addPage', 'stroke', 'image', 'pageCont', 'title'].includes(op.t)) { bad++; continue; }
+      if (apply(r.s, op)) { ok++; bcast(r, op); } else bad++;
+    }
+    save(r); json(res, { ok, bad });
+  });
   if (u.pathname === '/api/admin/sched') { if (!isOwner) { res.writeHead(403); return res.end(); } } // расписание пока только у владельца
   if (u.pathname === '/api/admin/sched') return schedAdmin(req, res, me, id => index.students.find(x => x.id === id && x.owner === me.id));
   if (req.method === 'GET' && u.pathname === '/api/admin/backup') return backupOut(req, res, u, mine());
