@@ -511,12 +511,23 @@ function repCheck(sid, H, h) { // после проверки: ошибки — 
   }
 }
 const hwPending = sid => hwOf(sid).list.filter(h => h.st === 'sent').length;
+const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
+// баллы за домашку: задачи с баллами (вторая часть) — h.pts/h.max, остальные — 1 балл за «верно»
+function hwScore(h) {
+  let ok = 0, n = 0, pt = 0, mx = 0, any = false; const P = h.pts || {}, M = h.max || {};
+  for (const t of h.tasks) {
+    if (M[t.id]) { any = true; n++; mx += M[t.id]; pt += P[t.id] || 0; if ((P[t.id] || 0) >= M[t.id]) ok++; continue; }
+    const m = h.marks[t.id] !== undefined ? h.marks[t.id] : h.auto[t.id]; if (m === undefined) continue;
+    n++; mx++; if (m) { ok++; pt++; }
+  }
+  return { ok, n, pt, mx, any, txt: !n ? '' : any ? ': ' + pt + ' ' + plural(pt, 'балл', 'балла', 'баллов') + ' из ' + mx : ': верно ' + ok + ' из ' + n };
+}
 function hwPublic(h) { // что видит ученик: правильные ответы — только после проверки
   const done = h.st === 'checked';
   return {
     id: h.id, title: h.title, due: h.due, created: h.created, st: h.st, sentAt: h.sentAt, checkedAt: h.checkedAt,
     comment: done ? h.comment : '', photos: h.photos, board: h.board, answers: h.answers,
-    auto: h.st === 'new' ? {} : h.auto, marks: done ? h.marks : {},
+    auto: h.st === 'new' ? {} : h.auto, marks: done ? h.marks : {}, pts: done ? h.pts || {} : {}, max: done ? h.max || {} : {},
     tasks: h.tasks.map(t => ({ id: t.id, img: t.img, w: t.w, h: t.h, text: t.text, num: t.num, rep: t.rep ? 1 : 0, short: !!t.ans, ans: done ? t.ans : undefined }))
   };
 }
@@ -1096,11 +1107,15 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
         : '📚 ' + sn + ': задана домашка «' + nh.title + '»' + dd + '.');
     } else if (!h) return json(res, { error: 'Домашка не найдена' });
     else if (j.t === 'check') {
-      h.marks = {}; for (const t of h.tasks) { const v = (j.marks || {})[t.id]; if (v === 0 || v === 1) h.marks[t.id] = v; }
+      h.marks = {}; h.pts = {}; h.max = {};
+      for (const t of h.tasks) {
+        const mx = Math.round(+(j.max || {})[t.id]), p = Math.round(+(j.pts || {})[t.id]);
+        if (mx >= 1 && mx <= 10 && p >= 0 && p <= mx) { h.max[t.id] = mx; h.pts[t.id] = p; h.marks[t.id] = p >= mx ? 1 : 0; continue; } // баллы: полный балл = «верно», неполный — в работу над ошибками
+        const v = (j.marks || {})[t.id]; if (v === 0 || v === 1) h.marks[t.id] = v;
+      }
       h.comment = String(j.comment || '').slice(0, 2000); h.st = 'checked'; h.checkedAt = Date.now();
       repCheck(sid, H, h);
-      const ms = h.tasks.map(t => h.marks[t.id] !== undefined ? h.marks[t.id] : h.auto[t.id]).filter(v => v !== undefined), ok = ms.filter(Boolean).length;
-      const sc = ms.length ? ': верно ' + ok + ' из ' + ms.length : '', sn = own(sid).name;
+      const sc = hwScore(h).txt, sn = own(sid).name;
       tgStudent(sid, w => w === 's' ? '✔️ Домашка «' + h.title + '» проверена' + sc + '.' + (h.comment ? '\n💬 ' + h.comment : '') + '\n' + TG.site + '/s/' + sid + '?hw=' + h.id
         : '✔️ ' + sn + ': домашка «' + h.title + '» проверена' + sc + '.' + (h.comment ? '\n💬 ' + h.comment : ''));
     } else if (j.t === 'return') {
