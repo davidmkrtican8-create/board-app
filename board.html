@@ -1441,8 +1441,10 @@ cv.addEventListener('pointerdown',e=>{
  if(e.pointerType==='pen'){if(!penSeen){penSeen=true;try{localStorage.setItem('penSeen','1')}catch(_){}} // запоминаем: на этом планшете есть стилус
   if(pan&&pan.touch)pan=null;ptrs.clear();gest=null} // ладонь (одним или двумя местами) начала двигать или приближать доску, а потом коснулось перо — доску больше не двигаем
  if(e.pointerType==='touch'){
+  if(cur&&curPen&&cur.mv&&performance.now()-lastPenT>1500)end({pointerId:curPid,pointerType:'pen',clientX:curX,clientY:curY}); // перенос картинки стилусом «завис» (iPad не прислал отрыв пера) — заканчиваем его, иначе палец не листает
   if(cur&&curPen)return; // пока пишет стилус, касания ладони и пальцев не считаем
-  if(penSeen&&performance.now()-penUpT<450)return; // ладонь легла сразу после того, как перо оторвалось (между словами) — это не прокрутка
+  const narrow=e.width>0&&e.width<=40&&e.height>0&&e.height<=40; // кончик пальца, а не ладонь
+  if(penSeen&&performance.now()-penUpT<450&&!narrow)return; // ладонь легла сразу после того, как перо оторвалось (между словами) — это не прокрутка
   const fingerScroll=fingerPan||penSeen||tool()==='hand'||viewOnly||space; // палец здесь только листает
   if(S.palm&&!fingerScroll&&Math.max(e.width||0,e.height||0)>60)return; // широкое касание, когда палец рисует, — это ладонь (когда палец листает, не отбрасываем: у некоторых iPad пальцы «широкие»)
   // простой стилус (без Bluetooth) iPad видит как палец. Ладонь лежит НИЖЕ кончика стилуса — из нескольких касаний рисует верхнее
@@ -1473,7 +1475,9 @@ cv.addEventListener('pointerdown',e=>{
  let fGrab=false;
  if(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen))&&ptrs.size===1&&!viewOnly&&!space&&t!=='hand'&&Math.max(e.width||0,e.height||0)<=60){
   const q=pos(e),ps=strokes[page]||{},ims=images[page]||{},es=editStroke&&ps[editStroke],ei=editImg&&ims[editImg];
-  fGrab=!!(handleAt(q[0],q[1])||(ei&&inBox([ei.x,ei.y,ei.x+ei.w,ei.y+ei.h],q[0],q[1]))||(es&&(rszAt(es,q)||inBox(strokeBox(es),q[0],q[1])))
+  // картинку в рамке (только что поставили стилусом) палец за середину НЕ хватает — листает страницу; хватает за уголки и «+».
+  // За середину палец тащит только со «стрелкой»
+  fGrab=!!(handleAt(q[0],q[1])||(es&&rszAt(es,q))||(t==='mv'&&((ei&&inBox([ei.x,ei.y,ei.x+ei.w,ei.y+ei.h],q[0],q[1]))||(es&&inBox(strokeBox(es),q[0],q[1]))))
    ||(t==='mv'&&(msel?(gszAt(q)||inBox(msel.box,q[0],q[1])):(imgAt(q[0],q[1])||strokeAt(q[0],q[1],true)))));
  }
  const panMode=!fGrab&&((e.button===1&&!mvBtn)||space||t==='hand'||viewOnly||(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen))));
