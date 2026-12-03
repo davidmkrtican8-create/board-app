@@ -215,7 +215,8 @@ async function load(){
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
- chanAsk();$('one').hidden=false;$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
+ chanAsk();$('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
+$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
 }
 const gOpen=new Set(); // какие группы раскрыты в списке
 let lastClk={};
