@@ -234,7 +234,7 @@ body.focus #main{padding:4px;gap:4px}
   <span class="rg keep">
    <button id="hwt" class="keep" hidden title="Личный кабинет: домашка, прогресс, все доски">🎓<span class="lbl"> Кабинет</span><span class="hwn" hidden></span></button>
    <button id="callpill" class="keep" hidden title="Развернуть окно звонка"></button><button id="micb" class="keep tb ib" hidden title="Микрофон вкл/выкл"></button><button id="camb" class="keep tb ib" hidden title="Камера вкл/выкл"></button>
-   <button id="calcb" class="keep ib" hidden title="Калькулятор (как Casio fx-82ES PLUS)" style="font-size:18px">🧮</button>
+   <button id="calcb" class="keep ib" hidden title="Калькулятор" style="font-size:18px">🧮</button>
    <button id="callb" class="keep" title="Звонок прямо на доске"></button>
    <button id="fsb" class="keep ib" title="Во весь экран (Esc — выйти)"></button>
   </span>
@@ -856,7 +856,8 @@ function redraw(lo){ // lo===true — изменились только черн
   // пока рисуем линию, уже готовые записи не перерисовываем каждый кадр, а берём их готовой картинкой (iPad не «заедает» на заполненной доске)
   const ckey=page+'|'+view.x+'|'+view.y+'|'+s+'|'+cv.width+'|'+cv.height+'|'+dark,drawing=!!(cur&&cur.pts&&cur.id);
   // то же, когда рисует другой участник: его черновик ложится поверх готовой картинки, а сотни старых линий не перерисовываются 30 раз в секунду
-  if(inkC&&inkC.key===ckey&&(lo===true||(drawing&&inkC.cid===cur.id))){
+  // переносят или растягивают картинку — записи те же (едущие с картинкой сбрасывают inkC в carryMove), берём их готовыми
+  if(inkC&&inkC.key===ckey&&(lo===true||(drawing&&inkC.cid===cur.id)||(cur&&cur.mv))){
    ictx.save();ictx.setTransform(1,0,0,1,0,0);ictx.drawImage(inkC.ink,0,0);ictx.restore();
    if(inkC.hl){hctx.save();hctx.setTransform(1,0,0,1,0,0);hctx.drawImage(inkC.hlc,0,0);hctx.restore();hlUsed=true}
   }else{
@@ -1464,7 +1465,15 @@ cv.addEventListener('pointerdown',e=>{
     if(d&&(d.k==='pen'||d.k==='hl')&&d.pts.length<=4){delete strokes[page][m.id];mine.pop();send({t:'erase',page:page,id:m.id})}
     pan=null;editStroke=null;editImg=null;msel=null;const sk=strokes[page][tid];if(sk.k==='note'){noteEdit(tid);return}openText(sk.pts[0],sk.pts[1],tid);return}}
  }
- const panMode=(e.button===1&&!mvBtn)||space||t==='hand'||viewOnly||(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen)));
+ // палец, когда пишут стилусом, обычно листает. Но если выбрана «стрелка» или картинка/фигура уже выделена —
+ // палец по картинке, её уголкам или выделенному двигает и растягивает (а по пустому месту по-прежнему листает)
+ let fGrab=false;
+ if(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen))&&ptrs.size===1&&!viewOnly&&!space&&t!=='hand'&&Math.max(e.width||0,e.height||0)<=60){
+  const q=pos(e),ps=strokes[page]||{},ims=images[page]||{},es=editStroke&&ps[editStroke],ei=editImg&&ims[editImg];
+  fGrab=!!(handleAt(q[0],q[1])||(ei&&inBox([ei.x,ei.y,ei.x+ei.w,ei.y+ei.h],q[0],q[1]))||(es&&(rszAt(es,q)||inBox(strokeBox(es),q[0],q[1])))
+   ||(t==='mv'&&(msel?(gszAt(q)||inBox(msel.box,q[0],q[1])):(imgAt(q[0],q[1])||strokeAt(q[0],q[1],true)))));
+ }
+ const panMode=!fGrab&&((e.button===1&&!mvBtn)||space||t==='hand'||viewOnly||(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen))));
  if(panMode){pan={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};cv.style.cursor='grabbing';return}
  curPid=e.pointerId;curPen=e.pointerType==='pen';curT0=performance.now();curX=e.clientX;curY=e.clientY;curTr=0; // рисует только это касание; другие (ладонь) линию не трогают
  const p=pos(e);lastP=p;const wasEd=tbWas||!!(editStroke||editImg); // касание рядом с картинкой/фигурой в правке — выход из правки
@@ -1590,7 +1599,7 @@ cv.addEventListener('pointermove',e=>{
   cur.guides=e.altKey?[]:imgSnap(cur.mv,g,cur.size?'size':'mv',cur.c||'se');
   if(isTC(cur.mv)&&!e.altKey)cur.guides=tcSnap(cur,g,p);
   if(!cur.size)carryMove(cur);
-  redraw();return}
+  rd();return} // не чаще раза за кадр: Apple Pencil присылает до 240 движений в секунду — полная перерисовка на каждое тормозила перенос
  if((cur.k==='pen'||cur.k==='hl')&&e.shiftKey&&cur.pts.length>=2){ // Shift — прямая линия от точки, где зажали Shift (отпустили — дальше рисуем от руки)
   if(!cur.sb){cur.sb=cur.pts.slice();cur.sbp=cur.pr?cur.pr.slice():null}
   const n=cur.sb.length,x0=cur.sb[n-2],y0=cur.sb[n-1];let p=pos(e);
@@ -3224,17 +3233,17 @@ if('ontouchstart' in window)['gesturestart','gesturechange','gestureend'].forEac
 // iPad: смахивание по панели или краю в полноэкранном режиме Safari считает прокруткой страницы и выходит из полного экрана — гасим её (кроме прокручиваемых списков)
 document.addEventListener('touchmove',e=>{
  if(!(document.fullscreenElement||document.webkitFullscreenElement||window.parent!==window))return;if(e.target===cv)return;
- if(e.target.closest&&e.target.closest('button,select,label,a,input'))return; // по кнопкам не гасим: иначе Safari отменяет нажатие стилусом
+ if(e.target.closest&&e.target.closest('button,select,label,a,input,.mi,.ni,[data-click],[role=button]'))return; // по кнопкам и пунктам меню не гасим: иначе Safari отменяет нажатие стилусом
  for(let n=e.target;n&&n!==document.body;n=n.parentElement){if(n.scrollHeight>n.clientHeight+2&&/(auto|scroll)/.test(getComputedStyle(n).overflowY))return;if(n.tagName==='INPUT')return}
  e.preventDefault();
 },{passive:false});
 // iPad + Apple Pencil: при нажатии стилус чуть сдвигается, и Safari иногда не засчитывает нажатие кнопки.
 // Если после касания стилусом кнопка так и не сработала — нажимаем её сами.
 (function(){let pd=null;
- document.addEventListener('pointerdown',e=>{pd=null;if(e.pointerType!=='pen')return;const b=e.target.closest&&e.target.closest('button,label,a,[role=button]');if(b&&!b.disabled)pd={b,x:e.clientX,y:e.clientY,t:Date.now()}},true);
+ document.addEventListener('pointerdown',e=>{pd=null;if(e.pointerType!=='pen')return;const b=e.target.closest&&e.target.closest('button,label,a,[role=button],.mi,.ni');if(b&&!b.disabled)pd={b,x:e.clientX,y:e.clientY,t:Date.now()}},true);
  document.addEventListener('pointerup',e=>{if(!pd||e.pointerType!=='pen')return;const p=pd;pd=null;
   if(Date.now()-p.t>800||Math.hypot(e.clientX-p.x,e.clientY-p.y)>24)return;
-  const b=e.target.closest&&e.target.closest('button,label,a,[role=button]');if(b!==p.b)return;
+  const b=e.target.closest&&e.target.closest('button,label,a,[role=button],.mi,.ni');if(b!==p.b)return;
   let ok=false;const on=()=>{ok=true};b.addEventListener('click',on,{once:true,capture:true});
   setTimeout(()=>{b.removeEventListener('click',on,true);if(!ok&&document.contains(b)&&!b.disabled)b.click()},150)},true);
 })();

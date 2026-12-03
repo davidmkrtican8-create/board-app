@@ -79,6 +79,7 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 .mk{position:absolute;left:0;right:0;height:3px;background:#d32f2f;pointer-events:none}
 .sel{position:absolute;border:2px dashed #6a3fc4;background:rgba(106,63,196,.12);pointer-events:none}
 .selbar{position:absolute;display:flex;gap:6px;z-index:3}
+.lasso{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}.lasso path{fill:rgba(106,63,196,.12);stroke:#6a3fc4;stroke-width:2;stroke-dasharray:6 4;stroke-linejoin:round}
 @media (max-width:700px){#tasks{position:absolute;inset:0;width:auto;max-width:none;z-index:5;border-left:0}}
 #msg{color:var(--mut)}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -1112,7 +1113,7 @@ function arrowKey(e){
 document.addEventListener('keydown',arrowKey);
 // и когда курсор на доске (доска в рамке той же страницы)
 onFr(f=>{f.addEventListener('load',()=>{try{f.contentDocument.addEventListener('keydown',arrowKey)}catch(e){}});try{f.contentDocument&&f.contentDocument.addEventListener('keydown',arrowKey)}catch(e){}});
-async function crop(fx0,fy0,fx1,fy1,pn,k){
+async function crop(fx0,fy0,fx1,fy1,pn,k,poly){ // poly — обводка от руки [x,y,…] в долях страницы: всё вне её закрашиваем белым
  const page=await pdf.getPage(pn||pageNo),base=page.getViewport({scale:1});
  const sc=Math.max(.6,Math.min(4,(k||1)*1100/((fx1-fx0)*base.width))),vp=page.getViewport({scale:sc});
  // рисуем только нужный кусок страницы, а не всю страницу целиком — в разы быстрее на тяжёлых сборниках
@@ -1120,17 +1121,20 @@ async function crop(fx0,fy0,fx1,fy1,pn,k){
  const o=document.createElement('canvas');o.width=w;o.height=h;const c=o.getContext('2d');
  c.fillStyle='#fff';c.fillRect(0,0,w,h);
  await page.render({canvasContext:c,viewport:page.getViewport({scale:sc,offsetX:-x,offsetY:-y}),intent:'print'}).promise; // «print» — рисуется и в фоновой вкладке
+ if(poly&&poly.length>=6){const m=document.createElement('canvas');m.width=w;m.height=h;const mc=m.getContext('2d');mc.beginPath();
+  for(let i=0;i<poly.length;i+=2)mc[i?'lineTo':'moveTo'](poly[i]*vp.width-x,poly[i+1]*vp.height-y);mc.closePath();mc.fill();mc.lineWidth=6;mc.lineJoin='round';mc.stroke(); // чуть шире обводки — край буквы не срежется
+  c.save();c.globalCompositeOperation='destination-in';c.drawImage(m,0,0);c.globalCompositeOperation='destination-over';c.fillStyle='#fff';c.fillRect(0,0,w,h);c.restore();m.width=m.height=0}
  let s=o.toDataURL('image/png');if(s.length>700000)s=o.toDataURL('image/jpeg',.9);
  o.width=o.height=0; // освобождаем память сразу: у iPad её на картинки мало, иначе следующие вырезки получаются пустыми
  return s;
 }
-async function send(fx0,fy0,fx1,fy1,btn){
+async function send(fx0,fy0,fx1,fy1,btn,poly){
  const f=$('fr');
  if(!(f.getAttribute('src')||'').startsWith('/b/')){msg('Сначала выберите ученика слева',4000);return}
  msg('Отправляю…');
  try{
   const bid='tk'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); // id картинки на доске: сотрут её — уберём и аналог из домашки
-  f.contentWindow.postMessage({t:'task',src:await crop(fx0,fy0,fx1,fy1),gap:+$('tgap').value,id:bid},location.origin);
+  f.contentWindow.postMessage({t:'task',src:await crop(fx0,fy0,fx1,fy1,null,null,poly),gap:+$('tgap').value,id:bid},location.origin);
   msg('✓ Задача на доске',2500);
   if(btn){btn.textContent='✓';setTimeout(()=>{btn.textContent='+'},1500)}
   return bid;
@@ -1237,28 +1241,45 @@ async function findTask(){
  }
  msg('Задача '+q+' не найдена. Поиск по номеру работает не во всех сборниках, используйте оглавление.',5000);
 }
-// выделение произвольной области мышью или пером
+// выделение области мышью или пером: обвести задачу от руки (берётся только обведённое, остальное — белым)
+// или быстро протянуть по диагонали — прямоугольник
 const ov=$('tov');
+// iPad: Apple Pencil в прокручиваемом сборнике Safari считает прокруткой и обрывает выделение («не с первого раза») — для стилуса прокрутку гасим, пальцем листается как раньше
+ov.addEventListener('touchstart',e=>{if([...e.changedTouches].some(t=>t.touchType==='stylus')&&e.cancelable&&!(e.target.closest&&e.target.closest('button,a,.selbar')))e.preventDefault()},{passive:false});
+ov.addEventListener('touchmove',e=>{if(sel&&sel.pts&&!sel.bar&&e.cancelable)e.preventDefault()},{passive:false});
+const selGeo=s=>{const P=s.pts;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,a=0;
+ for(let i=0;i<P.length;i+=2){x0=Math.min(x0,P[i]);x1=Math.max(x1,P[i]);y0=Math.min(y0,P[i+1]);y1=Math.max(y1,P[i+1]);const j=(i+2)%P.length;a+=P[i]*P[j+1]-P[j]*P[i+1]}
+ const bw=x1-x0,bh=y1-y0,rect=P.length<8||Math.abs(a/2)<.3*bw*bh; // почти линия (провели по диагонали) — прямоугольник от начала до конца
+ if(rect){const n=P.length;return{rect:true,x0:Math.min(P[0],P[n-2]),y0:Math.min(P[1],P[n-1]),x1:Math.max(P[0],P[n-2]),y1:Math.max(P[1],P[n-1])}}
+ return{rect:false,x0,y0,x1,y1}};
+function selDraw(){if(!sel||!sel.pts)return;sel.raf=0;const g=selGeo(sel),P=sel.pts;
+ sel.path.setAttribute('d',g.rect?'M'+g.x0+' '+g.y0+'H'+g.x1+'V'+g.y1+'H'+g.x0+'Z':'M'+P.map((v,i)=>(i%2?' ':(i?' L':''))+Math.round(v)).join('')+'Z')}
 ov.addEventListener('pointerdown',e=>{
- if(e.target!==ov||e.pointerType==='touch')return;
- clearSel();const r=ov.getBoundingClientRect(),d=document.createElement('div');d.className='sel';ov.appendChild(d);
- sel={el:d,r:r,x:e.clientX-r.left,y:e.clientY-r.top};sel.x1=sel.x;sel.y1=sel.y;ov.setPointerCapture(e.pointerId);
+ if(e.pointerType==='touch'||(e.target!==ov&&!e.target.classList.contains('sel'))||(e.button&&e.button!==0))return;
+ clearSel();const r=ov.getBoundingClientRect(),NS='http://www.w3.org/2000/svg',sv=document.createElementNS(NS,'svg'),pa=document.createElementNS(NS,'path');
+ sv.setAttribute('class','lasso');sv.setAttribute('width',r.width);sv.setAttribute('height',r.height);sv.appendChild(pa);ov.appendChild(sv);
+ sel={el:sv,path:pa,r:r,pts:[e.clientX-r.left,e.clientY-r.top]};try{ov.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();
 });
 ov.addEventListener('pointermove',e=>{
- if(!sel||!sel.el||sel.bar)return;
- sel.x1=Math.max(0,Math.min(sel.r.width,e.clientX-sel.r.left));sel.y1=Math.max(0,Math.min(sel.r.height,e.clientY-sel.r.top));
- Object.assign(sel.el.style,{left:Math.min(sel.x,sel.x1)+'px',top:Math.min(sel.y,sel.y1)+'px',width:Math.abs(sel.x1-sel.x)+'px',height:Math.abs(sel.y1-sel.y)+'px'});
+ if(!sel||!sel.pts||sel.bar)return;
+ const evs=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!evs.length)evs.push(e);
+ for(const v of evs){const x=Math.max(0,Math.min(sel.r.width,v.clientX-sel.r.left)),y=Math.max(0,Math.min(sel.r.height,v.clientY-sel.r.top)),n=sel.pts.length;
+  if(Math.hypot(x-sel.pts[n-2],y-sel.pts[n-1])>=3&&n<6000)sel.pts.push(x,y)}
+ if(!sel.raf)sel.raf=requestAnimationFrame(selDraw); // рисуем раз за кадр, а не на каждое из сотен движений пера
 });
+ov.addEventListener('pointercancel',()=>{if(sel&&sel.pts&&!sel.bar)clearSel()});
 ov.addEventListener('pointerup',()=>{
- if(!sel||!sel.el||sel.bar)return;
- const x0=Math.min(sel.x,sel.x1),x1=Math.max(sel.x,sel.x1),y0=Math.min(sel.y,sel.y1),y1=Math.max(sel.y,sel.y1);
+ if(!sel||!sel.pts||sel.bar)return;
+ if(sel.raf){cancelAnimationFrame(sel.raf);sel.raf=0}selDraw();
+ const g=selGeo(sel),{x0,y0,x1,y1}=g;
  if(x1-x0<20||y1-y0<20){clearSel();return}
+ const w=sel.r.width,h=sel.r.height,poly=g.rect?null:sel.pts.map((v,i)=>v/(i%2?h:w));
  const bar=document.createElement('div');bar.className='selbar';bar.style.left=x0+'px';bar.style.top=Math.min(y1+4,sel.r.height-36)+'px';
  const ok=document.createElement('button'),no=document.createElement('button');
  ok.textContent='→ На доску';no.textContent='✕';
- ok.onclick=async()=>{const w=sel.r.width,h=sel.r.height;clearSel();const bid=await send(x0/w,y0/h,x1/w,y1/h,null);if(bid)autoAnalog(y0/h,y1/h,bid,true)}; // выделение пером (iPad) тоже добавляет аналог
+ ok.onclick=async()=>{clearSel();const bid=await send(x0/w,y0/h,x1/w,y1/h,null,poly);if(bid)autoAnalog(y0/h,y1/h,bid,true)}; // выделение пером (iPad) тоже добавляет аналог
  no.onclick=clearSel;bar.append(ok);
- if(window.hwDraft){const z=document.createElement('button');z.textContent='→ В домашку';z.onclick=async()=>{const w=sel.r.width,h=sel.r.height;clearSel();const [src,info]=await Promise.all([crop(x0/w,y0/h,x1/w,y1/h),cardInfo(y0/h,y1/h).catch(()=>null)]);window.hwAdd(src,info)};bar.append(z)}
+ if(window.hwDraft){const z=document.createElement('button');z.textContent='→ В домашку';z.onclick=async()=>{clearSel();const [src,info]=await Promise.all([crop(x0/w,y0/h,x1/w,y1/h,null,null,poly),cardInfo(y0/h,y1/h).catch(()=>null)]);window.hwAdd(src,info)};bar.append(z)}
  bar.append(no);bar.onpointerdown=e=>e.stopPropagation();ov.appendChild(bar);sel.bar=bar;
 });
 
