@@ -80,6 +80,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #st{font-size:12px;color:var(--mut)}
 #ntb[hidden]{display:none}#ntb{padding:3px 8px;border-radius:14px;font-size:13px;white-space:nowrap}#ntc:not(:empty){margin-left:3px;font-weight:700}
 #ntp{position:fixed;z-index:60;top:52px;left:50%;transform:translateX(-50%);width:min(420px,94vw);max-height:70vh;overflow:auto;background:var(--panel,#fff);color:var(--tx,#222);border:1px solid var(--bd,#ddd);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px;display:flex;flex-direction:column;gap:6px}
+#ntbk{position:fixed;z-index:59;top:100px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:18px;font-size:15px;font-weight:600;background:#fff6c2;color:#3a2f00;border:1px solid #e0c64a;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer}#ntbk[hidden]{display:none}
 #ntp[hidden]{display:none}#ntp h4{margin:0 0 2px;font-size:15px}#ntp .ni{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border-radius:10px;background:#fff6c2;color:#3a2f00;cursor:pointer;border:1px solid #f0dc7a}
 #ntp .ni:hover{filter:brightness(.97)}#ntp .ni .t{flex:1;white-space:pre-wrap;word-break:break-word;font-size:13.5px}#ntp .ni small{display:block;opacity:.65;font-size:11.5px}#ntp .ni button{padding:1px 7px;font-size:12px}
 .ntf textarea{width:100%;min-height:90px;font:inherit;font-size:15px;padding:8px;border-radius:8px;border:1px solid var(--bd,#ccc);box-sizing:border-box}.ntf .cl{display:flex;gap:6px;margin-top:8px}.ntf .cl i{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent}.ntf .cl i.on{border-color:#6a3fc4}
@@ -1974,7 +1975,13 @@ async function noteEdit(id,at){
  addObj({id:newId(),k:'note',pts:[r2(p[0]),r2(p[1])],c:col,w:20,s:t});ntUpd()}
 function ntAll(){const L=[];for(const pg of pages){const P=strokes[pg.id]||{};for(const id in P)if(P[id].k==='note'&&P[id].s)L.push({pg,id,sk:P[id]})}return L}
 let ntT=0;function ntUpd(){clearTimeout(ntT);ntT=setTimeout(()=>{const n=ntAll().length;$('ntc').textContent=n?n:'';if(!$('ntp').hidden)ntList()},250)}
-function ntGo(o){$('ntp').hidden=true;if(o.pg.id!==page)openPage(o.pg.id);const b=noteBox(o.sk);view.y=b[1]-ch/view.s*.3;view.x=Math.min(view.x,b[0]-20);clampView();redraw();try{userView()}catch(e){}}
+let ntBack=null; // где были до перехода к заметке — кнопка «↩ Назад» возвращает туда
+function ntBackUI(){let b=document.getElementById('ntbk');if(!ntBack){if(b)b.hidden=true;return}
+ if(!b){b=document.createElement('button');b.id='ntbk';b.className='keep';b.innerHTML='↩ Назад <span title="Не возвращаться" style="margin-left:8px;opacity:.55;font-weight:400">✕</span>';b.title='Вернуться туда, где были до перехода к заметке';
+  b.onclick=e=>{e.stopPropagation();const q=ntBack;ntBack=null;ntBackUI();if(e.target.tagName==='SPAN')return;if(!q||!pages.some(x=>x.id===q.pg))return;if(q.pg!==page)openPage(q.pg);view.x=q.x;view.y=q.y;view.s=q.s;clampView();redraw();try{userView()}catch(e){}};
+  document.body.appendChild(b)}
+ b.hidden=false}
+function ntGo(o){$('ntp').hidden=true;if(!ntBack)ntBack={pg:page,x:view.x,y:view.y,s:view.s};ntBackUI();if(o.pg.id!==page)openPage(o.pg.id);const b=noteBox(o.sk);view.y=b[1]-ch/view.s*.3;view.x=Math.min(view.x,b[0]-20);clampView();redraw();try{userView()}catch(e){}}
 function ntList(){const P=$('ntp'),L=ntAll();P.replaceChildren();const h=document.createElement('h4');h.textContent='📌 Заметки на доске'+(L.length?' ('+L.length+')':'');P.append(h);
  if(!viewOnly){const a=document.createElement('button');a.className='pri';a.textContent='+ Новая заметка сюда';a.onclick=()=>{P.hidden=true;noteEdit(null)};P.append(a)}
  if(!L.length){const p=document.createElement('div');p.style.cssText='font-size:13px;opacity:.7';p.textContent='Пока заметок нет. Заметка — жёлтый стикер прямо на доске: к какой теме вернуться, что повторить, откуда выросла тема. Её видят и репетитор, и ученик. Изменить — двойной щелчок по стикеру.';P.append(p)}
@@ -2280,7 +2287,17 @@ function callTime(){
  const tm=call.t0?' · '+mmss(Date.now()-call.t0):'';
  $('callst').textContent=(call.peers.size?(c?'На связи'+(c>1?': '+c:''):'Соединяюсь…'):'Ждём собеседника…')+tm;$('callst').title='Длительность звонка'+(call.t0?': '+mmss(Date.now()-call.t0):'');
  const pl=$('callpill'),sp=pl.querySelector('span');if(!pl.hidden&&sp)sp.textContent='📞 '+(c?mmss(Date.now()-call.t0):call.peers.size?'Соединяюсь…':'Ждём…')+' ⤢'}
-setInterval(()=>{if(call.on)callTime()},1000);
+setInterval(()=>{if(call.on)callTime();ringTick()},1000);
+// гудки: пока ждём собеседника — длинные гудки (до 60 с); кто-то позвонил, а вы ещё не в звонке — короткая мелодия (до 30 с)
+let ringAC=null,ringLast=0,ringIn=0;
+document.addEventListener('pointerdown',()=>{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{if(!ringAC)ringAC=new AC();if(ringAC.state==='suspended')ringAC.resume()}catch(e){}},true); // звук в браузере можно включить только после касания страницы
+function beep(f,at,dur,vol){const ac=ringAC;if(!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur-.05);g.gain.linearRampToValueAtTime(0,t+dur);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.02)}
+function ringTick(){const now=Date.now();
+ if(call.on){ringIn=1;const c=[...call.peers.values()].some(p=>p.pc.connectionState==='connected');if(c)call.rs=0;
+  if(call.rs&&now-call.rs<60000&&now-ringLast>=4000){ringLast=now;beep(425,0,1,.07)}return}
+ if(!call.others.size){ringIn=0;return}
+ if(!ringIn)ringIn=now;
+ if(now-ringIn<30000&&now-ringLast>=3000){ringLast=now;beep(660,0,.18,.09);beep(880,.22,.18,.09);beep(660,.6,.18,.09);beep(880,.82,.18,.09)}}
 function tile(id,label,stream,me){
  let t=document.getElementById('tile-'+id);
  if(!t){t=document.createElement('div');t.id='tile-'+id;t.className='tile'+(me?' me':'');
@@ -2462,7 +2479,7 @@ async function callStart(){
   call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'?micFilter(call.raw):null;
   call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);
   try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
-  call.on=true;call.mic=true;call.cam=false;
+  call.on=true;call.mic=true;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
   tile('me','Вы',call.stream,true);
   sig(null,'hello',{label:myLabel()});
   call.others.forEach((_,id)=>peer(id));
