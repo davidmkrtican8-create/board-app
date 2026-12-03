@@ -46,7 +46,7 @@ function room(id) {
       const bad = f + '.bad-' + Date.now(); try { fs.renameSync(f, bad); } catch (er) {}
       console.error('client-error ' + JSON.stringify({ m: 'server: файл досок ученика испорчен, отложен в ' + path.basename(bad) + ' — восстановить из /var/backups/board', p: '/b/' + id, u: 'server' }));
     }
-    s = { pages: [{ id: 'p1', title: 'Доска 1' }], strokes: {} };
+    s = { pages: [{ id: 'p1', title: 'Доска 1', c: 1 }], strokes: {} };
   }
   s.images = s.images || {};
   for (const pg in s.strokes || {}) delete s.strokes[pg].undefined; // объекты без номера (старая ошибка правки после перезагрузки)
@@ -183,7 +183,8 @@ function apply(s, op) {
     case 'clear': st[op.page] = {}; im[op.page] = {}; return true;
     case 'addPage':
       if (!ID.test(op.id) || s.pages.length >= 200) return false;
-      if (!s.pages.some(p => p.id === op.id)) s.pages.push({ id: op.id, title: String(op.title || '').slice(0, 80) });
+      if (op.c !== 0) op.c = 1; else delete op.c; // с 03.12 новые доски — «сплошной лист» (c:0 — листами А4); op.c уходит и другим на доске
+      if (!s.pages.some(p => p.id === op.id)) s.pages.push(Object.assign({ id: op.id, title: String(op.title || '').slice(0, 80) }, op.c ? { c: 1 } : {}));
       return true;
     case 'delPage': { // удалить одну доску ученика (последнюю удалить нельзя)
       const i = s.pages.findIndex(p => p.id === op.id);
@@ -1644,8 +1645,8 @@ function admin(req, res, u) {
       if (rb.s.pages.length >= 200) return json(res, { error: 'У ученика уже 200 досок' });
       const nid = 'p' + crypto.randomBytes(5).toString('hex'), title = String(pg.title || 'Доска').slice(0, 80);
       const st = JSON.parse(JSON.stringify(ra.s.strokes[pg.id] || {})), im = JSON.parse(JSON.stringify(ra.s.images[pg.id] || {}));
-      rb.s.pages.push({ id: nid, title }); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
-      bcast(rb, { t: 'addPage', id: nid, title }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
+      rb.s.pages.push(Object.assign({ id: nid, title }, pg.c ? { c: 1 } : {})); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
+      bcast(rb, { t: 'addPage', id: nid, title, c: pg.c ? 1 : 0 }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
       return json(res, { ok: true, page: nid, name: b.name });
     } else if (j.t === 'rename' && nm) {
       const s = own(j.id); if (s) { s.name = nm; saveIndex(); }
@@ -1680,6 +1681,7 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);
   if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset'].includes(u.pathname)) return account(req, res, u);
+  if (u.pathname === '/calc.js') return sendFile(req, res, path.join(__dirname, 'calc.js'), 'text/javascript; charset=utf-8'); // калькулятор репетитора на доске
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)
   if (u.pathname === '/three.module.js') return sendFile(req, res, path.join(__dirname, 'three.module.js'), 'text/javascript; charset=utf-8', 'public, max-age=86400'); // 3D-библиотека для airport.html — со своего сервера, без внешних CDN
   const pj = u.pathname.match(/^\/pdfjs\/(pdf(?:\.worker)?\.min\.mjs)$/);

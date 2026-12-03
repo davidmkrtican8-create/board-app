@@ -234,6 +234,7 @@ body.focus #main{padding:4px;gap:4px}
   <span class="rg keep">
    <button id="hwt" class="keep" hidden title="Личный кабинет: домашка, прогресс, все доски">🎓<span class="lbl"> Кабинет</span><span class="hwn" hidden></span></button>
    <button id="callpill" class="keep" hidden title="Развернуть окно звонка"></button><button id="micb" class="keep tb ib" hidden title="Микрофон вкл/выкл"></button><button id="camb" class="keep tb ib" hidden title="Камера вкл/выкл"></button>
+   <button id="calcb" class="keep ib" hidden title="Калькулятор (как Casio fx-82ES PLUS)" style="font-size:18px">🧮</button>
    <button id="callb" class="keep" title="Звонок прямо на доске"></button>
    <button id="fsb" class="keep ib" title="Во весь экран (Esc — выйти)"></button>
   </span>
@@ -331,7 +332,7 @@ function reapplyQ(){ // доска заново загрузилась с сер
   else if(o.t==='imgset'&&is()[o.id])Object.assign(is()[o.id],{x:o.x,y:o.y,w:o.w,h:o.h});
   else if(o.t==='erase')(o.ids||[o.id]).forEach(id=>{delete ps()[id];delete is()[id]});
   else if(o.t==='clear'){strokes[P]={};images[P]={}}
-  else if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push({id:o.id,title:o.title});
+  else if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.c?{c:1}:{}));
   else if(o.t==='title')pages.forEach(p=>{if(p.id===o.id)p.title=o.title})
   else if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name})}
   else if(o.t==='delFolder'){folders=folders.filter(x=>x.id!==o.id);pages.forEach(p=>{if(p.f===o.id)delete p.f})}
@@ -1043,7 +1044,7 @@ function onOp(o){
  if(o.t==='erase'){(o.ids||[o.id]).forEach(id=>{if(strokes[o.page])delete strokes[o.page][id];if(images[o.page])delete images[o.page][id]})}
  if(o.t==='clear'){strokes[o.page]={};images[o.page]={}}
  if(o.t==='delPage'){if(o.from!==me&&pages.some(p=>p.id===o.id)&&pages.length>1)removePage(o.id);return}
- if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push({id:o.id,title:o.title});
+ if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.c?{c:1}:{}));
  if(o.t==='pageData'&&o.id&&o.strokes&&typeof o.strokes==='object'){strokes[o.id]=o.strokes;images[o.id]=o.images||{};for(const id in o.strokes)o.strokes[id].id=id} // скопированная доска (кабинет репетитора → «Копировать доску»)
  if(o.t==='title')pages.forEach(p=>{if(p.id===o.id)p.title=o.title});
  if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name});renderPages();return}
@@ -2246,6 +2247,9 @@ function garShow(){
  let c=$('garc');if(!c){c=document.createElement('canvas');c.id='garc';c.style.cssText='position:fixed;left:0;top:0;width:100%;height:20px;pointer-events:none;z-index:60';document.body.appendChild(c)}
  c.hidden=!garOn;if(garOn&&!c._raf){const lp=t=>{c._raf=garOn?requestAnimationFrame(lp):0;if(!garOn){c.hidden=true;return}if(t-(c._t||0)<50)return;c._t=t;garDraw(c,t)};c._raf=requestAnimationFrame(lp)}}
 // «Сплошной лист»: включает репетитор (у этой доски), видят все
+// калькулятор для репетитора: файл /calc.js грузится при первом нажатии
+if(isTeacher){const cb=$('calcb');cb.hidden=false;window.uchiCalcState=on=>cb.classList.toggle('on',on);
+ cb.onclick=()=>{if(window.uchiCalc)return window.uchiCalc();const sc=document.createElement('script');sc.src='/calc.js';sc.onload=()=>window.uchiCalc&&window.uchiCalc(true);sc.onerror=()=>note('Калькулятор не загрузился — проверьте интернет','',4000,'calc');document.head.appendChild(sc)}}
 function contUI(){const st=$('contst');if(st)st.textContent=isCont()?'вкл':'выкл'}
 if(isTeacher)$('contmi').hidden=false;
 $('contb').onclick=()=>{if(!page||viewOnly)return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;
@@ -2480,12 +2484,23 @@ function micFilter(raw){
 // в «телефонный» режим: собеседников слышно хуже и появляется задержка — так устроен сам Bluetooth, поэтому предупреждаем
 const BT=/airpods|bluetooth|hands-?free|headset|buds|beats|jbl|wh-1000|wf-1000|freebuds|redmi|xiaomi|honor|huawei|marshall|наушн|гарнитур/i;
 function btWarn(label,inCall){const w=$('micw'),bt=BT.test(label||'');w.hidden=!bt;
- w.textContent=bt?'⚠️ «'+label+'» — похоже, микрофон беспроводных наушников. Когда он включён, наушники переходят в «телефонный» режим: учеников слышно глуше и появляется задержка. Лучше говорить в микрофон ноутбука, а слушать в наушниках.':'';
- if(bt&&inCall&&!window._btNoted){window._btNoted=1;note('🎧 Включён микрофон беспроводных наушников — из-за этого звук хуже и бывает задержка. Выберите микрофон ноутбука: ⚙ Настройки → «Микрофон для звонка».','',12000,'bt')}}
+ w.textContent=bt?'🎧 «'+label+'» — микрофон беспроводных наушников. У них свой шумодав, поэтому доска свою обработку голоса для них выключает (иначе звук «как из банки»). Если всё равно глухо — выберите микрофон ноутбука, а слушайте в наушниках.':'';
+ if(bt&&inCall&&!window._btNoted){window._btNoted=1;note('🎧 Микрофон наушников: доска выключила для него свой шумодав — у наушников он свой. Если ученики слышат глухо, выберите микрофон ноутбука: ⚙ Настройки → «Микрофон для звонка».','',9000,'bt')}}
+// AirPods и другие беспроводные наушники уже сами чистят голос (свои микрофоны с шумодавом), а в «телефонном» режиме звук идёт узкой полосой.
+// Если сверху добавить шумодав браузера, «изоляцию голоса», автогромкость и наш фильтр — голос становится «как из банки».
+// Поэтому для таких микрофонов оставляем только подавление эха, остальное выключаем (как делает Zoom).
+const procA=bt=>bt?{echoCancellation:true,noiseSuppression:false,autoGainControl:false,voiceIsolation:false}:{echoCancellation:true,noiseSuppression:nrMode()!=='off',autoGainControl:true,voiceIsolation:nrMode()==='strong'};
 async function micGet(){
- const a={echoCancellation:true,noiseSuppression:nrMode()!=='off',autoGainControl:true,voiceIsolation:nrMode()==='strong'};
- if(S.mic)try{return await navigator.mediaDevices.getUserMedia({audio:Object.assign({deviceId:{exact:S.mic}},a),video:false})}catch(e){} // выбранного микрофона нет (отключили) — берём системный
- return navigator.mediaDevices.getUserMedia({audio:a,video:false});
+ const gum=(id,a)=>navigator.mediaDevices.getUserMedia({audio:Object.assign(id?{deviceId:{exact:id}}:{},a),video:false});
+ let ms=null;
+ if(S.mic)try{ms=await gum(S.mic,procA(false))}catch(e){} // выбранного микрофона нет (отключили) — берём системный
+ if(!ms)ms=await gum(null,procA(false));
+ const tr=ms.getAudioTracks()[0];call.bt=BT.test(tr&&tr.label||'');
+ if(call.bt){ // открываем тот же микрофон заново, уже без лишней обработки
+  const id=tr.getSettings&&tr.getSettings().deviceId;
+  try{const m2=await gum(id,procA(true));tr.stop();ms=m2}catch(e){try{await tr.applyConstraints(procA(true))}catch(_){}}
+ }
+ return ms;
 }
 async function micList(){const sel=$('mics');if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
  let L=[];try{L=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications')}catch(e){}
@@ -2499,8 +2514,8 @@ async function micSwitch(){ // поменяли микрофон посреди 
 if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{if(!$('set').hidden)micList()});
 async function micMode(){ // применить выбранный режим (и посреди звонка — без переподключения)
  if(!call.on||!call.raw)return;
- try{await call.raw.applyConstraints({echoCancellation:true,autoGainControl:true,noiseSuppression:nrMode()!=='off'})}catch(e){}
- const old=call.flt;call.flt=nrMode()==='strong'?micFilter(call.raw):null;
+ try{const a=procA(call.bt);delete a.voiceIsolation;await call.raw.applyConstraints(a)}catch(e){}
+ const old=call.flt;call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null; // у наушников свой шумодав — наш фильтр не ставим
  const tr=call.flt?call.flt.track:call.raw,prev=call.stream.getAudioTracks()[0];
  tr.enabled=call.mic;
  if(prev!==tr){call.peers.forEach(p=>{const sn=p.pc.getSenders().find(x=>x.track&&x.track.kind==='audio');if(sn)sn.replaceTrack(tr).catch(()=>{})});
@@ -2513,7 +2528,7 @@ async function callStart(){
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC()}catch(e){} // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
   const ms=await micGet(); // voiceIsolation — «Изоляция голоса», где браузер её умеет
-  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'?micFilter(call.raw):null;
+  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
   call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);
   try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
   call.on=true;call.mic=true;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
@@ -2894,7 +2909,7 @@ $('sletters').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(sk&&sk.k=
 $('sreset').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(sk&&sk.k==='solid')setSolid(sk,{y:-.6,p:.35},true)};
 
 // ---------- интерфейс ----------
-$('add').onclick=()=>{const id='p'+newId(),d=new Date().toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});let t=d,n=2;while(pages.some(p=>p.title===t))t=d+' ('+(n++)+')';send({t:'addPage',id:id,title:t});openPage(id)};
+$('add').onclick=()=>{const id='p'+newId(),d=new Date().toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});let t=d,n=2;while(pages.some(p=>p.title===t))t=d+' ('+(n++)+')';pages.push({id:id,title:t,c:1});send({t:'addPage',id:id,title:t,c:1});openPage(id)};
 $('title').onchange=()=>send({t:'title',id:page,title:$('title').value.trim()||'Без названия'});
 // ---------- панель инструментов ----------
 // значки (Tabler Icons, MIT) — встроены, чтобы не зависеть от внешних сайтов
