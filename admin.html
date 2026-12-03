@@ -215,7 +215,7 @@ async function load(){
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
- chanAsk();$('one').hidden=me.role!=='owner';$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
+ chanAsk();$('one').hidden=false;$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
 }
 const gOpen=new Set(); // какие группы раскрыты в списке
 let lastClk={};
@@ -547,17 +547,36 @@ async function importSend(sid,ops){ // шлём пачками до ~8 МБ
  let i=0,ok=0,bad=0;while(i<ops.length){let sz=0,j=i;while(j<ops.length&&(j===i||sz<8e6)&&j-i<4000){sz+=JSON.stringify(ops[j]).length;j++}
   const r=await api('/api/admin/import',{method:'POST',body:JSON.stringify({sid,ops:ops.slice(i,j)})});if(!r.ok)throw new Error('сайт не принял доску (код '+r.status+')');const q=await r.json();ok+=q.ok;bad+=q.bad;i=j}
  return{ok,bad}}
-$('one').onclick=()=>oneNoteDlg();
+$('one').onclick=()=>me.role==='owner'?oneNoteDlg():pdfImportDlg();
 // --- 📄 перенос из PDF пачкой: выбираете папку с PDF (выгрузка из OneNote), каждый файл — доска «сплошной лист», ученик — по имени папки ---
 const natCmp=(a,b)=>a.localeCompare(b,'ru',{numeric:true,sensitivity:'base'});
 let pdfjsImp=null;const pdfImpLib=()=>pdfjsImp||(pdfjsImp=import('/pdfjs/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs';return m}));
-async function pdfPageImg(doc,n){ // страница PDF → JPEG не больше ~850 КБ
+async function pdfPageImg(doc,n,crop){ // страница PDF → JPEG не больше ~850 КБ; crop — обрезать пустой фон сверху и снизу (листы OneNote), пустой лист → null
  const pg=await doc.getPage(n),v1=pg.getViewport({scale:1}),sc=Math.min(2.5,1500/v1.width),vp=pg.getViewport({scale:sc});
- const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
- await pg.render({canvasContext:x,viewport:vp,intent:'print'}).promise;
+ let c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d',{willReadFrequently:!!crop});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+ await pg.render({canvasContext:x,viewport:vp,intent:'print'}).promise;try{pg.cleanup()}catch(e){}
+ let hh=v1.height;
+ if(crop){const W=c.width,H=c.height,foot=Math.round(H*.93),d=x.getImageData(0,0,W,foot).data;let top=-1,bot=-1; // нижнюю подпись «… Стр.N» не считаем
+  for(let yy=0;yy<foot;yy+=2){let k=0;for(let xx=0,i=yy*W*4;xx<W;xx+=2,i+=8){const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);if((r+g+b)/3<175||(mx-mn>90&&mx<250)){if(++k>2)break}}
+   if(k>2){if(top<0)top=yy;bot=yy}}
+  if(top<0){c.width=c.height=0;return null}
+  top=Math.max(0,top-30);bot=Math.min(foot,bot+30);const c2=document.createElement('canvas');c2.width=W;c2.height=bot-top;c2.getContext('2d').drawImage(c,0,top,W,bot-top,0,0,W,bot-top);c.width=c.height=0;c=c2;hh=v1.height*(bot-top)/H}
  let u=null;for(const q of [.85,.72,.6,.48]){u=c.toDataURL('image/jpeg',q);if(u.length<850000)break;u=null}
  if(!u){const k=.7,c2=document.createElement('canvas');c2.width=Math.round(c.width*k);c2.height=Math.round(c.height*k);c2.getContext('2d').drawImage(c,0,0,c2.width,c2.height);u=c2.toDataURL('image/jpeg',.6);c2.width=c2.height=0}
- const r={src:u,w:v1.width,h:v1.height};c.width=c.height=0;try{pg.cleanup()}catch(e){}return r}
+ c.width=c.height=0;return{src:u,w:v1.width,h:hh}}
+// выгрузка OneNote в PDF: внизу листа «<раздел> Стр.N», у первого листа каждой страницы OneNote вверху «Название  10 апреля 2025 г. 8:18»
+const ONDATE=/(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+(\d{4})\s*г\.?\s*(\d{1,2}:\d{2})/i;
+async function oneNoteMap(doc){
+ const P=[];
+ for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n),H=pg.getViewport({scale:1}).height,tc=await pg.getTextContent();try{pg.cleanup()}catch(e){}
+  const items=tc.items.filter(t=>t.str&&t.str.trim()),top=items.filter(t=>t.transform[5]>H*.86).sort((a,b)=>b.transform[5]-a.transform[5]||a.transform[4]-b.transform[4]),bot=items.filter(t=>t.transform[5]<H*.07);
+  const ft=bot.map(t=>t.str).join(' ').replace(/\s+/g,' ').trim().match(/(.+?)\s*Стр\.?\s*\d+\s*$/i);
+  const tt=top.map(t=>t.str).join(' ').replace(/\s+/g,' ').trim(),dm=tt.match(ONDATE);
+  P.push({n,sec:ft?ft[1].trim():'',start:!!dm,title:dm?tt.slice(0,dm.index).trim():'',date:dm?dm[1]+' '+dm[2]+' '+dm[3]:''})}
+ const isON=P.length&&P.filter(p=>p.sec).length>=P.length*.8&&P.some(p=>p.start);if(!isON)return null;
+ const L=[];let curL=null;
+ for(const p of P){if(p.start||!curL||(p.sec&&p.sec!==curL.sec)){curL={sec:p.sec||(curL&&curL.sec)||'',title:(p.title&&p.date?p.title+' · '+p.date:p.title||p.date||'Без названия'),pages:[]};L.push(curL)}curL.pages.push(p.n)}
+ return L}
 function pdfImportDlg(){
  const d=dlg('📄 Перенос из PDF пачкой');d.o.firstChild.style.maxWidth='760px';let busy=false,stop=false;
  const box=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
@@ -565,48 +584,50 @@ function pdfImportDlg(){
  const fIn=el('input',{type:'file',accept:'.pdf,application/pdf',multiple:true,hidden:true}),dIn=el('input',{type:'file',hidden:true});dIn.setAttribute('webkitdirectory','');dIn.multiple=true;
  const list=el('div',{style:'display:flex;flex-direction:column;gap:2px'}),prog=el('div',{style:'font-size:13.5px;white-space:pre-wrap'});
  const per=el('input',{type:'checkbox',style:'width:auto'}),go=el('button',{className:'pri',textContent:'Перенести',hidden:true});
- box.append(el('p',{style:'margin:0',textContent:'Каждый PDF-файл станет отдельной доской ученика («сплошной лист»: страницы PDF идут друг под другом). Название доски — имя файла. Удобнее всего выбрать папку: в ней по папке на каждого ученика, внутри — его PDF. Тогда ученики разложатся сами по названию папок.'}),
-  el('div',{className:'row',style:'border:0'},el('button',{className:'pri',textContent:'📁 Выбрать папку',onclick:()=>dIn.click()}),el('button',{textContent:'📄 Выбрать PDF-файлы',onclick:()=>fIn.click()}),fIn,dIn),
-  el('label',{style:'display:flex;gap:6px;align-items:center;font-size:13px'},per,'Каждая страница PDF — отдельная доска (если в одном PDF целый раздел OneNote)'),
+ box.append(el('p',{style:'margin:0',textContent:'Выгрузка OneNote в PDF (раздел или вся записная книжка) делится сама: каждая страница OneNote — отдельная доска с её названием и датой, раздел — ученик. Пустые места обрезаются. Другие PDF: каждый файл — доска, ученик — по названию папки, в которой лежит файл.'}),
+  el('div',{className:'row',style:'border:0'},el('button',{className:'pri',textContent:'📄 Выбрать PDF-файлы',onclick:()=>fIn.click()}),el('button',{textContent:'📁 Выбрать папку',onclick:()=>dIn.click()}),fIn,dIn),
+  el('label',{style:'display:flex;gap:6px;align-items:center;font-size:13px'},per,'Обычные PDF (не из OneNote): каждая страница — отдельная доска'),
   list,go,prog);
  let G=[];
- const take=files=>{files=[...files].filter(f=>/\.pdf$/i.test(f.name));if(!files.length){prog.textContent='PDF-файлов не нашлось';return}
-  const by=new Map();
-  for(const f of files){const parts=(f.webkitRelativePath||'').split('/').filter(Boolean),who=parts.length>=3?parts[parts.length-2]:(parts.length===2?parts[0]:'');
-   const k=who||'';if(!by.has(k))by.set(k,[]);by.get(k).push(f)}
-  const norm=x=>String(x||'').trim().toLowerCase();list.replaceChildren();prog.textContent='';
-  G=[...by.entries()].sort((a,b)=>natCmp(a[0],b[0])).map(([who,fs])=>{fs.sort((a,b)=>natCmp(a.webkitRelativePath||a.name,b.webkitRelativePath||b.name));
-   const sel=el('select',{style:'padding:6px;max-width:260px'});
+ const take=async files=>{files=[...files].filter(f=>/\.pdf$/i.test(f.name)).sort((a,b)=>natCmp(a.webkitRelativePath||a.name,b.webkitRelativePath||b.name));if(!files.length){prog.textContent='PDF-файлов не нашлось';return}
+  list.replaceChildren();go.hidden=true;G=[];busy=true;const by=new Map(),add=(who,it)=>{if(!by.has(who))by.set(who,[]);by.get(who).push(it)};
+  try{const L=await pdfImpLib();
+   for(let i=0;i<files.length;i++){const f=files[i],name=f.name.replace(/\.pdf$/i,'').slice(0,80);prog.textContent='Смотрю файлы: '+(i+1)+' из '+files.length+' — '+f.name;
+    const parts=(f.webkitRelativePath||'').split('/').filter(Boolean),folder=parts.length>=3?parts[parts.length-2]:(parts.length===2?parts[0]:'');
+    let doc=null;try{doc=await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+     const on=await oneNoteMap(doc);
+     if(on)on.forEach(l=>add(l.sec||folder||name,{f,title:l.title,pages:l.pages,crop:true}));
+     else add(folder,{f,title:name,pages:null,crop:false,n:doc.numPages})}
+    catch(e){prog.textContent='Не открылся '+f.name+': '+(e.message||e)}finally{if(doc)try{doc.destroy()}catch(e){}}}}
+  finally{busy=false}
+  const norm=x=>String(x||'').trim().toLowerCase();let total=0;
+  G=[...by.entries()].sort((a,b)=>natCmp(a[0],b[0])).map(([who,its])=>{const sel=el('select',{style:'padding:6px;max-width:260px'});
    if(who)sel.append(el('option',{value:'',textContent:'➕ Новый ученик «'+who+'»'}));
    sel.append(...students.map(s=>el('option',{value:s.id,textContent:(s.type==='group'?'👥 ':'')+s.name})));
    const same=students.find(s=>norm(s.name)===norm(who));if(same)sel.value=same.id;else if(!who&&cur)sel.value=cur;
-   const cb=el('input',{type:'checkbox',style:'width:auto'});cb.checked=true;const info=el('span',{className:'mut',style:'font-size:12px'});
-   list.append(el('div',{className:'row',style:'gap:8px'},cb,el('div',{className:'grow'},el('b',{textContent:who||'Выбранные файлы'}),el('div',{className:'mut',style:'font-size:12px',textContent:fs.length+' PDF: '+fs.slice(0,3).map(f=>f.name.replace(/\.pdf$/i,'')).join(', ')+(fs.length>3?'…':'')})),sel,info));
-   return{who,fs,sel,cb,info}});
-  go.hidden=false;go.textContent='Перенести ('+files.length+' PDF)'};
+   const cb=el('input',{type:'checkbox',style:'width:auto'});cb.checked=true;const info=el('span',{className:'mut',style:'font-size:12px'});total+=its.length;
+   list.append(el('div',{className:'row',style:'gap:8px'},cb,el('div',{className:'grow'},el('b',{textContent:who||'Выбранные файлы'}),el('div',{className:'mut',style:'font-size:12px',textContent:its.length+' дос.: '+its.slice(0,4).map(t=>t.title).join(', ')+(its.length>4?'…':'')})),sel,info));
+   return{who,its,sel,cb,info}});
+  prog.textContent='Проверьте учеников справа и нажмите «Перенести». Записи в OneNote не меняются.';go.hidden=false;go.textContent='Перенести ('+total+' дос.)'};
  fIn.onchange=()=>{take(fIn.files);fIn.value=''};dIn.onchange=()=>{take(dIn.files);dIn.value=''};
  go.onclick=async()=>{const R=G.filter(g=>g.cb.checked);if(!R.length){prog.textContent='Отметьте хотя бы одного ученика';return}
-  busy=true;go.disabled=true;let made=0;const fails=[];
-  try{const L=await pdfImpLib();
+  busy=true;go.disabled=true;let made=0;const fails=[];const docs=new Map();
+  try{const L=await pdfImpLib(),docOf=async f=>{if(!docs.has(f)){for(const [k,v] of docs){try{v.destroy()}catch(e){}docs.delete(k)}docs.set(f,await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise)}return docs.get(f)};
    for(const g of R){if(stop)break;
     let sid=g.sel.value;if(!sid){const j=await op({t:'add',name:g.who.slice(0,60)});if(!j){g.info.textContent='ученик не создан';continue}sid=students[students.length-1].id;g.sel.append(el('option',{value:sid,textContent:g.who}));g.sel.value=sid}
-    for(let fi=0;fi<g.fs.length&&!stop;fi++){const f=g.fs[fi],name=f.name.replace(/\.pdf$/i,'').slice(0,80);g.info.textContent=(fi+1)+' из '+g.fs.length;
-     let doc=null;
-     try{doc=await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const N=doc.numPages;
-      const chunk=per.checked?1:250; // на доске до 300 картинок — очень длинный PDF делим на части
-      for(let a=1;a<=N&&!stop;a+=chunk){const b=Math.min(N,a+chunk-1),pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-       const title=per.checked?(N>1?name+' — '+a:name):(N>chunk?name+' ('+a+'–'+b+')':name);
-       const ops=[{t:'addPage',id:pid,title:title.slice(0,80)},{t:'pageCont',id:pid,on:1}];let y=40,sz=0;
-       const flush=async()=>{if(ops.length){const q=await importSend(sid,ops.splice(0));if(!q.ok)throw new Error('сайт не принял (у ученика уже 200 досок?)')}sz=0};
-       for(let n=a;n<=b&&!stop;n++){prog.textContent='«'+(g.who||'файлы')+'» · '+name+': страница '+n+' из '+N;
-        const im=await pdfPageImg(doc,n);if(!im.src)continue;const W=940,H=Math.round(W*im.h/im.w*100)/100;
-        ops.push({t:'image',page:pid,img:{id:'pf'+n.toString(36)+Math.random().toString(36).slice(2,7),src:im.src,x:30,y,w:W,h:H}});y=Math.round(y+H+24);sz+=im.src.length;
-        if(sz>6e6)await flush()}
-       await flush();made++}}
-     catch(e){fails.push((g.who?g.who+' / ':'')+f.name+': '+(e.message||e))}
-     finally{if(doc)try{doc.destroy()}catch(e){}}}
+    const jobs=[];for(const it of g.its){if(it.pages)jobs.push(it);else{const N=it.n,ch=per.checked?1:250;for(let a=1;a<=N;a+=ch){const b=Math.min(N,a+ch-1),pp=[];for(let k=a;k<=b;k++)pp.push(k);jobs.push({f:it.f,crop:false,pages:pp,title:per.checked?(N>1?it.title+' — '+a:it.title):(N>ch?it.title+' ('+a+'–'+b+')':it.title)})}}}
+    for(let ji=0;ji<jobs.length&&!stop;ji++){const jb=jobs[ji];g.info.textContent=(ji+1)+' из '+jobs.length;
+     try{const doc=await docOf(jb.f),pid='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      const ops=[{t:'addPage',id:pid,title:jb.title.slice(0,80)},{t:'pageCont',id:pid,on:1}];let y=40,sz=0,imgs=0;
+      const flush=async()=>{if(ops.length){const q=await importSend(sid,ops.splice(0));if(!q.ok)throw new Error('сайт не принял (у ученика уже 200 досок?)')}sz=0};
+      for(const n of jb.pages){if(stop||imgs>=290)break;prog.textContent='«'+(g.who||'файлы')+'» · '+jb.title+': лист '+n;
+       const im=await pdfPageImg(doc,n,jb.crop);if(!im||!im.src)continue;const W=940,H=Math.round(W*im.h/im.w*100)/100;
+       ops.push({t:'image',page:pid,img:{id:'pf'+n.toString(36)+Math.random().toString(36).slice(2,7),src:im.src,x:30,y,w:W,h:H}});y=Math.round(y+H+(jb.crop?12:24));sz+=im.src.length;imgs++;
+       if(sz>6e6)await flush()}
+      await flush();made++}
+     catch(e){fails.push((g.who?g.who+' / ':'')+jb.title+': '+(e.message||e))}}
     g.info.textContent=stop?'остановлено':'✅ готово'}}
-  finally{busy=false;go.disabled=false}
+  finally{busy=false;go.disabled=false;for(const v of docs.values())try{v.destroy()}catch(e){}}
   prog.textContent=(stop?'Остановлено. ':'Готово! ')+'Создано досок: '+made+'.'+(fails.length?'\nНе получилось ('+fails.length+'):\n'+fails.slice(0,15).join('\n'):'')+'\nОткройте ученика — новые доски в конце списка.';
   if(cur)pick(cur)};
 }
