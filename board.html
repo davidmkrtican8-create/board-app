@@ -2288,7 +2288,12 @@ function garShow(){
 // «Сплошной лист»: включает репетитор (у этой доски), видят все
 // калькулятор для репетитора: файл /calc.js грузится при первом нажатии
 if(isTeacher){const cb=$('calcb');cb.hidden=false;window.uchiCalcState=on=>cb.classList.toggle('on',on);
- cb.onclick=()=>{if(window.uchiCalc)return window.uchiCalc();const sc=document.createElement('script');sc.src='/calc.js';sc.onload=()=>window.uchiCalc&&window.uchiCalc(true);sc.onerror=()=>note('Калькулятор не загрузился — проверьте интернет','',4000,'calc');document.head.appendChild(sc)}}
+ // калькулятор подгружается заранее, через пару секунд после открытия доски: раньше первое нажатие только начинало загрузку,
+ // окно появлялось с задержкой, и повторное нажатие его тут же закрывало («открывается не с первого раза»)
+ let cl=null,want=false;const load=()=>cl||(cl=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='/calc.js';sc.onload=ok;sc.onerror=()=>{cl=null;no()};document.head.appendChild(sc)}));
+ setTimeout(()=>load().catch(()=>{}),2500);
+ cb.onclick=()=>{if(window.uchiCalc)return window.uchiCalc();if(want)return;want=true;cb.classList.add('on');
+  load().then(()=>{want=false;window.uchiCalc&&window.uchiCalc(true)},()=>{want=false;cb.classList.remove('on');note('Калькулятор не загрузился — проверьте интернет','',4000,'calc')})}}
 function contUI(){const st=$('contst');if(st)st.textContent=isCont()?'вкл':'выкл'}
 if(isTeacher)$('contmi').hidden=false;
 $('contb').onclick=()=>{if(!page||viewOnly)return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;
