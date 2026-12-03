@@ -234,7 +234,7 @@ body.focus #main{padding:4px;gap:4px}
   <span class="rg keep">
    <button id="hwt" class="keep" hidden title="Личный кабинет: домашка, прогресс, все доски">🎓<span class="lbl"> Кабинет</span><span class="hwn" hidden></span></button>
    <button id="callpill" class="keep" hidden title="Развернуть окно звонка"></button><button id="micb" class="keep tb ib" hidden title="Микрофон вкл/выкл"></button><button id="camb" class="keep tb ib" hidden title="Камера вкл/выкл"></button>
-   <button id="calcb" class="keep ib" hidden title="Калькулятор" style="font-size:18px">🧮</button>
+   <button id="calcb" class="keep ib" hidden title="Калькулятор"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#1c1c1e"/><circle cx="5.4" cy="5.8" r="1.55" fill="#a5a5a5"/><circle cx="9.2" cy="5.8" r="1.55" fill="#a5a5a5"/><circle cx="13" cy="5.8" r="1.55" fill="#a5a5a5"/><circle cx="16.8" cy="5.8" r="1.55" fill="#ff9f0a"/><circle cx="5.4" cy="9.6" r="1.55" fill="#505055"/><circle cx="9.2" cy="9.6" r="1.55" fill="#505055"/><circle cx="13" cy="9.6" r="1.55" fill="#505055"/><circle cx="16.8" cy="9.6" r="1.55" fill="#ff9f0a"/><circle cx="5.4" cy="13.4" r="1.55" fill="#505055"/><circle cx="9.2" cy="13.4" r="1.55" fill="#505055"/><circle cx="13" cy="13.4" r="1.55" fill="#505055"/><circle cx="16.8" cy="13.4" r="1.55" fill="#ff9f0a"/><circle cx="5.4" cy="17.2" r="1.55" fill="#505055"/><circle cx="9.2" cy="17.2" r="1.55" fill="#505055"/><circle cx="13" cy="17.2" r="1.55" fill="#505055"/><circle cx="16.8" cy="17.2" r="1.55" fill="#ff9f0a"/></svg></button>
    <button id="callb" class="keep" title="Звонок прямо на доске"></button>
    <button id="fsb" class="keep ib" title="Во весь экран (Esc — выйти)"></button>
   </span>
@@ -879,7 +879,10 @@ function redraw(lo){ // lo===true — изменились только черн
  if(msel||(cur&&cur.mq)){ // выделение рамкой: выбранная область и рамка, которую сейчас тянут
   ctx.save();ctx.strokeStyle='rgba(106,63,196,.95)';ctx.lineWidth=2/s;ctx.setLineDash([8/s,6/s]);
   const R=(a,b,c,d)=>{const x=Math.min(a,c),y=Math.min(b,d),w=Math.abs(c-a),h=Math.abs(d-b);ctx.fillStyle='rgba(106,63,196,.07)';ctx.fillRect(x,y,w,h);ctx.strokeRect(x,y,w,h)};
-  if(msel)R(...msel.box);if(cur&&cur.mq)R(...cur.mq);ctx.restore();
+  if(msel)R(...msel.box);
+  if(cur&&cur.mq){const P=lassoPoly(cur);if(P){ctx.beginPath();ctx.moveTo(P[0],P[1]);for(let i=2;i<P.length;i+=2)ctx.lineTo(P[i],P[i+1]);ctx.closePath();ctx.fillStyle='rgba(106,63,196,.07)';ctx.fill();ctx.stroke()}
+   else R(...cur.mq)}
+  ctx.restore();
   if(msel&&!viewOnly){const r=HZ()*.32;ctx.save();for(const [,x,y] of gszCorners()){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}} // кружки в углах — растянуть всё выделенное
  if(editStroke&&strokes[page]&&strokes[page][editStroke]){ // пунктирная рамка вокруг только что созданного объекта
   const bb=strokeBox(strokes[page][editStroke]);ctx.save();ctx.strokeStyle='rgba(106,63,196,.9)';ctx.lineWidth=2/s;ctx.setLineDash([8/s,6/s]);
@@ -1517,7 +1520,7 @@ cv.addEventListener('pointerdown',e=>{
   const iid=imgAt(p[0],p[1]);
   if(iid){const g=images[page][iid];editStroke=null;editImg=iid;cur={mv:iid,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};redraw();return}
   if(mvBtn){editImg=null;editStroke=null;redraw();return} // нижняя кнопка стилуса — только хватать картинки и фигуры, рамку выделения не рисуем
-  editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
+  editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]],lp:[p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
  cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,pr:(e.pointerType==='pen'&&S.prs)?[pn(e)]:null,sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
@@ -1581,7 +1584,8 @@ cv.addEventListener('pointermove',e=>{
   sk.w=r2(u);sk.pts=[r2(tl[0]-(c.xa-.9)*u),r2(tl[1]+(c.yb+1.2)*u)];inval(sk);rd();
   const t2=Date.now();if(t2-lastEmit>80){lastEmit=t2;send({t:'stroke',page:page,stroke:clean(sk)})}
   return}
- if(cur.mq){const p=pos(e);cur.mq[2]=p[0];cur.mq[3]=p[1];rd();return}
+ if(cur.mq){const p=pos(e);cur.mq[2]=p[0];cur.mq[3]=p[1]; // обводка от руки (как лассо в OneNote): копим точки пути
+  if(cur.lp){evs.forEach(v=>{const q=pos(v),n=cur.lp.length;if(n<8000&&Math.hypot(q[0]-cur.lp[n-2],q[1]-cur.lp[n-1])>=2/view.s)cur.lp.push(q[0],q[1])})}rd();return}
  if(cur.gsz){gszMove(pos(e));rd();return}
  if(cur.gmv){const p=pos(e),dx=p[0]-cur.sx,dy=p[1]-cur.sy,ps=strokes[page]||{},ims=images[page]||{};
   for(const id in cur.os)if(ps[id]){ps[id].pts=cur.os[id].map((v,i)=>r2(v+(i%2?dy:dx)));inval(ps[id])}
@@ -1634,7 +1638,7 @@ function end(e){
  if(cur&&curPid!==null&&e.pointerId!==curPid)return; // ладонь оторвалась — линию пера не обрываем
  clearTimeout(holdT);if(!cur)return;const s=cur;cur=null;curPid=null;if(s._eb)edDone(s._eb,s._ep);if(s.erasing){flushErase();if(s.gone&&s.gone.length){mine.push({page:page,dels:s.gone});redo=[]}return}
  if(s.mvs){const sk=(strokes[page]||{})[s.mvs];if(sk)send({t:'strokeset',page:page,id:s.mvs,pts:sk.pts});return}
- if(s.mq){const q=s.mq;if((Math.abs(q[2]-q[0])+Math.abs(q[3]-q[1]))*view.s<8)msel=null;else mselPick(q);redraw();return}
+ if(s.mq){const q=s.mq;if((Math.abs(q[2]-q[0])+Math.abs(q[3]-q[1]))*view.s<8&&!lassoPoly(s))msel=null;else mselPick(q,lassoPoly(s));redraw();return}
  if(s.gsz){const ps=strokes[page]||{},ims=images[page]||{}; // растянули выделение: толщина и размер шрифта тоже поменялись — отправляем объекты целиком
   for(const id in s.os)if(ps[id])send({t:'stroke',page:page,stroke:clean(ps[id])});
   for(const id in s.oi){const g=ims[id];if(g)send({t:'imgset',page:page,id:id,x:r2(g.x),y:r2(g.y),w:r2(g.w),h:r2(g.h)})}
@@ -1875,12 +1879,19 @@ function mselBox(){
  for(const id of msel.imgs){const g=ims[id];a=Math.min(a,g.x);b=Math.min(b,g.y);c=Math.max(c,g.x+g.w);d=Math.max(d,g.y+g.h)}
  if(a>c){msel=null;return}msel.box=[a,b,c,d];
 }
-function mselPick(q){ // в выделение попадает всё, у чего середина внутри рамки или хотя бы 40% линии (стрелка над буквой, хвост буквы, вылезший за рамку, не остаются на месте)
- const x0=Math.min(q[0],q[2]),x1=Math.max(q[0],q[2]),y0=Math.min(q[1],q[3]),y1=Math.max(q[1],q[3]),inR=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1;
+// обводка от руки: если путь почти прямой (быстро провели по диагонали) — это рамка, иначе многоугольник-лассо
+function lassoPoly(c){const P=c&&c.lp;if(!P||P.length<8)return null;let x0=1e12,y0=1e12,x1=-1e12,y1=-1e12,a=0;
+ for(let i=0;i<P.length;i+=2){x0=Math.min(x0,P[i]);x1=Math.max(x1,P[i]);y0=Math.min(y0,P[i+1]);y1=Math.max(y1,P[i+1]);const j=(i+2)%P.length;a+=P[i]*P[j+1]-P[j]*P[i+1]}
+ if((x1-x0)*view.s<8||(y1-y0)*view.s<8||Math.abs(a/2)<.3*(x1-x0)*(y1-y0))return null;return P}
+function inPoly(P,x,y){let r=false;for(let i=0,j=P.length-2;i<P.length;j=i,i+=2){const xi=P[i],yi=P[i+1],xj=P[j],yj=P[j+1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)r=!r}return r}
+function mselPick(q,poly){ // в выделение попадает всё, у чего середина внутри рамки или хотя бы 40% линии (стрелка над буквой, хвост буквы, вылезший за рамку, не остаются на месте)
+ let x0=Math.min(q[0],q[2]),x1=Math.max(q[0],q[2]),y0=Math.min(q[1],q[3]),y1=Math.max(q[1],q[3]),inR=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1;
+ if(poly){x0=y0=1e12;x1=y1=-1e12;for(let i=0;i<poly.length;i+=2){x0=Math.min(x0,poly[i]);x1=Math.max(x1,poly[i]);y0=Math.min(y0,poly[i+1]);y1=Math.max(y1,poly[i+1])}
+  inR=(x,y)=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&inPoly(poly,x,y)}
  const ps=strokes[page]||{},ims=images[page]||{};
  const part=sk=>{const p=smp(sk);let n=0,m=0;for(let i=0;i+1<p.length;i+=2){m++;if(inR(p[i],p[i+1]))n++}return m?n/m:0};
  const ids=Object.keys(ps).filter(id=>{const b=strokeBox(ps[id]);if(b[2]<x0||b[0]>x1||b[3]<y0||b[1]>y1)return false;return inR((b[0]+b[2])/2,(b[1]+b[3])/2)||part(ps[id])>=.4});
- const imgs=Object.keys(ims).filter(id=>{const g=ims[id];return inR(g.x+g.w/2,g.y+g.h/2)});
+ const imgs=Object.keys(ims).filter(id=>{const g=ims[id];return inR(g.x+g.w/2,g.y+g.h/2)||(poly&&[[g.x,g.y],[g.x+g.w,g.y],[g.x,g.y+g.h],[g.x+g.w,g.y+g.h]].filter(c=>inR(c[0],c[1])).length>=3)});
  msel=ids.length||imgs.length?{ids:ids,imgs:imgs}:null;if(msel)mselBox();
 }
 function mselDel(){ // удалить всё выделенное (Ctrl+Z вернёт)
