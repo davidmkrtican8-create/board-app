@@ -1034,6 +1034,16 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
     if (j.on) delete REPOFF[me.id]; else REPOFF[me.id] = 1;
     fs.writeFileSync(REPF, JSON.stringify(REPOFF)); json(res, { on: repOn(me.id) });
   });
+  // какие задачи сборников уже отправлены ученику (B — на доску, H — в домашку): плюсики в сборнике помнят это на любом устройстве
+  if (u.pathname === '/api/admin/tk') {
+    if (req.method === 'GET') { const sid = String(u.searchParams.get('s') || ''); if (!own(sid)) { res.writeHead(404); return res.end(); } const T = hwOf(sid).tk || {}; return json(res, { B: T.B || [], H: T.H || [] }); }
+    if (req.method === 'POST') return body(req, res, 2e5, j => {
+      const sid = String(j.s || ''); if (!own(sid)) return json(res, { error: 'Нет ученика' });
+      const H = hwOf(sid), T = H.tk = H.tk || {}; let ch = false;
+      for (const k of ['B', 'H']) { const L = T[k] = T[k] || []; for (const x of (Array.isArray(j[k]) ? j[k] : []).slice(0, 2000)) { const v = String(x).slice(0, 200); if (v && !L.includes(v)) { L.push(v); ch = true; } } if (L.length > 3000) T[k] = L.slice(-3000); }
+      if (ch) hwSave(sid); json(res, { ok: 1 });
+    });
+  }
   if (req.method === 'GET' && u.pathname === '/api/admin/hw-draft') { // черновик домашки (собирается во время урока, отправляется позже)
     const sid = String(u.searchParams.get('s') || '');
     if (!own(sid)) { res.writeHead(404); return res.end(); }
@@ -1540,7 +1550,7 @@ function admin(req, res, u) {
     return json(res, lessonsReport(f, t, isOwner ? (q && q !== 'all' ? q : null) : me.id));
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/students') return json(res, mine());
-  if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft') return hwTeacher(req, res, u, me);
+  if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/trn') return trAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/ms') { // перенос из OneNote: «ID приложения» Microsoft (не секрет; вход и чтение записей идут из браузера репетитора)

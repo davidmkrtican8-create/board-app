@@ -1057,9 +1057,19 @@ async function destXY(d){if(typeof d==='string')d=await pdf.getDestination(d);if
 const tkKey=fy0=>book+'#'+pageNo+'#'+Math.round(fy0*1000);
 const tkList=k=>{const sid=window.hwCtx&&window.hwCtx.cur();if(!sid)return null;try{return{n:'tk'+k+':'+sid,l:JSON.parse(localStorage.getItem('tk'+k+':'+sid)||'[]')}}catch(e){return{n:'tk'+k+':'+sid,l:[]}}};
 const tkHas=(k,key)=>{const t=tkList(k);return!!t&&t.l.includes(key)};
-const tkMark=(k,key)=>{const t=tkList(k);if(!t||t.l.includes(key))return;t.l.push(key);try{localStorage.setItem(t.n,JSON.stringify(t.l.slice(-1500)))}catch(e){}};
-window.tkRecolor=()=>document.querySelectorAll('#tov .plus[data-tk]').forEach(x=>{const h=x.classList.contains('hwplus'),on=tkHas(h?'H':'B',x.dataset.tk);if(x.dataset.busy)return;x.classList.toggle('on',on); // выбрали другого ученика — перекрашиваем плюсики под него
- if(h){x.textContent=on?'✓ ДЗ':'+ ДЗ';x.title=on?'Эта задача уже добавлена в домашку этому ученику':'Добавить эту задачу в домашку'}else x.title=on?'Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз':'Отправить эту задачу на доску'});
+const tkMark=(k,key)=>{const t=tkList(k);if(!t||t.l.includes(key))return;t.l.push(key);try{localStorage.setItem(t.n,JSON.stringify(t.l.slice(-1500)))}catch(e){}
+ const sid=window.hwCtx&&window.hwCtx.cur();if(sid)window.boardApi('/api/admin/tk',{method:'POST',body:JSON.stringify({s:sid,[k]:[key]})}).catch(()=>{})};
+// отметки хранятся и на сервере: при выборе ученика подтягиваем их (с другого устройства), а свои старые из браузера досылаем туда
+const tkSynced={};
+async function tkSync(){const sid=window.hwCtx&&window.hwCtx.cur();if(!sid||tkSynced[sid])return;tkSynced[sid]=1;
+ try{const r=await window.boardApi('/api/admin/tk?s='+encodeURIComponent(sid));if(!r.ok){delete tkSynced[sid];return}const S=await r.json(),up={s:sid};let need=false;
+  for(const k of ['B','H']){const n='tk'+k+':'+sid;let L=[];try{L=JSON.parse(localStorage.getItem(n)||'[]')}catch(e){}
+   const miss=L.filter(x=>!S[k].includes(x));if(miss.length){up[k]=miss;need=true}
+   const all=[...new Set(S[k].concat(L))];try{localStorage.setItem(n,JSON.stringify(all.slice(-1500)))}catch(e){}}
+  if(need)window.boardApi('/api/admin/tk',{method:'POST',body:JSON.stringify(up)}).catch(()=>{});
+  if(sid===(window.hwCtx&&window.hwCtx.cur()))window.tkRecolor()}catch(e){delete tkSynced[sid]}}
+window.tkRecolor=()=>{tkSync();document.querySelectorAll('#tov .plus[data-tk]').forEach(x=>{const h=x.classList.contains('hwplus'),on=tkHas(h?'H':'B',x.dataset.tk);if(x.dataset.busy)return;x.classList.toggle('on',on);if(!h)x.textContent=on?'✓':'+'; // выбрали другого ученика — перекрашиваем плюсики под него
+ if(h){x.textContent=on?'✓ ДЗ':'+ ДЗ';x.title=on?'Эта задача уже добавлена в домашку этому ученику':'Добавить эту задачу в домашку'}else x.title=on?'Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз':'Отправить эту задачу на доску'})};
 async function cardInfo(fy0,fy1){
  const pg=await pdf.getPage(pageNo),H=pg.getViewport({scale:1}).height,top=H*(1-fy0),bot=H*(1-fy1);
  const links=(await pg.getAnnotations()).filter(a=>a.subtype==='Link'&&a.dest&&a.rect[1]>=bot-2&&a.rect[3]<=top+2).sort((a,b)=>b.rect[0]-a.rect[0]);
@@ -1117,11 +1127,11 @@ async function render(markY,keep){ // keep — перерисовка при п�
   const fy0=Math.max(0,s-pad),fy1=Math.min(1,e+pad),fx0=.095,fx1=.905;
   const c=document.createElement('div');c.className='card';
   c.style.cssText='left:'+fx0*100+'%;width:'+(fx1-fx0)*100+'%;top:'+fy0*100+'%;height:'+(fy1-fy0)*100+'%';
-  const tk=tkKey(fy0),b=document.createElement('button');b.className='plus'+(tkHas('B',tk)?' on':'');b.dataset.tk=tk;b.textContent='+';b.title=b.classList.contains('on')?'Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз':'Отправить эту задачу на доску';
+  const tk=tkKey(fy0),b=document.createElement('button');b.className='plus'+(tkHas('B',tk)?' on':'');b.dataset.tk=tk;b.textContent=tkHas('B',tk)?'✓':'+';b.title=b.classList.contains('on')?'Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз':'Отправить эту задачу на доску';
   b.style.cssText='top:'+fy0*100+'%;left:1%';
   b.onmouseenter=()=>c.classList.add('hot');b.onmouseleave=()=>c.classList.remove('hot');
   b.onclick=async()=>{if(b.dataset.busy)return;b.dataset.busy=1;b.textContent='…';b.classList.add('busy'); // повторные нажатия, пока задача едет на доску, не считаются
-   try{const bid=await send(fx0-.005,fy0,fx1+.005,fy1,b);if(bid){tkMark('B',tk);b.classList.add('on');b.title='Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз'}autoAnalog(fy0,fy1,bid)}finally{setTimeout(()=>{delete b.dataset.busy;b.classList.remove('busy');if(b.textContent==='…')b.textContent='+'},1200)}};
+   try{const bid=await send(fx0-.005,fy0,fx1+.005,fy1,b);if(bid){tkMark('B',tk);b.classList.add('on');b.textContent='✓';b.title='Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз'}autoAnalog(fy0,fy1,bid)}finally{setTimeout(()=>{delete b.dataset.busy;b.classList.remove('busy');if(b.textContent==='…')b.textContent=b.classList.contains('on')?'✓':'+'},1200)}};
   ov.append(c,b);
   { // «+ ДЗ» — задача одним нажатием в черновик домашки выбранного ученика (полоса домашки открыта — прямо в неё)
    const z=document.createElement('button'),on=tkHas('H',tk);z.className='plus hwplus'+(on?' on':'');z.dataset.tk=tk;z.textContent=on?'✓ ДЗ':'+ ДЗ';z.title=on?'Эта задача уже добавлена в домашку этому ученику':'Добавить эту задачу в домашку';z.style.cssText='top:calc('+fy0*100+'% + 34px);left:1%';
