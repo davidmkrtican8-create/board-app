@@ -95,10 +95,10 @@ body.focus #main{padding:4px;gap:4px}
 #vbadge{left:12px;bottom:12px}
 #zfit{right:26px;bottom:12px}
 /* ползунок справа: листать длинную доску вверх-вниз */
-#vsb{position:absolute;right:3px;top:8px;bottom:8px;width:16px;z-index:4;border-radius:8px;touch-action:none;cursor:pointer;transition:background .15s}
-#vsb[hidden]{display:none}#vsb:hover,#vsb.on{background:rgba(127,127,127,.16)}
-#vsbt{position:absolute;left:3px;right:3px;min-height:36px;border-radius:6px;background:rgba(106,63,196,.5);cursor:grab;transition:background .15s}
-#vsb:hover #vsbt,#vsb.on #vsbt{background:rgba(106,63,196,.85)}#vsb.on #vsbt{cursor:grabbing}
+#vsb{position:absolute;right:3px;top:8px;bottom:8px;width:16px;z-index:4;border-radius:8px;pointer-events:none;transition:background .15s} /* дорожка не ловит касания — случайный щелчок мимо ползунка не перекидывает доску */
+#vsb[hidden]{display:none}#vsb.on{background:rgba(127,127,127,.16)}
+#vsbt{position:absolute;left:3px;right:3px;min-height:36px;border-radius:6px;background:rgba(106,63,196,.5);cursor:grab;pointer-events:auto;touch-action:none;transition:background .15s}
+#vsbt:hover,#vsb.on #vsbt{background:rgba(106,63,196,.85)}#vsb.on #vsbt{cursor:grabbing}
 #cabov{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:var(--bg)}#cabov[hidden]{display:none}
 #cabov .cbh{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--bd)}#cabov .cbh span{color:var(--mut);font-size:14px}
 #cabov .cbh button{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:700;padding:8px 14px}
@@ -383,7 +383,7 @@ const defView=()=>({x:-PM,y:-PM,s:fitS()});
 const doneIds=new Set(); // линии, которые уже пришли целиком: запоздавший «черновик» не должен их дублировать
 function onLive(o){ // черновик чужой линии, пока её рисуют
  const pts=Array.isArray(o.pts)?o.pts:[],L=live[o.from];
- if(!pts.length){delete live[o.from];if(L&&ovLive(L))ovRq();else rd(true);return}
+ if(!pts.length){liveRep(L);delete live[o.from];if(L&&ovLive(L))ovRq();else rd(true);return}
  if(o.id&&doneIds.has(o.id))return;
  const i0=+o.i0||0,pr=Array.isArray(o.pr)?o.pr:null;
  if(L&&o.id&&L.id===o.id&&(o.k==='pen'||o.k==='hl'||o.k==='ers')){ // та же линия: дописываем точки
@@ -393,13 +393,15 @@ function onLive(o){ // черновик чужой линии, пока её р�
   if(pr){L.pr=L.pr||[];for(let j=0;j<pr.length;j++)L.pr[i0/2+j]=pr[j]}
  }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,d:o.d?1:0,c:o.c,w:o.w,pts:pts.slice(),pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
  live[o.from].at=Date.now();
+ if(o.k==='text'&&typeof o.rep==='string'){const P=strokes[o.page]||{},sk=P[o.rep];live[o.from].rep=o.rep;if(sk&&!sk._hide){sk._hide=1;if(inkC)inkC.key=null}} // правят старый текст — прежний вид прячем, пока печатают
  if(ovLive(live[o.from]))ovRq();else rd(true); // чужое перо/маркер — на верхнем прозрачном слое: доска под ним не перерисовывается (одновременное письмо не тормозит)
 }
 const ovLive=L=>!!L&&(L.k==='pen'||L.k==='hl');
+function liveRep(L){if(!L||!L.rep)return;const sk=(strokes[L.page]||{})[L.rep];if(sk&&sk._hide){delete sk._hide;if(inkC)inkC.key=null}}
 // «застрявший» черновик: у другого участника оборвалась связь (или он ушёл с доски) посреди линии — финальная линия так и не пришла.
 // Застрявший ластик стирал бы всё, что пишут под ним (жалоба ученика 03.12), поэтому черновик без обновлений 6 с убираем.
 setInterval(()=>{const t=Date.now();let m=false,o=false;
- for(const k in live)if(t-(live[k].at||0)>6000){if(ovLive(live[k]))o=true;else m=true;delete live[k]}
+ for(const k in live)if(t-(live[k].at||0)>(live[k].k==='text'?60000:6000)){if(ovLive(live[k]))o=true;else m=true;liveRep(live[k]);delete live[k]} // текст, пока печатают, обновляется не реже раза в 20 с
  if(m)rd(true);else if(o)ovRq()},1500);
 const liveMain=()=>Object.keys(live).some(k=>live[k].page===page&&!ovLive(live[k])); // черновики, которые рисуются на самой доске (ластик, фигуры)
 const clearLive=()=>send({t:'live',page:page,k:'pen',c:'#000000',w:1,pts:[]});
@@ -718,12 +720,12 @@ function syncVsb(){const b=$('vsb');if(!b)return;const vh=ch/view.s,tot=totH+2*P
  const g=vsbGeo(),p=Math.max(0,Math.min(1,(view.y+PM)/g.span)),t=$('vsbt');t.style.height=g.th+'px';t.style.top=(p*(g.H-g.th))+'px'}
 (function(){const b=$('vsb'),t=$('vsbt');let drag=null;
  const setY=y=>{view.y=y;redraw();userView()};
- b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const g=vsbGeo(),r=b.getBoundingClientRect();
-  if(e.target!==t){const want=(e.clientY-r.top-g.th/2)/(g.H-g.th);setY(-PM+Math.max(0,Math.min(1,want))*g.span)} // щелчок мимо ползунка — сразу туда
-  drag={y:e.clientY,v:view.y,k:g.span/Math.max(1,g.H-g.th)};b.classList.add('on');try{b.setPointerCapture(e.pointerId)}catch(err){}});
- b.addEventListener('pointermove',e=>{if(drag)setY(drag.v+(e.clientY-drag.y)*drag.k)});
- const up=()=>{drag=null;b.classList.remove('on')};b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
- b.addEventListener('wheel',e=>{e.preventDefault();setY(view.y+e.deltaY*(e.deltaMode===1?16:1)/view.s)},{passive:false});
+ // листаем только за сам ползунок (зажать и тянуть); щелчок по пустой дорожке проходит на доску
+ t.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const g=vsbGeo();
+  drag={y:e.clientY,v:view.y,k:g.span/Math.max(1,g.H-g.th)};b.classList.add('on');try{t.setPointerCapture(e.pointerId)}catch(err){}});
+ t.addEventListener('pointermove',e=>{if(drag)setY(drag.v+(e.clientY-drag.y)*drag.k)});
+ const up=()=>{drag=null;b.classList.remove('on')};t.addEventListener('pointerup',up);t.addEventListener('pointercancel',up);
+ t.addEventListener('wheel',e=>{e.preventDefault();setY(view.y+e.deltaY*(e.deltaMode===1?16:1)/view.s)},{passive:false});
 })();
 function clampView(){
  const lim=fitS();view.s=Math.max(lim*.6,Math.min(lim*4,view.s));
@@ -1390,18 +1392,25 @@ function openText(x,y,id){
  ta.style.width=Math.max(160,Math.min(cw-(x-view.x)*view.s-8,PW*view.s))+'px';
  ta.rows=Math.max(1,ex?ex.s.split('\n').length:1);ta.value=ex?ex.s:'';
  const fit2=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'};
- let done=false;
+ let done=false,lt=0,ltT=0,sent=false;
+ // текст видят все сразу, пока его печатают (черновик live, как у пера), а не только после «готово»
+ const lv=()=>{if(done)return;lt=Date.now();ltT=0;const v=ta.value.replace(/\s+$/,'');
+  if(!v&&!sent)return;sent=true;send(Object.assign({t:'live',page:page,k:'text',c:ex?ex.c:color,w:size,pts:[x,y],s:v?wrapText(v,size,Math.max(60,PW-x-12)):''},ex?{rep:id}:{}))};
+ const lvQ=()=>{if(ltT)return;const w=Math.max(0,150-(Date.now()-lt));ltT=setTimeout(lv,w)};
+ const lvKeep=setInterval(()=>{if(sent)lv()},20000);
+ const lvEnd=keep=>{clearInterval(lvKeep);if(ltT)clearTimeout(ltT);if(sent&&!keep)clearLive()};
  const unhide=()=>{if(ex&&ex._hide){delete ex._hide;if(inkC)inkC.key=null;redraw()}};
  if(ex){ex._hide=true;if(inkC)inkC.key=null;redraw()}
  const commit=()=>{
   if(done)return;done=true;tbox=null;
   const v=ta.value.replace(/\s+$/,'');ta.remove();
+  lvEnd(!!v); // написанное придёт готовым текстом и само заменит черновик; пустое — черновик убираем
   if(!v){unhide();return}
   const txt=wrapText(v,size,Math.max(60,PW-x-12));
   if(ex){delete ex._hide;const eb=edSnap([id],[]);ex.s=txt;inval(ex);send({t:'stroke',page:page,stroke:clean(ex)});edDone(eb);redraw();return} // правку текста тоже можно отменить
   addObj({id:newId(),k:'text',pts:[x,y],c:color,w:size,s:txt});
  };
- ta.oninput=fit2;
+ ta.oninput=()=>{fit2();lvQ()};
  ta.placeholder='Пишите… Enter — новая строка, щёлкните мимо — готово';
  ta.onkeydown=e=>{if(e.key==='Escape'||(e.key==='Enter'&&(e.metaKey||e.ctrlKey))){e.preventDefault();commit()}}; // Enter — новая строка (раньше Enter сразу закрывал текст); Esc и ⌘Enter — готово, написанное сохраняется
  ta.onblur=commit;
