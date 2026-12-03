@@ -392,9 +392,15 @@ function onLive(o){ // черновик чужой линии, пока её р�
   for(let j=0;j<pts.length;j++)L.pts[i0+j]=pts[j];
   if(pr){L.pr=L.pr||[];for(let j=0;j<pr.length;j++)L.pr[i0/2+j]=pr[j]}
  }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,d:o.d?1:0,c:o.c,w:o.w,pts:pts.slice(),pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
+ live[o.from].at=Date.now();
  if(ovLive(live[o.from]))ovRq();else rd(true); // чужое перо/маркер — на верхнем прозрачном слое: доска под ним не перерисовывается (одновременное письмо не тормозит)
 }
 const ovLive=L=>!!L&&(L.k==='pen'||L.k==='hl');
+// «застрявший» черновик: у другого участника оборвалась связь (или он ушёл с доски) посреди линии — финальная линия так и не пришла.
+// Застрявший ластик стирал бы всё, что пишут под ним (жалоба ученика 03.12), поэтому черновик без обновлений 6 с убираем.
+setInterval(()=>{const t=Date.now();let m=false,o=false;
+ for(const k in live)if(t-(live[k].at||0)>6000){if(ovLive(live[k]))o=true;else m=true;delete live[k]}
+ if(m)rd(true);else if(o)ovRq()},1500);
 const liveMain=()=>Object.keys(live).some(k=>live[k].page===page&&!ovLive(live[k])); // черновики, которые рисуются на самой доске (ластик, фигуры)
 const clearLive=()=>send({t:'live',page:page,k:'pen',c:'#000000',w:1,pts:[]});
 const dpr0=window.devicePixelRatio||1;
