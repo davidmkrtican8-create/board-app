@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="УчиДоска">
 <title>Кабинет преподавателя</title>
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<script>try{if(localStorage.getItem('nv')!=='0')document.documentElement.classList.add('nv')}catch(e){}</script>
 <style>
 :root{--bg:#f4f1fa;--panel:#fff;--tx:#201c2b;--mut:#6b6580;--ac:#6a3fc4;--bd:#ddd6ee}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17141f;--panel:#221e2e;--tx:#ece8f5;--mut:#9a93b0;--ac:#a98bf0;--bd:#3a3450}}
@@ -35,7 +36,7 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 #side{width:250px;background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:10px;gap:8px}
 .top{display:flex;justify-content:space-between;align-items:center}
 #tday{border:1px solid var(--bd);border-radius:10px;padding:6px 8px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;cursor:default}
-#tday b{width:100%;font-size:12px;color:var(--mut);font-weight:600;display:flex;justify-content:space-between}
+#tday[hidden]{display:none}#tday b{width:100%;font-size:12px;color:var(--mut);font-weight:600;display:flex;justify-content:space-between}
 #tday .c{border:1px solid var(--bd);border-radius:12px;padding:2px 8px;cursor:pointer;background:var(--panel);white-space:nowrap}
 #tday .c.now{background:#6a3fc4;color:#fff;border-color:#6a3fc4}#tday .c.past{opacity:.5}
 .wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -121,6 +122,44 @@ body.nosidebar #side{display:none}
 .phs{display:flex;gap:8px;flex-wrap:wrap}.phs img{width:110px;height:140px;object-fit:cover;border-radius:8px;border:1px solid var(--bd);cursor:zoom-in}
 .dlg textarea{width:100%;min-height:70px;font:inherit;color:var(--tx);background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:8px}
 @media (max-width:700px){#app{flex-direction:column}#side{width:100%;max-height:34%;border-right:0;border-bottom:1px solid var(--bd)}}
+
+/* ===== новое оформление (с 04.12.2026 у всех): класс nv на <html>; localStorage nv=0 — прежний вид ===== */
+:root.nv{--bg:#f7f6fb;--panel:#fff;--tx:#1d1a26;--mut:#7a7490;--ac:#6a3fc4;--bd:#ebe7f3;--soft:#f1edfa}
+@media (prefers-color-scheme:dark){:root.nv:not([data-theme="light"]){--bg:#14121b;--panel:#1d1a27;--tx:#ece8f5;--mut:#9a93b0;--ac:#a98bf0;--bd:#2d2939;--soft:#26213a}}
+:root.nv[data-theme="dark"]{--bg:#14121b;--panel:#1d1a27;--tx:#ece8f5;--mut:#9a93b0;--ac:#a98bf0;--bd:#2d2939;--soft:#26213a}
+.nv body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;letter-spacing:-.005em}
+.nv button,.nv input{border-radius:10px;transition:background .15s,color .15s,border-color .15s}
+/* список учеников */
+.nv #side{width:264px;border-right:0;box-shadow:1px 0 0 var(--bd);padding:16px 12px 12px;gap:10px}
+.nv #side .top{gap:6px}.nv #side .top b{font-size:19px;font-weight:800;flex:1 0 100%;padding:0 4px 2px}
+.nv #addS,.nv #addG{flex:1;border:0;background:var(--soft);color:var(--ac);font-weight:600;font-size:13.5px;padding:8px 10px}
+.nv #addS:hover,.nv #addG:hover{background:color-mix(in srgb,var(--ac) 18%,transparent)}
+.nv #list{gap:2px;margin:0 -4px;padding:0 4px}
+.nv .st{padding:7px 10px;border-radius:12px;gap:11px;font-size:14.5px}
+.nv .st:hover{background:var(--soft)}
+.nv .st.on{background:var(--soft);box-shadow:inset 3px 0 0 var(--ac);font-weight:650}
+.nv .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:0}
+.nv .dot::after{content:attr(data-i)}
+.nv .st.sub{padding-left:22px}.nv .st.sub .dot{width:24px;height:24px;font-size:11px}
+.nv .st .gi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-size:15px}
+.nv .lh{padding:12px 10px 4px;font-size:11px;letter-spacing:.08em}
+.nv #tday{border:0;background:var(--soft);border-radius:12px;padding:8px 10px}
+/* низ списка: тихие кнопки в два столбца */
+.nv .foot{display:grid;grid-template-columns:1fr 1fr;gap:2px;border-top:1px solid var(--bd);padding-top:8px}
+.nv .foot button{border:0;background:transparent;text-align:left;font-size:13px;padding:6px 8px;color:var(--mut);line-height:1.25}.nv .foot #rb{grid-column:1/-1}
+.nv .foot button:hover{background:var(--soft);color:var(--tx)}
+.nv #whoami{font-size:12px}.nv #myname{border:0;background:var(--soft)}
+/* верхняя строка */
+.nv #bar{background:var(--panel);box-shadow:0 1px 0 var(--bd);padding:8px 14px;gap:4px;position:relative;z-index:2}
+.nv #nm{font-size:18px;font-weight:750;letter-spacing:-.01em}
+.nv #bar button{border:0;background:transparent;font-size:14px;padding:7px 11px;color:var(--tx)}
+.nv #bar button:hover{background:var(--soft)}
+.nv #bar #hwk{background:var(--ac);color:#fff;font-weight:650;padding:7px 14px}.nv #bar #hwk:hover{background:color-mix(in srgb,var(--ac) 85%,#000)}
+.nv #bar #tk.on,.nv #bar button.on{background:var(--soft);color:var(--ac);font-weight:650}
+.nv #bar #del{color:#d32f2f}.nv #bar #del:hover{background:#fdecec}
+.nv #bar #fs,.nv #bar #fsb,.nv #bar #th,.nv #bar #hs{width:36px;color:var(--mut)}
+.nv #tasks{border-left:0;box-shadow:-1px 0 0 var(--bd)}
+.nv .dlg>div{border:0;border-radius:18px;box-shadow:0 20px 60px rgba(30,20,60,.25)}
 </style>
 </head>
 <body>
@@ -156,7 +195,9 @@ body.nosidebar #side{display:none}
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button></div>
-  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div></div>
+  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div>
+  <script>// новое оформление: у кнопок внизу слева — только слова, без значков
+  if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button,#myname').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
@@ -241,7 +282,7 @@ function render(){if(window.sortDrag)return;const l=$('list');l.innerHTML='';
  // ученики из групп не дублируются в общем списке — они видны под своей группой, когда её раскрыть
  const isG=s=>s.type==='group',groups=students.filter(isG),inG=new Set(groups.flatMap(g=>g.members||[]));
  const row=(s,sub)=>{const d=document.createElement('div');d.className='st'+(s.id===cur?' on':'')+(sub?' sub':'');
-  const dot=document.createElement('span');if(isG(s)){dot.className='gi';dot.textContent='👥'}else{dot.className='dot';dot.style.background=s.color}
+  const dot=document.createElement('span');if(isG(s)){dot.className='gi';dot.textContent='👥'}else{dot.className='dot';dot.style.background=s.color;dot.dataset.i=String(s.name||'').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()}
   const t=document.createElement('span');t.textContent=s.name;d.append(dot,t);
   if(!sub){d.dataset.id=s.id;d.dataset.k=isG(s)?'g':'s';const gp=document.createElement('span');gp.className='grip';gp.textContent='⠿';gp.title='Перетащите, чтобы поменять порядок';d.prepend(gp)}
   const pn=(window.hwPend||{})[s.id];
