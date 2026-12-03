@@ -117,7 +117,7 @@ body.nosidebar #side{display:none}
 .ct{border:1px solid var(--bd);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px}
 .ct img{max-width:100%;max-height:260px;object-fit:contain;align-self:flex-start;background:#fff;border-radius:6px;cursor:zoom-in}
 .ct .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.pts{display:inline-flex;gap:3px}.mk2.pt{min-width:34px;padding:4px 8px;font-weight:700}.mk2.pt.on{background:#ef8f00;border-color:#ef8f00;color:#fff}.mk2.pt.on.f{background:#2e7d32;border-color:#2e7d32}.mk2.pt.on.z{background:#d32f2f;border-color:#d32f2f}
+.pts{display:inline-flex;gap:6px;align-items:center}.ptin{width:58px;text-align:center;font-weight:700;padding:5px 4px}.ptin.bad{border-color:#d32f2f}.mk2.pt{min-width:34px;padding:4px 8px;font-weight:700}.mk2.pt.on{background:#ef8f00;border-color:#ef8f00;color:#fff}.mk2.pt.on.f{background:#2e7d32;border-color:#2e7d32}.mk2.pt.on.z{background:#d32f2f;border-color:#d32f2f}
 .mk2{padding:4px 12px}.mk2.on.y{background:#2e7d32;border-color:#2e7d32;color:#fff}.mk2.on.n{background:#d32f2f;border-color:#d32f2f;color:#fff}
 .ok{color:#2e7d32;font-weight:600}.no{color:#d32f2f;font-weight:600}
 .phs{display:flex;gap:8px;flex-wrap:wrap}.phs img{width:110px;height:140px;object-fit:cover;border-radius:8px;border:1px solid var(--bd);cursor:zoom-in}
@@ -1945,9 +1945,6 @@ async function photoEdit(sid,h,name,done){
   tools,cv,el('div',{className:'mut',textContent:'Пометки увидит ученик в своём кабинете: фото сохранится с ними (и повёрнутым).'}));
  setMode('pen');mkBase();draw();
 }
-// баллы: сколько стоит задача второй части по умолчанию (ЕГЭ профиль: №13 — 2, №14 — 3, №15 — 2, №16 — 2, №17 — 3, №18 — 4, №19 — 4); выбранное «из» запоминается по номеру
-const MAXN={13:2,14:3,15:2,16:2,17:3,18:4,19:4};
-function defMax(num){let v=0;try{v=+localStorage.getItem('pmax:'+num)||0}catch(e){}return v||MAXN[num]||2}
 const plB=n=>{const m=n%10,h=n%100;return m===1&&h!==11?'балл':m>=2&&m<=4&&(h<12||h>14)?'балла':'баллов'};
 function hwSc(h){ // «верно 5 из 7» или, если ставили баллы, «12 баллов из 15»
  const M=h.max||{},P=h.pts||{};let ok=0,n=0,pt=0,mx=0,any=false;
@@ -1958,8 +1955,8 @@ async function openOne(d,sid,id){
  d.b.innerHTML='';
  const marks={};h.tasks.forEach(t=>{const v=h.marks[t.id]!==undefined?h.marks[t.id]:h.auto[t.id];if(v!==undefined)marks[t.id]=v});
  // баллы за задачи с развёрнутым решением (вторая часть): pts — сколько поставили, max — из скольких
- const pts={},max={};h.tasks.forEach(t=>{if(t.ans)return;max[t.id]=(h.max||{})[t.id]||defMax(t.num);if((h.pts||{})[t.id]!==undefined)pts[t.id]=h.pts[t.id];else if(marks[t.id]===1)pts[t.id]=max[t.id];else if(marks[t.id]===0)pts[t.id]=0});
- const tot=el('b',{style:'margin-left:auto'}),totUpd=()=>{let p=0,m=0,any=false;h.tasks.forEach(t=>{if(!t.ans){if(pts[t.id]!==undefined){any=true;p+=pts[t.id]}m+=max[t.id]}else{m++;if(marks[t.id]===1)p++}});tot.textContent=h.tasks.some(t=>!t.ans)?'Итого: '+p+' из '+m+' '+plB(m):''};
+ const pts={},max={};h.tasks.forEach(t=>{if(t.ans||!(h.max||{})[t.id])return;max[t.id]=h.max[t.id];pts[t.id]=(h.pts||{})[t.id]||0}); // баллы репетитор вписывает сам: «сколько из скольких»
+ const tot=el('b',{style:'margin-left:auto'}),totUpd=()=>{let p=0,m=0,any=false;h.tasks.forEach(t=>{if(!t.ans){if(max[t.id]){any=true;p+=pts[t.id]||0;m+=max[t.id]}}else if(marks[t.id]!==undefined){m++;if(marks[t.id]===1)p++}});tot.textContent=any?'Итого: '+p+' из '+m+' '+plB(m):''};
  d.b.append(el('div',{className:'row'},el('button',{textContent:'← К списку',onclick:()=>openList(d,sid)}),el('h2',{className:'grow',textContent:h.title}),chip(h)));
  if(h.st==='new')d.b.append(el('p',{className:'mut',textContent:'Ученик ещё не сдал. Ниже — что он успел сделать.'}));
  // срок сдачи: можно перенести; при «Вернуть на доработку» уходит новый срок
@@ -1978,19 +1975,20 @@ async function openOne(d,sid,id){
   if(t.ans){const a=h.answers[t.id];r.append(el('span',{textContent:'Ответ ученика: '}),el('b',{textContent:a||'—'}),el('span',{className:'mut',textContent:'(правильный: '+t.ans+')'}));
    if(h.auto[t.id]!==undefined)r.append(el('span',{className:h.auto[t.id]?'ok':'no',textContent:h.auto[t.id]?'✓ автопроверка':'✗ автопроверка'}))}
   else r.append(el('span',{className:'mut',textContent:'Развёрнутое решение — смотрите доску или фото'}));
-  if(!t.ans){ // вторая часть: баллы 0…max, «из» можно поменять (запоминается для этого номера)
-   const pb=el('span',{className:'pts'}),sel=el('select',{title:'Сколько баллов стоит задача'});
-   for(let k=1;k<=6;k++)sel.append(el('option',{value:k,textContent:'из '+k}));sel.value=max[t.id];
-   const draw=()=>{pb.innerHTML='';for(let k=0;k<=max[t.id];k++){const b=el('button',{className:'mk2 pt'+(pts[t.id]===k?' on':'')+(k===0?' z':k===max[t.id]?' f':''),textContent:k});
-     b.onclick=()=>{pts[t.id]=pts[t.id]===k?undefined:k;draw();totUpd()};pb.append(b)}};
-   sel.onchange=()=>{max[t.id]=+sel.value;if(pts[t.id]>max[t.id])pts[t.id]=max[t.id];if(t.num)try{localStorage.setItem('pmax:'+t.num,sel.value)}catch(e){}draw();totUpd()};draw();
-   r.append(el('span',{style:'margin-left:auto'}),el('span',{textContent:'Баллы:'}),pb,sel);c.append(r);d.b.append(c);return}
-  const y=el('button',{className:'mk2 y',textContent:'✓ Верно'}),n=el('button',{className:'mk2 n',textContent:'✗ Неверно'});
-  const upd=()=>{y.classList.toggle('on',marks[t.id]===1);n.classList.toggle('on',marks[t.id]===0);totUpd()};
+  if(!t.ans){ // развёрнутое решение: репетитор сам вписывает, сколько баллов поставил и из скольких (пусто — без баллов)
+   const ni=(v,ph)=>el('input',{type:'number',min:0,max:20,step:1,inputMode:'numeric',value:v===undefined?'':v,placeholder:ph,className:'ptin'});
+   const pi=ni(max[t.id]?pts[t.id]:undefined,'0'),mi=ni(max[t.id],'—');
+   const chg=()=>{const P=Math.round(+pi.value),M=Math.round(+mi.value);pi.classList.remove('bad');
+    if(mi.value!==''&&M>=1&&M<=20){max[t.id]=M;pts[t.id]=pi.value===''?0:Math.max(0,P);if(pts[t.id]>M){pts[t.id]=M;pi.classList.add('bad')}}else{delete max[t.id];delete pts[t.id]}totUpd()};
+   pi.oninput=mi.oninput=()=>{chg();if(max[t.id]){marks[t.id]=pts[t.id]>=max[t.id]?1:0;updM&&updM()}}; // баллы вписаны — «верно», только если полный балл
+   r.append(el('span',{style:'margin-left:auto'}),el('span',{textContent:'Баллы:'}),el('span',{className:'pts'},pi,el('span',{textContent:'из'}),mi));
+  }
+  let updM=null;const y=el('button',{className:'mk2 y',textContent:'✓ Верно'}),n=el('button',{className:'mk2 n',textContent:'✗ Неверно'});
+  const upd=updM=()=>{y.classList.toggle('on',marks[t.id]===1);n.classList.toggle('on',marks[t.id]===0);totUpd()};
   y.onclick=()=>{marks[t.id]=marks[t.id]===1?undefined:1;upd()};n.onclick=()=>{marks[t.id]=marks[t.id]===0?undefined:0;upd()};upd();
-  r.append(el('span',{style:'margin-left:auto'}),y,n);c.append(r);d.b.append(c);
+  r.append(t.ans?el('span',{style:'margin-left:auto'}):el('span',{style:'width:6px'}),y,n);c.append(r);d.b.append(c);
  });
- totUpd();if(tot.textContent)d.b.append(el('div',{className:'row',style:'display:flex'},tot));
+ totUpd();d.b.append(el('div',{style:'display:flex'},tot)); // «Итого» — появляется, как только вписаны баллы
  d.b.append(el('b',{textContent:'Решение ученика'}));
  const sol=el('div',{className:'r',style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center'});
  if(h.board)sol.append(el('button',{textContent:'Открыть доску с решением',onclick:()=>{d.close();C().open(sid,'#p='+h.board)}}));
@@ -2000,7 +1998,7 @@ async function openOne(d,sid,id){
   ph.append(el('div',{style:'display:flex;flex-direction:column;gap:4px;align-items:center'},im,el('button',{textContent:'✏️ Пометки',style:'font-size:12px;padding:2px 8px',onclick:()=>im.onclick()})))});d.b.append(ph)}
  const cm=el('textarea',{value:h.comment||'',placeholder:'Комментарий ученику (необязательно)'});d.b.append(cm);
  const pack=()=>{const m={};for(const k in marks)if(marks[k]===0||marks[k]===1)m[k]=marks[k];return m};
- const packP=()=>{const p={},x={};for(const k in pts)if(pts[k]!==undefined){p[k]=pts[k];x[k]=max[k]}return{pts:p,max:x}};
+ const packP=()=>{const p={},x={};for(const k in max)if(max[k]){p[k]=Math.min(pts[k]||0,max[k]);x[k]=max[k]}return{pts:p,max:x}};
  d.b.append(el('div',{className:'row'},
   el('button',{className:'pri',textContent:h.st==='checked'?'Сохранить оценки':'Проверено ✓',onclick:async()=>{if(await post(Object.assign({t:'check',s:sid,id,marks:pack(),comment:cm.value},packP())))openList(d,sid)}}),
   h.st!=='new'?el('button',{textContent:'Вернуть на доработку',title:'Ученик сможет исправить ответы и сдать снова; ему придёт уведомление',onclick:async()=>{if(await post({t:'return',s:sid,id,comment:cm.value,due:dueVal()}))openList(d,sid)}}):null,

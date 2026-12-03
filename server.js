@@ -1120,7 +1120,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       h.marks = {}; h.pts = {}; h.max = {};
       for (const t of h.tasks) {
         const mx = Math.round(+(j.max || {})[t.id]), p = Math.round(+(j.pts || {})[t.id]);
-        if (mx >= 1 && mx <= 10 && p >= 0 && p <= mx) { h.max[t.id] = mx; h.pts[t.id] = p; h.marks[t.id] = p >= mx ? 1 : 0; continue; } // баллы: полный балл = «верно», неполный — в работу над ошибками
+        if (mx >= 1 && mx <= 20 && p >= 0 && p <= mx) { h.max[t.id] = mx; h.pts[t.id] = p; h.marks[t.id] = p >= mx ? 1 : 0; continue; } // баллы: полный балл = «верно», неполный — в работу над ошибками
         const v = (j.marks || {})[t.id]; if (v === 0 || v === 1) h.marks[t.id] = v;
       }
       h.comment = String(j.comment || '').slice(0, 2000); h.st = 'checked'; h.checkedAt = Date.now();
