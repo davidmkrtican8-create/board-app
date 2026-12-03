@@ -269,9 +269,12 @@ function pick(id,hash){cur=id;try{window.tkRecolor&&window.tkRecolor()}catch(e){
   const nf=document.createElement('iframe');nf.id='fr';nf.setAttribute('allow',f.getAttribute('allow')||'');f.parentNode.insertBefore(nf,f);
   frHooks.forEach(fn=>fn(nf));nf.src='/b/'+id+(hash||'');callPill();return}
  if(!prev.startsWith('/b/')||sidOf(prev)===id){f.src='/b/'+id+(hash||'');return}
- // перед сменой ученика доска сохраняет снимок для вечернего конспекта (не дольше 4 с)
- let done=false;const go=()=>{if(done)return;done=true;removeEventListener('message',h);if(cur===id)f.src='/b/'+id+(hash||'')};
- const h=e=>{if(e.origin===location.origin&&e.data&&e.data.t==='snapdone')go()};addEventListener('message',h);setTimeout(go,4000);
+ // новая доска открывается сразу, а прежняя, спрятанная, в фоне дописывает снимок для вечернего конспекта (не дольше 6 с) и закрывается
+ f.removeAttribute('id');f.style.display='none';f.dataset.old='1';
+ const nf=document.createElement('iframe');nf.id='fr';nf.setAttribute('allow',f.getAttribute('allow')||'');f.parentNode.insertBefore(nf,f);
+ frHooks.forEach(fn=>fn(nf));nf.src='/b/'+id+(hash||'');
+ let done=false;const go=()=>{if(done)return;done=true;removeEventListener('message',h);f.remove()};
+ const h=e=>{if(e.origin===location.origin&&e.data&&e.data.t==='snapdone'&&e.source===f.contentWindow)go()};addEventListener('message',h);setTimeout(go,6000);
  try{f.contentWindow.postMessage({t:'snapnow'},location.origin)}catch(e){go()}}
 // плашка «звонок продолжается»: доска со звонком спрятана, пока смотрите другого ученика
 function callPill(){

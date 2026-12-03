@@ -1069,7 +1069,7 @@ function onOp(o){
 let esBad=0,es=null,noGz=(()=>{try{return localStorage.getItem('sseNoGz')==='1'}catch(e){return false}})();
 function connectES(){
  if(es)try{es.close()}catch(e){}
- es=new EventSource('/api/'+room+'/events?c='+me+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':'')); // t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
+ es=new EventSource('/api/'+room+'/events?c='+me+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
  es.onmessage=e=>{let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
   if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}onOp(o)};
  es.onerror=()=>{$('st').textContent='Переподключение…'};

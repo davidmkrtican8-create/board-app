@@ -598,7 +598,21 @@ function stSave() {
   }, 60e3);
 }
 const dayKey = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
-const stDay = () => { const k = dayKey(); return STATS[k] || (STATS[k] = { seen: {}, brd: {}, call: {} }); };
+const stDay = () => { const k = dayKey(); return STATS[k] || (STATS[k] = { seen: {}, brd: {}, call: {}, v2: 1 }); };
+// с 04.12.2026 (v2): урок — когда на доске одновременно репетитор и ученик (а не два окна одного человека) и идёт звонок,
+// или на доске что-то делают (последнее действие не раньше 10 мин назад); короче 5 минут — не урок
+const lesMin = (d, r) => Math.max((d.cm || {})[r] || 0, (d.om || {})[r] || 0);
+function lesIds(d) {
+  if (d.v2) return new Set([...Object.keys(d.cm || {}), ...Object.keys(d.om || {})].filter(r => lesMin(d, r) >= 5));
+  return new Set([...Object.keys(d.brd || {}).filter(r => d.brd[r] >= 20), ...Object.keys(d.call || {})]); // прежние дни: на доске заметно писали или был звонок
+}
+const hadCall = (d, r) => d.v2 ? ((d.cm || {})[r] || 0) > 0 : !!(d.call || {})[r];
+function roomNow(r) { // идёт ли сейчас урок на этой доске: звонок репетитора с учеником / вместе и что-то делают
+  const T = r.cidT || {}, cs = [...r.clients], call = [...r.call];
+  const c = call.some(id => T[id] === true) && call.some(id => T[id] === false);
+  const o = cs.some(x => x.tch) && cs.some(x => !x.tch) && Date.now() - (r.act || 0) < 10 * 60e3;
+  return { c, o };
+}
 function statSeen(tid) { const d = stDay(); if (!d.seen[tid]) { d.seen[tid] = 1; stSave(); } }
 function statOp(rid, op) {
   if (op.t === 'rtc') { if (op.kind === 'hello') { const d = stDay(); if (!d.call[rid]) { d.call[rid] = 1; stSave(); } } return; }
@@ -609,7 +623,7 @@ function statOp(rid, op) {
 setInterval(() => {
   let d = stDay(), ch = !d.tm; d.tm = 1; // tm — в этот день минуты уже считаются
   for (const id in rooms) {
-    const r = rooms[id], c = r.call.size >= 2, o = r.clients.size >= 2;
+    const r = rooms[id], { c, o } = roomNow(r);
     if (!c && !o) { delete r.lesSince; continue; }
     if (!r.lesSince) r.lesSince = Date.now() - 60e3; // урок идёт с… (для «Сейчас ведут урок»)
     d.cm = d.cm || {}; d.om = d.om || {}; ch = true;
@@ -1321,7 +1335,7 @@ function liveNow() {
   for (const id in tSeen) if (now - tSeen[id] < 150e3 && tn(id)) { const t = T(id); t.online = true; t.ago = Math.round((now - tSeen[id]) / 1000); }
   for (const id in rooms) {
     const r = rooms[id], s = index.students.find(x => x.id === id); if (!s || !tn(s.owner)) continue;
-    const tch = [...r.clients].some(c => c.tch), call = r.call.size >= 2, two = r.clients.size >= 2;
+    const tch = [...r.clients].some(c => c.tch), { c: call, o: two } = roomNow(r);
     if (tch) T(s.owner).online = true;
     if (call || two) T(s.owner).lessons.push({ student: s.name + (s.type === 'group' ? ' (группа)' : ''), min: r.lesSince ? Math.max(1, Math.round((now - r.lesSince) / 60e3)) : 0, call, people: r.clients.size });
   }
@@ -1335,11 +1349,11 @@ function liveText() { // для Telegram
 // уроки и домашки за сегодня (московский день): tid — только у этого репетитора, null — весь сайт
 function todayData(tid) {
   const k = dayKey(), d = STATS[k] || { brd: {}, call: {} }, cm = d.cm || {}, om = d.om || {};
-  const les = new Set([...Object.keys(d.brd || {}).filter(r => d.brd[r] >= 20), ...Object.keys(d.call || {})]), L = []; // урок: на доске заметно писали или был звонок
+  const les = lesIds(d), L = [];
   for (const r of les) {
     const s = index.students.find(x => x.id === r); if (!s || (tid && s.owner !== tid)) continue;
     const t = s.owner === 'owner' ? owner() : teachersOnly().find(x => x.id === s.owner);
-    L.push({ name: s.name + (s.type === 'group' ? ' (группа)' : ''), teacher: t ? t.name : '', owner: s.owner, min: Math.max(cm[r] || 0, om[r] || 0), call: !!(d.call || {})[r] });
+    L.push({ name: s.name + (s.type === 'group' ? ' (группа)' : ''), teacher: t ? t.name : '', owner: s.owner, min: Math.max(cm[r] || 0, om[r] || 0), call: hadCall(d, r) });
   }
   L.sort((a, b) => b.min - a.min || a.name.localeCompare(b.name));
   const hw = { given: 0, sent: 0, checked: 0, pending: 0 };
@@ -1389,13 +1403,13 @@ function siteStats() { // статистика сайта для владель�
   const byId = Object.fromEntries(list.map(t => [t.id, t])), d7 = dayKey(now - 6 * 864e5), d30 = dayKey(now - 29 * 864e5);
   const per = k => ['all'].concat(k >= d30 ? ['d30'] : [], k >= d7 ? ['d7'] : [], k === today ? ['d1'] : []); // в какие периоды попадает день
   for (const k of Object.keys(STATS).sort()) {
-    const d = STATS[k], i = at[k], les = new Set([...Object.keys(d.brd).filter(r => d.brd[r] >= 20), ...Object.keys(d.call)]); // урок: на доске заметно писали или был звонок
+    const d = STATS[k], i = at[k], les = lesIds(d);
     for (const tid in d.seen) if (byId[tid]) byId[tid].last = k;
     const cm = d.cm || {}, om = d.om || {}, ps = per(k);
     les.forEach(r => { const t = byId[ownerOf[r]]; if (!t) return; const m = Math.max(cm[r] || 0, om[r] || 0); ps.forEach(q => { const x = t.p[q]; x.lessons++; x.lesMin += m; if (m) x.timed++; }); });
     for (const r in cm) { const t = byId[ownerOf[r]]; if (t) ps.forEach(q => { t.p[q].callMin += cm[r]; }); }
     if (i !== undefined) {
-      const x = days[i]; x.teachers = Object.keys(d.seen).length; x.lessons = les.size; x.calls = Object.keys(d.call).length;
+      const x = days[i]; x.teachers = Object.keys(d.seen).length; x.lessons = les.size; x.calls = d.v2 ? Object.keys(d.cm || {}).filter(r => les.has(r)).length : Object.keys(d.call).length;
       for (const r in cm) x.callMin += cm[r]; for (const r in om) x.togMin += om[r];
       les.forEach(r => { const m = Math.max(cm[r] || 0, om[r] || 0); if (m) { x.lesMin += m; x.timedLessons++; } }); // длина урока: дольше из звонка и «вместе на доске»
     }
@@ -1477,7 +1491,7 @@ function lessonsReport(from, to, tid) {
   for (const k of Object.keys(STATS).sort()) {
     if (k < from || k > to) continue;
     const d = STATS[k], cm = d.cm || {}, om = d.om || {}, sg = d.sg || {}, call = d.call || {}, brd = d.brd || {}, L = [];
-    const ids = new Set([...Object.keys(brd).filter(r => brd[r] >= 20), ...Object.keys(call), ...Object.keys(cm), ...Object.keys(om)]);
+    const ids = d.v2 ? lesIds(d) : new Set([...Object.keys(brd).filter(r => brd[r] >= 20), ...Object.keys(call), ...Object.keys(cm), ...Object.keys(om)]);
     for (const r of ids) {
       if (!ownerOf[r] || (tid && ownerOf[r] !== tid)) continue;
       const base = { sid: r, name: nameOf[r], tid: ownerOf[r], teacher: tn[ownerOf[r]] || '', writes: brd[r] || 0 };
@@ -1771,15 +1785,16 @@ http.createServer((req, res) => {
         cl = { write: d => { z.write(d); z.flush(); }, end: () => z.end() };
       }
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
-      const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1'; // доска открыта в кабинете репетитора
+      const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
       cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов)
-      r.clients.add(cl);
+      r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);
       req.on('close', () => {
         clearInterval(ping); r.clients.delete(cl); r.last = Date.now(); if (gz) cl.end(); bcast(r, peers());
         if (RID.test(cid) && r.call.delete(cid)) bcast(r, { t: 'rtc', kind: 'bye', from: cid });
+        if (r.cidT) delete r.cidT[cid];
       });
       return;
     }
@@ -1791,6 +1806,7 @@ http.createServer((req, res) => {
       if (!apply(r.s, op)) { res.writeHead(400); return res.end(); }
       if (op.t === 'rtc') { if (op.kind === 'hello') r.call.add(op.from); if (op.kind === 'bye') r.call.delete(op.from); }
       bcast(r, op); statOp(m[1], op);
+      if (!['cursor', 'view', 'away', 'snow', 'rtc'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)
       if (!['live', 'rtc', 'cursor', 'laser', 'view', 'away', 'snow'].includes(op.t)) save(r);
       res.writeHead(204); res.end();
     });
