@@ -246,7 +246,8 @@ function ownTurn() {
   return [{ urls: ['stun:' + h + ':3478'] },
     { urls: ['turn:' + h + ':3478?transport=udp', 'turn:' + h + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }]
     // второй TURN на отдельном адресе и порту 443 (как у сайтов): проходит в сетях, где закрыты 3478/5349 (TURN_443 = IP или имя, тот же секрет)
-    .concat(process.env.TURN_443 ? [{ urls: ['turn:' + process.env.TURN_443 + ':443?transport=udp', 'turn:' + process.env.TURN_443 + ':443?transport=tcp'], username: user, credential }] : []);
+    // turns: — защищённое соединение на 443 под именем сайта: снаружи не отличить от открытия обычной страницы
+    .concat(process.env.TURN_443 ? [{ urls: ['turn:' + process.env.TURN_443 + ':443?transport=udp', 'turn:' + process.env.TURN_443 + ':443?transport=tcp', 'turns:' + process.env.TURN_443 + ':443?transport=tcp'], username: user, credential }] : []);
 }
 async function iceServers() {
   const own = ownTurn();
