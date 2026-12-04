@@ -1578,7 +1578,6 @@ function admin(req, res, u) {
     }
     save(r); json(res, { ok, bad });
   });
-  if (u.pathname === '/api/admin/sched') { if (!isOwner) { res.writeHead(403); return res.end(); } } // расписание пока только у владельца
   if (u.pathname === '/api/admin/sched') return schedAdmin(req, res, me, id => index.students.find(x => x.id === id && x.owner === me.id));
   if (req.method === 'GET' && u.pathname === '/api/admin/backup') return backupOut(req, res, u, mine());
   if (u.pathname === '/api/admin/model') {

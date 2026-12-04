@@ -259,7 +259,7 @@ async function load(){
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
  chanAsk();$('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
-$('sch').hidden=me.role!=='owner';if(me.role==='owner')schLoad(); // расписание пока только у владельца
+$('sch').hidden=false;schLoad(); // расписание — у всех репетиторов (у каждого своё, только свои ученики)
 }
 const gOpen=new Set(); // какие группы раскрыты в списке
 let lastClk={};
