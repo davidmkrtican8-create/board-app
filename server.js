@@ -243,9 +243,7 @@ function ownTurn() {
   const user = (Math.floor(Date.now() / 1000) + 12 * 3600) + ':board';
   const credential = crypto.createHmac('sha1', s).update(user).digest('base64');
   return [{ urls: ['stun:' + h + ':3478'] },
-    { urls: ['turn:' + h + ':3478?transport=udp', 'turn:' + h + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }]
-    // запасной TURN в России (TURN_HOST2, тот же секрет): если провайдер плохо пропускает звонки до сервера в Германии, звонок пойдёт через Москву
-    .concat((process.env.TURN_HOST2 || '').split(',').filter(Boolean).map(h2 => ({ urls: ['turn:' + h2 + ':3478?transport=udp', 'turn:' + h2 + ':3478?transport=tcp'], username: user, credential })));
+    { urls: ['turn:' + h + ':3478?transport=udp', 'turn:' + h + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }];
 }
 async function iceServers() {
   const own = ownTurn();
