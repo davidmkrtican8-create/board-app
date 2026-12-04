@@ -2492,13 +2492,15 @@ function peer(id){
  const pol=localStorage.getItem('call-relay')==='1'?'relay':'all'; // для проверки ретранслятора
  const pc=new RTCPeerConnection({iceServers:call.ice||[],iceTransportPolicy:pol});
  const p={pc:pc,polite:me>id,making:false,ignore:false,stream:new MediaStream()};
- call.peers.set(id,p);
+ call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p)callDiag(id,p,'долго соединяется')},15000);
  call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
  pc.onnegotiationneeded=async()=>{try{p.making=true;await pc.setLocalDescription();sig(id,'offer',pc.localDescription)}catch(e){}finally{p.making=false}};
  pc.onicecandidate=e=>{if(e.candidate)sig(id,'ice',e.candidate)};
  pc.ontrack=e=>{const s=e.streams[0];if(s)p.stream=s;else p.stream.addTrack(e.track);
   const upd=()=>tile(id,call.others.get(id)||'Участник',p.stream);e.track.onunmute=upd;e.track.onmute=upd;e.track.onended=upd;upd()};
- pc.onconnectionstatechange=()=>{const st=pc.connectionState;clearTimeout(p.dt);
+ pc.onconnectionstatechange=()=>{const st=pc.connectionState;clearTimeout(p.dt);clearTimeout(p.dc);
+  if(st==='connecting'||st==='new')p.dc=setTimeout(()=>{if(pc.connectionState!=='connected')callDiag(id,p,'долго соединяется')},15000);
+  if(st==='failed')callDiag(id,p,'не соединилось');
   if(st==='connected'){p.fails=0;audioPrio(pc)}
   if(st==='disconnected')p.dt=setTimeout(()=>{if(pc.connectionState==='disconnected')try{pc.restartIce()}catch(e){}},2500); // связь подвисла на 2,5 с — переподключаемся, не ждём полного обрыва
   if(st==='failed'){p.fails=(p.fails||0)+1;
@@ -2511,6 +2513,14 @@ function peer(id){
 // ---------- сторож качества звука ----------
 // Бывает: соединение «живое», но голос собеседника с помехами (теряются пакеты, путь через сеть испортился) — раньше помогал только перезаход.
 // Раз в 2 с смотрим статистику входящего звука; если 8 с подряд плохо — сначала ищем новый путь (restartIce), не помогло за 15 с — собираем соединение заново.
+async function callDiag(id,p,what){ // звонок не соединяется — пишем в журнал сервера, какие пути были (host — сеть, srflx — через роутер, relay — через наш TURN)
+ if(p.dg&&Date.now()-p.dg<60000)return;p.dg=Date.now();
+ let l={},r={},pair='';try{const st=await p.pc.getStats();st.forEach(x=>{
+  if(x.type==='local-candidate')l[x.candidateType+'/'+(x.relayProtocol||x.protocol)]=1;
+  if(x.type==='remote-candidate')r[x.candidateType+'/'+x.protocol]=1;
+  if(x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded')pair=x.localCandidateId});
+  if(pair){const c=st.get(pair);pair=c?c.candidateType+'/'+(c.relayProtocol||c.protocol):''}}catch(e){}
+ try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: diag '+what+' ice='+p.pc.iceConnectionState+' my='+Object.keys(l).join(',')+' their='+Object.keys(r).join(',')+' used='+pair+' teacher='+(isTeacher?1:0),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}}
 function rebuildPeer(id,why){
  const p=call.peers.get(id);if(!call.on||!p)return;
  try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: '+why,u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
@@ -2530,6 +2540,7 @@ async function callQual(){
   else if(c.jit>.15){bad=true;why='дрожание '+Math.round(c.jit*1000)+' мс'}
   else if(micOn&&p.gotA&&rx===0&&lost===0){bad=true;why='нет звука'}
   if(rx>0)p.gotA=true;p.bad=bad?(p.bad||0)+1:0;
+  if(p.bad===4)callDiag(id,p,why);
   if(p.bad<4)continue; // 8 с подряд плохо
   if(!p.ir||now-p.ir>60000){p.ir=now;p.bad=0;try{p.pc.restartIce()}catch(e){};continue}
   if(now-p.ir>15000){ // новый путь не помог — заново, но не чаще 3 раз за 5 мин (если плох сам интернет, пересборка не поможет)
