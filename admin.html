@@ -1296,7 +1296,7 @@ async function findTask(){
  }
  msg('Задача '+q+' не найдена. Поиск по номеру работает не во всех сборниках, используйте оглавление.',5000);
 }
-// выделение области мышью или пером: обвести задачу от руки (берётся только обведённое, остальное — белым)
+// выделение области мышью или пером: прямоугольник от точки нажатия до точки отпускания (код обводки от руки оставлен, но выключен в selGeo)
 // или быстро протянуть по диагонали — прямоугольник
 const ov=$('tov');
 // iPad: Apple Pencil в прокручиваемом сборнике Safari считает прокруткой и обрывает выделение («не с первого раза») — для стилуса прокрутку гасим, пальцем листается как раньше
@@ -1304,7 +1304,7 @@ ov.addEventListener('touchstart',e=>{if([...e.changedTouches].some(t=>t.touchTyp
 ov.addEventListener('touchmove',e=>{if(sel&&sel.pts&&!sel.bar&&e.cancelable)e.preventDefault()},{passive:false});
 const selGeo=s=>{const P=s.pts;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,a=0;
  for(let i=0;i<P.length;i+=2){x0=Math.min(x0,P[i]);x1=Math.max(x1,P[i]);y0=Math.min(y0,P[i+1]);y1=Math.max(y1,P[i+1]);const j=(i+2)%P.length;a+=P[i]*P[j+1]-P[j]*P[i+1]}
- const bw=x1-x0,bh=y1-y0,rect=P.length<8||Math.abs(a/2)<.3*bw*bh; // почти линия (провели по диагонали) — прямоугольник от начала до конца
+ const rect=true; // по просьбе пользователя в сборнике — снова только прямоугольник: от точки нажатия до точки, где сейчас мышь/перо (обводка от руки отключена)
  if(rect){const n=P.length;return{rect:true,x0:Math.min(P[0],P[n-2]),y0:Math.min(P[1],P[n-1]),x1:Math.max(P[0],P[n-2]),y1:Math.max(P[1],P[n-1])}}
  return{rect:false,x0,y0,x1,y1}};
 function selDraw(){if(!sel||!sel.pts)return;sel.raf=0;const g=selGeo(sel),P=sel.pts;
