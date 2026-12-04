@@ -438,7 +438,11 @@ let logMin = 0, logN = 0;
 function body(req, res, lim, cb) {
   let b = '';
   req.on('data', c => { b += c; if (b.length > lim) req.destroy(); });
-  req.on('end', () => { let j; try { j = JSON.parse(b); } catch (e) { res.writeHead(400); return res.end(); } cb(j); });
+  req.on('end', () => {
+    let j; try { j = JSON.parse(b); } catch (e) { res.writeHead(400); return res.end(); }
+    // ошибка в одном запросе (например, файл не удалось записать) не должна ронять всю доску у всех: пишем в журнал (сторож пришлёт владельцу) и отвечаем 500
+    try { cb(j); } catch (e) { console.error('client-error ' + JSON.stringify({ m: 'server: ' + String(e && e.message).slice(0, 200), p: String(req.url).split('?')[0] })); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch (e2) {} }
+  });
 }
 // страницы и скрипты отдаём сжатыми (в 4–5 раз меньше) и с меткой версии: браузер берёт их из своего кэша, пока файл не обновился
 const GZC = {};
