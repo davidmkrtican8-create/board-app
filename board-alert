@@ -74,6 +74,20 @@ d = cert_days()
 P['cert'] = f'🟠 Сертификат сайта (https) истекает через {d} дн., а должен был продлиться сам.' if d is not None and d < 20 else None
 crash = sh("journalctl -u board --since '-6 min' --no-pager | grep -E 'Main process exited|Failed with result|Out of memory|oom-kill' | head -3")
 P['crash'] = ('🔴 Доска упала и перезапустилась сама. Последние строки журнала:\n' + crash.strip()[:600]) if crash.strip() else None
+# второй ретранслятор (порт 443 на втором адресе) — если он есть на сервере
+if sh('systemctl is-enabled coturn443 2>/dev/null').strip() == 'enabled':
+    P['turn443'] = None if sh('systemctl is-active coturn443').strip() == 'active' else '🟠 Не работает запасной ретранслятор звонков (порт 443): в закрытых сетях звонки могут не соединяться.'
+# файлы доски должны принадлежать пользователю board, иначе сохранение падает (так доска падала 04.12.2026) — чиним сами и сообщаем
+DATA = '/var/lib/board'
+bad = sh(f"find {DATA} ! -user board 2>/dev/null | head -50").split()
+if bad:
+    sh(f"chown -R board:board {DATA}")
+    PERMFIX = f'🛠 Исправил права у {len(bad)} файл(ов) доски (были не от board — доска могла упасть при сохранении). Например: ' + ', '.join(b.replace(DATA + '/', '') for b in bad[:3])
+else:
+    PERMFIX = None
+# звонки не соединяются (страница пишет в журнал call-heal: diag …) — если за 5 минут у двух и больше людей, сообщаем
+diag = [l for l in sh("journalctl -u board --since '-5 min' --no-pager | grep 'call-heal: diag'").splitlines() if 'соедин' in l]
+P['calls'] = (f'🟠 Звонки не соединяются: за 5 минут {len(diag)} раз(а). Пример:\n' + diag[-1].split('call-heal: diag', 1)[1][:300]) if len(diag) >= 2 else None
 
 # ---------- ошибки у пользователей (страницы присылают их на сервер) ----------
 BENIGN = ('sse-nogz-fallback',   # не ошибка: Safari просто выбрал запасной способ связи
@@ -94,7 +108,7 @@ for line in sh("journalctl -u board --since '-5 min' --no-pager | grep client-er
 # ---------- отправка ----------
 now = time.time()
 S = load(ST, {})
-out = []
+out = [PERMFIX] if PERMFIX else []
 for k, txt in P.items():
     s = S.get(k)
     if txt:
@@ -102,7 +116,8 @@ for k, txt in P.items():
             out.append(txt); S[k] = {'since': (s or {}).get('since', now), 'sent': now}
     elif s:
         out.append('🟢 Снова в порядке: ' + {'site': 'сайт отвечает', 'https': 'сайт открывается по https', 'turn': 'звонки (coturn) работают',
-                   'mem': 'память', 'disk': 'диск', 'cert': 'сертификат', 'crash': 'доска работает'}.get(k, k)
+                   'mem': 'память', 'disk': 'диск', 'cert': 'сертификат', 'crash': 'доска работает',
+                   'turn443': 'запасной ретранслятор звонков (443) работает', 'calls': 'звонки соединяются'}.get(k, k)
                    + f" (проблема была ~{max(1, round((now - s['since']) / 60))} мин)")
         S.pop(k)
 E = S.setdefault('errs', {})
