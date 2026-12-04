@@ -224,6 +224,7 @@ function apply(s, op) {
       return true;
     }
     case 'rtc': return ['hello', 'here', 'offer', 'answer', 'ice', 'bye', 'st'].includes(op.kind) && RID.test(String(op.from)) && (!op.to || RID.test(String(op.to))) && JSON.stringify(op.data || null).length < 30000;
+    case 'au': return RID.test(String(op.from)) && (op.k ? ['on', 'off'].includes(op.k) && RID.test(String(op.to)) : typeof op.d === 'string' && op.d.length <= 6000 && /^[A-Za-z0-9+/=]*$/.test(op.d)); // запасной звук звонка через доску: не сохраняется
     case 'cursor': return Number.isFinite(+op.x) && Number.isFinite(+op.y) && String(op.label || '').length <= 40;
     case 'live': return true;
     case 'laser': return Array.isArray(op.pts) && op.pts.length <= 400 && op.pts.every(v => Number.isFinite(+v)); // указка: не сохраняется
@@ -633,7 +634,7 @@ function roomNow(r) { // идёт ли сейчас урок на этой до�
 function statSeen(tid) { const d = stDay(); if (!d.seen[tid]) { d.seen[tid] = 1; stSave(); } }
 function statOp(rid, op) {
   if (op.t === 'rtc') { if (op.kind === 'hello') { const d = stDay(); if (!d.call[rid]) { d.call[rid] = 1; stSave(); } } return; }
-  if (['live', 'cursor', 'laser', 'view', 'away', 'snow'].includes(op.t)) return;
+  if (['live', 'cursor', 'laser', 'view', 'away', 'snow', 'au'].includes(op.t)) return;
   const d = stDay(); d.brd[rid] = (d.brd[rid] || 0) + 1; stSave();
 }
 // длительность занятий: раз в минуту отмечаем доски, где сейчас идёт звонок (2+ участника) и где на доске сразу 2+ человека
@@ -1837,8 +1838,8 @@ http.createServer((req, res) => {
       if (!apply(r.s, op)) { res.writeHead(400); return res.end(); }
       if (op.t === 'rtc') { if (op.kind === 'hello') r.call.add(op.from); if (op.kind === 'bye') r.call.delete(op.from); }
       bcast(r, op); statOp(m[1], op);
-      if (!['cursor', 'view', 'away', 'snow', 'rtc'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)
-      if (!['live', 'rtc', 'cursor', 'laser', 'view', 'away', 'snow'].includes(op.t)) save(r);
+      if (!['cursor', 'view', 'away', 'snow', 'rtc', 'au'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)
+      if (!['live', 'rtc', 'cursor', 'laser', 'view', 'away', 'snow', 'au'].includes(op.t)) save(r);
       res.writeHead(204); res.end();
     });
   }

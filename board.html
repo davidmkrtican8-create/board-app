@@ -323,7 +323,7 @@ const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pag
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b})};
 // Изменения доски (линии, стирание, картинки…) уходят на сервер по очереди. Если связь пропала, они ждут в очереди
 // и досылаются, когда связь вернётся, — линия не исчезает. Пролетающие сообщения (живая линия, курсор, лазер) не копим.
-const EPH=['live','cursor','laser','view','rtc','away','snow'],outQ=[];let outBusy=false,outT=0,outBad=false;
+const EPH=['live','cursor','laser','view','rtc','away','snow','au'],outQ=[];let outBusy=false,outT=0,outBad=false;
 const send=op=>{op.from=me;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
@@ -1035,9 +1035,10 @@ const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'img
 function onOp(o){
  if(['init','stroke','erase','pageData','delPage','clear','addPage'].includes(o.t))ntUpd(); // счётчик заметок 📌
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
- if(inkC&&!['live','cursor','laser','view','rtc','away','snow','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
+ if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
  if(o.t==='rtc'){onRtc(o);return}
+ if(o.t==='au'){auIn(o);return}
  if(o.t==='init'&&o.cached){ // сохранённая в браузере копия: показываем сразу, пока идёт свежая с сервера
   if(initDone)return;cacheShown=true;myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
@@ -2418,7 +2419,7 @@ function callUI(){
 const mmss=t=>{const x=Math.max(0,Math.floor(t/1000)),h=Math.floor(x/3600),m=Math.floor(x/60)%60,ss=x%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(ss).padStart(2,'0')};
 function callTime(){
  if(!call.on){call.t0=0;return}
- const c=[...call.peers.values()].filter(p=>p.pc.connectionState==='connected').length;
+ const c=[...call.peers.values()].filter(peerUp).length;
  if(c&&!call.t0)call.t0=Date.now();
  const tm=call.t0?' · '+mmss(Date.now()-call.t0):'';
  $('callst').textContent=(call.peers.size?(c?'На связи'+(c>1?': '+c:''):'Соединяюсь…'):'Ждём собеседника…')+tm;$('callst').title='Длительность звонка'+(call.t0?': '+mmss(Date.now()-call.t0):'');
@@ -2429,7 +2430,7 @@ let ringAC=null,ringLast=0,ringIn=0;
 document.addEventListener('pointerdown',()=>{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{if(!ringAC)ringAC=new AC();if(ringAC.state==='suspended')ringAC.resume()}catch(e){}},true); // звук в браузере можно включить только после касания страницы
 function beep(f,at,dur,vol){const ac=ringAC;if(!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur-.05);g.gain.linearRampToValueAtTime(0,t+dur);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.02)}
 function ringTick(){const now=Date.now();
- if(call.on){ringIn=1;const c=[...call.peers.values()].some(p=>p.pc.connectionState==='connected');if(c)call.rs=0;
+ if(call.on){ringIn=1;const c=[...call.peers.values()].some(peerUp);if(c)call.rs=0;
   if(call.rs&&now-call.rs<60000&&now-ringLast>=4000){ringLast=now;beep(425,0,1,.07)}return}
  if(!call.others.size){ringIn=0;return}
  if(!ringIn)ringIn=now;
@@ -2491,7 +2492,7 @@ function peer(id){
  if(call.peers.has(id))return call.peers.get(id);
  const pol=localStorage.getItem('call-relay')==='1'?'relay':'all'; // для проверки ретранслятора
  const pc=new RTCPeerConnection({iceServers:call.ice||[],iceTransportPolicy:pol});
- const p={pc:pc,polite:me>id,making:false,ignore:false,stream:new MediaStream()};
+ const p={id:id,t0:Date.now(),pc:pc,polite:me>id,making:false,ignore:false,stream:new MediaStream()};
  call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p)callDiag(id,p,'долго соединяется')},15000);
  call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
  pc.onnegotiationneeded=async()=>{try{p.making=true;await pc.setLocalDescription();sig(id,'offer',pc.localDescription)}catch(e){}finally{p.making=false}};
@@ -2548,6 +2549,55 @@ async function callQual(){
    call.heal.push(now);rebuildPeer(id,why)}
  }}
 setInterval(callQual,2000);
+// ---------- запасной звук через доску ----------
+// Если звонок (WebRTC) не соединился за 8 с или оборвался, голос идёт тем же путём, что и записи на доске:
+// микрофон → 8 кГц, μ-law (как в телефоне) → кусочки по ~0,17 с через сервер → у собеседника склеиваются в звук. Работает везде, где работает доска.
+// Как только настоящий звонок соединился и звук пошёл — запасной путь выключается сам.
+const AU={on:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},stopAt:{}};
+const peerUp=p=>p.pc.connectionState==='connected'||(AU.on.has(p.id)&&Date.now()-(AU.rx[p.id]||0)<4000);
+const MU=(()=>{const t=new Float32Array(256);for(let i=0;i<256;i++){const u=~i&255,sg=u&128,e=(u>>4)&7,m=u&15;let v=((m<<3)+132<<e)-132;t[i]=(sg?-v:v)/32768}return t})();
+function muEnc(x){let v=Math.max(-1,Math.min(1,x))*32767|0;const sg=v<0?128:0;if(sg)v=-v;v=Math.min(32635,v)+132;let e=7;for(let m=0x4000;e>0&&!(v&m);m>>=1)e--;return ~(sg|(e<<4)|((v>>(e+3))&15))&255}
+function auWarm(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;AU.ctx=AU.ctx||new AC();if(AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{})}catch(e){}}
+function auCap(on){ // микрофон → кусочки μ-law
+ if(!on){if(AU.proc){try{AU.src.disconnect();AU.proc.disconnect();AU.gain.disconnect()}catch(e){}AU.proc=AU.src=AU.gain=null}return}
+ if(AU.proc||!call.stream||!AU.ctx)return;
+ try{const ac=AU.ctx,src=ac.createMediaStreamSource(call.stream),pr=ac.createScriptProcessor(4096,1,1),g=ac.createGain();g.gain.value=0;
+  const R=ac.sampleRate/8000;let ph=0,acc=0,n=0,out=[];
+  pr.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);let en=0;
+   for(let i=0;i<x.length;i++){acc+=x[i];n++;ph+=1;if(ph>=R){ph-=R;const v=acc/n;out.push(v);en+=v*v;acc=0;n=0}}
+   if(out.length<1300)return;const k=out;out=[];
+   if(!call.on||!call.mic||!AU.on.size||Math.sqrt(en/Math.max(1,k.length))<.003)return; // молчим — ничего не шлём
+   let b='';for(let i=0;i<k.length;i++)b+=String.fromCharCode(muEnc(k[i]*1.4));
+   send({t:'au',d:btoa(b)})};
+  src.connect(pr);pr.connect(g);g.connect(ac.destination);AU.src=src;AU.proc=pr;AU.gain=g}catch(e){}}
+function auIn(o){ // кусочек звука от собеседника
+ if(o.from===me||!call.on)return;
+ if(o.k==='on'){if(o.to===me)auStart(o.from,true);return}
+ if(o.k==='off'){if(o.to===me)auStop(o.from,true);return}
+ if(!AU.on.has(o.from)||typeof o.d!=='string')return;
+ const ac=AU.ctx;if(!ac)return;if(ac.state!=='running')ac.resume().catch(()=>{});
+ let s;try{s=atob(o.d)}catch(e){return}if(!s.length)return;AU.rx[o.from]=Date.now();
+ const ab=ac.createBuffer(1,s.length,8000),ch=ab.getChannelData(0);for(let i=0;i<s.length;i++)ch[i]=MU[s.charCodeAt(i)];
+ const P=AU.play[o.from]||(AU.play[o.from]={t:0}),now=ac.currentTime;
+ if(P.t<now+.03||P.t>now+1)P.t=now+.25; // запас 0,25 с на неровную доставку; отстали больше чем на секунду — догоняем
+ const bs=ac.createBufferSource(),g=ac.createGain(),t=document.getElementById('tile-'+o.from);g.gain.value=t&&t._vol!=null?t._vol/100:1;
+ bs.buffer=ab;bs.connect(g);g.connect(ac.destination);bs.start(P.t);P.t+=ab.duration}
+function auStart(id,remote){
+ if(AU.on.has(id))return;AU.on.add(id);auWarm();auCap(true);
+ if(!remote)send({t:'au',k:'on',to:id});
+ note('Звонок идёт через доску (запасной путь) — звук чуть с задержкой','',4000,'au');
+ try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: au on'+(remote?' (собеседник)':''),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
+ callUI()}
+function auStop(id,remote){if(!AU.on.delete(id))return;delete AU.play[id];delete AU.rx[id];if(!remote&&call.on)send({t:'au',k:'off',to:id});if(!AU.on.size)auCap(false);callUI()}
+function auStopAll(){[...AU.on].forEach(id=>auStop(id,true));auCap(false)}
+setInterval(()=>{ // раз в 2 с: кому нужен запасной путь
+ if(!call.on)return;const now=Date.now();
+ for(const [id,p] of call.peers){
+  const st=p.pc.connectionState,up=st==='connected'&&p.gotA;
+  if(!up&&now-p.t0>8000&&!AU.on.has(id))auStart(id); // 8 с не соединилось (или звук так и не пошёл) — запасной путь
+  if(up&&AU.on.has(id)){if(!AU.stopAt[id])AU.stopAt[id]=now;else if(now-AU.stopAt[id]>6000){delete AU.stopAt[id];auStop(id)}} // настоящий звонок держится 6 с — выключаем запасной
+  else delete AU.stopAt[id]}
+ [...AU.on].forEach(id=>{if(!call.peers.has(id)&&!call.others.has(id))auStop(id,true)})},2000);
 async function onRtc(o){
  if(o.from===me)return;
  if(o.kind==='hello'){call.others.set(o.from,String((o.data&&o.data.label)||'Участник').slice(0,40));
@@ -2666,6 +2716,7 @@ async function callStart(){
   call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
   call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);
   try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
+  auWarm(); // запасной звук через доску: готовим проигрыватель, пока есть нажатие (иначе iPad не даст звук)
   call.on=true;call.mic=true;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
   tile('me','Вы',call.stream,true);
   sig(null,'hello',{label:myLabel()});
@@ -2676,7 +2727,7 @@ async function callStart(){
 }
 function callStop(){
  if(!call.on)return;sig(null,'bye');call.on=false;call.t0=0;
- [...call.peers.keys()].forEach(dropPeer);
+ [...call.peers.keys()].forEach(dropPeer);auStopAll();
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
  if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
  const t=document.getElementById('tile-me');if(t)t.remove();callUI();
