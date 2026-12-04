@@ -171,7 +171,7 @@ body.focus #main{padding:4px;gap:4px}
 #awayb>div.away::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff;flex:none;animation:awp 1.2s ease-in-out infinite}#awayb>div.back{background:#2e7d32}#awayb>div.info{background:var(--panel);color:var(--tx);border:1px solid var(--bd)}
 #awayb button{background:transparent;border:0;color:inherit;font-size:16px;padding:0 4px;line-height:1}
 @keyframes awp{50%{opacity:.25}} /* мигает только точка (дёшево), а не тень всей плашки поверх доски */
-#callctl{display:flex;gap:clamp(4px,calc(var(--tw)*.04),8px);justify-content:center;align-items:center;padding:7px 2px 1px;--cb:clamp(26px,calc((var(--tw) - 24px)/4.2),38px)}
+#callctl{display:flex;gap:clamp(4px,calc(var(--tw)*.04),8px);justify-content:center;align-items:center;padding:7px 2px 1px;--cb:clamp(24px,calc((var(--tw) - 28px)/5.3),38px)}
 /* окно звонка — ровно по ширине видео: заголовок и кнопки ширину не задают, а подстраиваются (иначе справа пустое поле) */
 #callbox:not(.min) #callctl,#callbox:not(.min) #callhd{width:0;min-width:100%;box-sizing:border-box}#callhd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #callctl button{width:var(--cb);height:var(--cb);flex:none;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tx) 8%,var(--panel));border:1px solid var(--bd);color:var(--tx);transition:background .15s,transform .1s}
@@ -300,7 +300,7 @@ body.focus #main{padding:4px;gap:4px}
    <p><b>Android:</b> меню браузера ⋮ → «Установить приложение» или «Добавить на главный экран».</p>
   </details>
  </div>
- <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
 </div>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
  if(errN++<5)try{fetch('/api/log',{method:'POST',body:JSON.stringify({m:String(e.message||'').slice(0,300),l:e.lineno,c:e.colno,s:String(e.error&&e.error.stack||'').slice(0,800),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)})}).catch(function(){})}catch(_){}})</script>
@@ -2508,10 +2508,39 @@ function peer(id){
  tile(id,call.others.get(id)||'Участник',null);callUI();
  return p;
 }
+// ---------- сторож качества звука ----------
+// Бывает: соединение «живое», но голос собеседника с помехами (теряются пакеты, путь через сеть испортился) — раньше помогал только перезаход.
+// Раз в 2 с смотрим статистику входящего звука; если 8 с подряд плохо — сначала ищем новый путь (restartIce), не помогло за 15 с — собираем соединение заново.
+function rebuildPeer(id,why){
+ const p=call.peers.get(id);if(!call.on||!p)return;
+ try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: '+why,u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
+ dropPeer(id);sig(null,'hello',{label:myLabel(),only:id});peer(id)}
+async function callQual(){
+ if(!call.on)return;const now=Date.now();
+ for(const [id,p] of call.peers){
+  if(p.pc.connectionState!=='connected')continue;
+  let st;try{st=await p.pc.getStats()}catch(e){continue}
+  let a=null;st.forEach(r=>{if(r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='audio')a=r});if(!a)continue;
+  const c={rx:a.packetsReceived||0,lost:Math.max(0,a.packetsLost||0),sm:a.totalSamplesReceived||0,cs:a.concealedSamples||0,jit:a.jitter||0},o=p.q;p.q=c;if(!o)continue;
+  const rx=c.rx-o.rx,lost=c.lost-o.lost,sm=c.sm-o.sm,cs=c.cs-o.cs;
+  const micOn=!(call.st&&call.st[id]&&call.st[id].mic===false);
+  let bad=false,why='';
+  if(rx+lost>20&&lost/(rx+lost)>.08){bad=true;why='потери '+Math.round(lost*100/(rx+lost))+'%'}
+  else if(sm>8000&&cs/sm>.15){bad=true;why='заплатки '+Math.round(cs*100/sm)+'%'}
+  else if(c.jit>.15){bad=true;why='дрожание '+Math.round(c.jit*1000)+' мс'}
+  else if(micOn&&p.gotA&&rx===0&&lost===0){bad=true;why='нет звука'}
+  if(rx>0)p.gotA=true;p.bad=bad?(p.bad||0)+1:0;
+  if(p.bad<4)continue; // 8 с подряд плохо
+  if(!p.ir||now-p.ir>60000){p.ir=now;p.bad=0;try{p.pc.restartIce()}catch(e){};continue}
+  if(now-p.ir>15000){ // новый путь не помог — заново, но не чаще 3 раз за 5 мин (если плох сам интернет, пересборка не поможет)
+   call.heal=(call.heal||[]).filter(t=>now-t<300000);if(call.heal.length>=3)continue;
+   call.heal.push(now);rebuildPeer(id,why)}
+ }}
+setInterval(callQual,2000);
 async function onRtc(o){
  if(o.from===me)return;
  if(o.kind==='hello'){call.others.set(o.from,String((o.data&&o.data.label)||'Участник').slice(0,40));
-  if(call.on){const q=call.peers.get(o.from);if(!(o.data&&o.data.rejoin&&q&&q.pc.connectionState==='connected')){dropPeer(o.from);peer(o.from)}setTimeout(callSt,800)}callUI();return}
+  if(call.on){const q=call.peers.get(o.from);if(!(o.data&&(o.data.rejoin||(o.data.only&&o.data.only!==me))&&q&&q.pc.connectionState==='connected')){dropPeer(o.from);peer(o.from)}setTimeout(callSt,800)}callUI();return}
  if(o.kind==='bye'){call.others.delete(o.from);dropPeer(o.from);return}
  if(o.kind==='st'){call.st=call.st||{};call.st[o.from]=o.data||{};const t=document.getElementById('tile-'+o.from);if(t)t.querySelector('.mu').hidden=(o.data||{}).mic!==false;return}
  if(!call.on||o.to!==me)return;
@@ -2657,6 +2686,7 @@ $('callb').onclick=()=>call.on?callStop():callStart();
 const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam})}; // собеседники видят, что у меня выключен микрофон
 $('micb').onclick=()=>{call.mic=!call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
+$('cfix').onclick=()=>{if(!call.on)return;const ids=[...call.peers.keys()];if(!ids.length)return;ids.forEach(id=>rebuildPeer(id,'кнопка ↻'));note('Переподключаю звук…','',2500,'cfix')};
 $('clay').onclick=()=>{const b=$('callbox');b.classList.toggle('row');try{localStorage.setItem('callRow',b.classList.contains('row')?'1':'0')}catch(e){}callUI();window.dispatchEvent(new Event('resize'))};
 try{if(localStorage.getItem('callRow')==='1')$('callbox').classList.add('row')}catch(e){}
 $('camb').onclick=camToggle;
