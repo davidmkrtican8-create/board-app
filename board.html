@@ -314,7 +314,7 @@ const isTeacher=window.self!==window.top;let initDone=false;
 const ME=(new URLSearchParams(location.search).get('u')||'').replace(/[^a-z0-9]/g,'').slice(0,32); // ученик на доске группы: его id (кабинет и подпись — его)
 addEventListener('hashchange',()=>{const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))openPage(hp)});
 let pages=[],folders=[],strokes={},images={},page=null,live={},color='#1a1a1a',bg='grid',cur=null,lastEmit=0,mine=[],redo=[];
-let cw=1,ch=1,dpr=1,view={x:0,y:0,s:1},gest=null,pan=null,space=false,holdT=0,holdA=null,lastP=[0,0],editImg=null,editStroke=null,jump=null,fingerPan=false;
+let cw=1,ch=1,dpr=1,view={x:0,y:0,s:1},gest=null,pan=null,space=false,holdT=0,holdA=null,holdAt=0,lastP=[0,0],editImg=null,editStroke=null,jump=null,fingerPan=false;
 let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eraseT=0,peersTxt='',msel=null; // msel — выделение рамкой: {ids,imgs,box}
 let lastTap=null,penUpT=-1e9,curPid=null,curPen=false,curT0=0,curX=0,curY=0,curTr=0,viewOnly=false,dark=false,penSeen=(()=>{try{return localStorage.getItem('penSeen')==='1'}catch(e){return false}})(),myName=null,ptr=null,curTool='pen',lastCur=0,lastCurP=[-9,-9];
 const views={},imgEl={},ptrs=new Map(),cursors={};
@@ -734,7 +734,7 @@ function syncVsb(){const b=$('vsb');if(!b)return;const vh=ch/view.s,tot=totH+2*P
  if(vh>=tot-2){if(!b.hidden)b.hidden=true;return}if(b.hidden)b.hidden=false;
  const g=vsbGeo(),p=Math.max(0,Math.min(1,(view.y+PM)/g.span)),t=$('vsbt');t.style.height=g.th+'px';t.style.top=(p*(g.H-g.th))+'px'}
 (function(){const b=$('vsb'),t=$('vsbt');let drag=null;
- const setY=y=>{view.y=y;redraw();userView()};
+ const setY=y=>{view.y=y;viewMoved();userView()}; // как прокрутка колесом: сдвиг готовой картинки раз за кадр, полная перерисовка — после остановки (на iPad ползунок лагал)
  // листаем только за сам ползунок (зажать и тянуть); щелчок по пустой дорожке проходит на доску
  t.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();const g=vsbGeo();
   drag={y:e.clientY,v:view.y,k:g.span/Math.max(1,g.H-g.th)};b.classList.add('on');try{t.setPointerCapture(e.pointerId)}catch(err){}});
@@ -1203,6 +1203,39 @@ function recognize(flat){
  if(v.length>=5&&v.length<=8){const r=nicePoly(v);if(r)return r}
  return ellipseFit(P,a,b,c,d,.14);
 }
+// перо держат в конце линии — на iPad там остаются дрожание и маленький «крючок» (перо чуть съезжает при нажиме); то же бывает в начале.
+// Отрезаем их, иначе линия выходит «кривой», а у фигуры появляется лишний угол (жалоба: «ровные фигуры с iPad через раз»)
+function trimEnds(flat){
+ const P=[];for(let i=0;i<flat.length;i+=2)P.push([flat[i],flat[i+1]]);
+ if(P.length<8)return flat;
+ let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);
+ const still=6/view.s,hook=Math.min(.07*L,22/view.s);
+ const cut=Q=>{ // Q — точки от края внутрь
+  let k=0;while(k<Q.length-6&&Math.hypot(Q[k+1][0]-Q[0][0],Q[k+1][1]-Q[0][1])<still)k++; // топтание на месте
+  let j=k,acc=0;while(j<Q.length-6&&acc<hook){acc+=Math.hypot(Q[j+1][0]-Q[j][0],Q[j+1][1]-Q[j][1]);j++}
+  let m=j,acc2=0;while(m<Q.length-2&&acc2<hook*2){acc2+=Math.hypot(Q[m+1][0]-Q[m][0],Q[m+1][1]-Q[m][1]);m++}
+  if(acc>0&&acc2>0){const a1=Math.atan2(Q[j][1]-Q[k][1],Q[j][0]-Q[k][0]),a2=Math.atan2(Q[m][1]-Q[j][1],Q[m][0]-Q[j][0]);
+   let d=Math.abs(a1-a2);if(d>Math.PI)d=2*Math.PI-d;
+   if(d>50*DEG)return j} // хвостик повёрнут к линии больше чем на 50° — это «крючок»
+  return k};
+ const e=cut(P.slice().reverse()),b=cut(P),R=P.slice(b,P.length-e);
+ return R.length>=6?R.flat():flat;
+}
+// запасной вариант: перо держали нарочно — значит, фигура нужна; допуски мягче, чем при обычном распознавании
+function recognizeLoose(flat){
+ const P=[];for(let i=0;i<flat.length;i+=2)P.push([flat[i],flat[i+1]]);
+ if(P.length<6)return null;
+ let L=0,a=1e12,b=1e12,c=-1e12,d=-1e12;
+ P.forEach((q,i)=>{if(i)L+=Math.hypot(q[0]-P[i-1][0],q[1]-P[i-1][1]);a=Math.min(a,q[0]);c=Math.max(c,q[0]);b=Math.min(b,q[1]);d=Math.max(d,q[1])});
+ const D=Math.hypot(c-a,d-b);if(D<16/view.s)return null;
+ const f=P[0],l=P[P.length-1],gap=Math.hypot(l[0]-f[0],l[1]-f[1]);
+ if(gap>.5*D){let dev=0;P.forEach(q=>{dev=Math.max(dev,segDist(q,f,l))});
+  if(dev>.2*gap)return null;let x0=f[0],y0=f[1],x1=l[0],y1=l[1];
+  if(Math.abs(y1-y0)<.09*gap){y0=y1=(y0+y1)/2}else if(Math.abs(x1-x0)<.09*gap){x0=x1=(x0+x1)/2}
+  return{k:'line',pts:[x0,y0,x1,y1]}}
+ if(gap>.4*L)return null;
+ return ellipseFit(P,a,b,c,d,.22);
+}
 // ---------- доводка многоугольников до «школьных» фигур ----------
 const DEG=Math.PI/180,AT=14*DEG; // допуск по углам
 const V=(a,b)=>[b[0]-a[0],b[1]-a[1]],LEN=u=>Math.hypot(u[0],u[1]),DIR=t=>[Math.cos(t),Math.sin(t)];
@@ -1337,7 +1370,7 @@ function adjust(p){ // после привязки фигуру можно тя�
 }
 function snapNow(){
  if(!cur||cur.k!=='pen'||cur.erasing||cur.mv||cur.mvs)return;
- const r=recognize(cur.pts);if(!r)return;
+ const tp=trimEnds(cur.pts),r=recognize(tp)||recognizeLoose(tp);if(!r)return;
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
  cur.base={k:cur.k,pts:q.slice(),p:bp,a:cur.a};redraw();
@@ -1651,7 +1684,7 @@ cv.addEventListener('pointermove',e=>{
    x=r2(cur.pts[0]+(dx<0?-m:m));y=r2(cur.pts[1]+(dy<0?-m*R:m*R))}
   cur.pts[2]=x;cur.pts[3]=y}
  lastP=pos(e);
- if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>9){holdA=[e.clientX,e.clientY];clearTimeout(holdT);holdT=setTimeout(snapNow,480)}}
+ if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>9){holdA=[e.clientX,e.clientY];holdAt=performance.now();clearTimeout(holdT);holdT=setTimeout(snapNow,e.pointerType==='pen'?400:480)}}
  rd(cur.k==='pen'&&!cur.nofast&&!cur.snapped?true:undefined);const n=Date.now(); // перо: дорисовываем только новый кусочек линии (penFast)
  if(n-lastEmit>35){lastEmit=n;const inc=cur.k==='pen'||cur.k==='hl'||cur.k==='ers';
   // перо/маркер/ластик: шлём только новые точки (и иногда всю линию — на случай потерянного сообщения)
@@ -1664,6 +1697,9 @@ function end(e){
  if(e.pointerType==='touch'){ptrs.delete(e.pointerId);if(ptrs.size<2)gest=null}
  if(pan&&pan.id===e.pointerId){pan=null;setCursor();return}
  if(cur&&curPid!==null&&e.pointerId!==curPid)return; // ладонь оторвалась — линию пера не обрываем
+ // iPad сам перехватывает долгое нажатие стилусом (~0,5 с) и обрывает линию (pointercancel) — как раз когда держат перо ради ровной фигуры.
+ // Перо уже стояло на месте 0,25 с — значит, фигуру и хотели: выпрямляем, а не бросаем линию как есть
+ if(e.type==='pointercancel'&&cur&&cur.k==='pen'&&!cur.snapped&&S.snap&&holdA&&performance.now()-holdAt>=250)snapNow();
  clearTimeout(holdT);if(!cur)return;const s=cur;cur=null;curPid=null;if(s._eb)edDone(s._eb,s._ep);if(s.erasing){flushErase();if(s.gone&&s.gone.length){mine.push({page:page,dels:s.gone});redo=[]}return}
  if(s.mvs){const sk=(strokes[page]||{})[s.mvs];if(sk)send({t:'strokeset',page:page,id:s.mvs,pts:sk.pts});return}
  if(s.mq){const q=s.mq;if((Math.abs(q[2]-q[0])+Math.abs(q[3]-q[1]))*view.s<8&&!lassoPoly(s))msel=null;else mselPick(q,lassoPoly(s));redraw();return}
