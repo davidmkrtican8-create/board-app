@@ -243,7 +243,9 @@ function ownTurn() {
   const user = (Math.floor(Date.now() / 1000) + 12 * 3600) + ':board';
   const credential = crypto.createHmac('sha1', s).update(user).digest('base64');
   return [{ urls: ['stun:' + h + ':3478'] },
-    { urls: ['turn:' + h + ':3478?transport=udp', 'turn:' + h + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }];
+    { urls: ['turn:' + h + ':3478?transport=udp', 'turn:' + h + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }]
+    // второй TURN на отдельном адресе и порту 443 (как у сайтов): проходит в сетях, где закрыты 3478/5349 (TURN_443 = IP или имя, тот же секрет)
+    .concat(process.env.TURN_443 ? [{ urls: ['turn:' + process.env.TURN_443 + ':443?transport=udp', 'turn:' + process.env.TURN_443 + ':443?transport=tcp'], username: user, credential }] : []);
 }
 async function iceServers() {
   const own = ownTurn();
