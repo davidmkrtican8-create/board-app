@@ -86,7 +86,7 @@ if bad:
 else:
     PERMFIX = None
 # звонки не соединяются (страница пишет в журнал call-heal: diag …) — если за 5 минут у двух и больше людей, сообщаем
-diag = [l for l in sh("journalctl -u board --since '-5 min' --no-pager | grep 'call-heal: diag'").splitlines() if 'соедин' in l]
+diag = [l for l in sh("journalctl -u board --since '-5 min' --no-pager | grep 'call-heal: diag'").splitlines() if 'соедин' in l and 'ice=closed' not in l]  # ice=closed — соединение уже закрыли сами (↻, конец звонка), это не сбой
 P['calls'] = (f'🟠 Звонки не соединяются: за 5 минут {len(diag)} раз(а). Пример:\n' + diag[-1].split('call-heal: diag', 1)[1][:300]) if len(diag) >= 2 else None
 
 # ---------- ошибки у пользователей (страницы присылают их на сервер) ----------
