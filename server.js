@@ -1819,6 +1819,7 @@ http.createServer((req, res) => {
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
       const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
+      cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
       cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов)
       r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());

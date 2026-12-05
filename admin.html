@@ -1540,7 +1540,7 @@ async function start(){
  if(n===0&&b&&b.data.index.students.length){
   if(confirm('На сервере пусто (так бывает после обновления файлов на GitHub). Вернуть учеников и доски из автокопии от '+fmt(b.t)+'?'))return restore(b);
   $('bkst').textContent='Есть автокопия от '+fmt(b.t)+' (кнопка «Восстановить из автокопии»)';
- }else await makeBackup();
+ }else setTimeout(makeBackup,3*60e3); // первую копию — через 3 мин: десятки МБ не должны мешать открыть доску
  setInterval(makeBackup,15*60e3); // раз в 15 минут и только в открытой вкладке
 }
 const tt=setInterval(()=>{if(!$('app').hidden){clearInterval(tt);start()}},700);

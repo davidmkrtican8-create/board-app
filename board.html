@@ -1084,15 +1084,16 @@ function onOp(o){
  if(o.t==='title'&&o.id===page&&document.activeElement!==$('title'))$('title').value=o.title;
 }
 // поток событий доски. Если за 7 с лист не пришёл (некоторые сети/фильтры задерживают сжатый поток) — переподключаемся без сжатия и запоминаем это на устройстве
-let esBad=0,es=null,noGz=(()=>{try{return localStorage.getItem('sseNoGz')==='1'}catch(e){return false}})();
+let esBad=0,es=null,esHi=false,noGz=(()=>{try{return Date.now()-(+localStorage.getItem('sseNoGz2')||0)<864e5}catch(e){return false}})(); // без сжатия — только сутки, потом снова пробуем сжатый поток
 function connectES(){
  if(es)try{es.close()}catch(e){}
  es=new EventSource('/api/'+room+'/events?c='+me+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
- es.onmessage=e=>{let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
+ esHi=false;es.addEventListener('hi',()=>{esHi=true});
+ es.onmessage=e=>{esHi=true;let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
   if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}onOp(o)};
  es.onerror=()=>{$('st').textContent='Переподключение…'};
  es.onopen=()=>{clearTimeout(outT);flushQ()}; // связь вернулась — сразу досылаем то, что не ушло
- if(!noGz)setTimeout(()=>{if(initDone||noGz)return;noGz=true;try{localStorage.setItem('sseNoGz','1')}catch(e){}
+ if(!noGz)setTimeout(()=>{if(initDone||noGz||esHi)return;noGz=true;try{localStorage.setItem('sseNoGz2',String(Date.now()));localStorage.removeItem('sseNoGz')}catch(e){}
   try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'sse-nogz-fallback',u:navigator.userAgent,p:location.pathname}))}catch(e){}
   connectES()},7000);
 }
