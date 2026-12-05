@@ -316,7 +316,8 @@ addEventListener('hashchange',()=>{const hp=(location.hash.match(/^#p=([\w-]+)$/
 let pages=[],folders=[],strokes={},images={},page=null,live={},color='#1a1a1a',bg='grid',cur=null,lastEmit=0,mine=[],redo=[];
 let cw=1,ch=1,dpr=1,view={x:0,y:0,s:1},gest=null,pan=null,space=false,holdT=0,holdA=null,holdAt=0,lastP=[0,0],editImg=null,editStroke=null,jump=null,fingerPan=false;
 let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eraseT=0,peersTxt='',msel=null; // msel — выделение рамкой: {ids,imgs,box}
-let lastTap=null,penUpT=-1e9,curPid=null,curPen=false,curT0=0,curX=0,curY=0,curTr=0,viewOnly=false,dark=false,penSeen=(()=>{try{return localStorage.getItem('penSeen')==='1'}catch(e){return false}})(),myName=null,ptr=null,curTool='pen',lastCur=0,lastCurP=[-9,-9];
+const PEN_KEEP=10*60e3; // стилус писал меньше 10 мин назад — палец только листает; дольше (стилус сел, его убрали) — палец снова пишет
+let lastTap=null,penUpT=-1e9,curPid=null,curPen=false,curT0=0,curX=0,curY=0,curTr=0,viewOnly=false,dark=false,penT=(()=>{try{return +localStorage.getItem('penT')||0}catch(e){return 0}})(),penSeen=Date.now()-penT<PEN_KEEP,myName=null,ptr=null,curTool='pen',lastCur=0,lastCurP=[-9,-9];
 const views={},imgEl={},ptrs=new Map(),cursors={};
 const $=i=>document.getElementById(i),tool=()=>curTool;
 const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
@@ -1497,9 +1498,10 @@ cv.addEventListener('pointerdown',e=>{
  if(mvBtn){midHeld=e.pointerId;lastPenT=performance.now()} // пока тянут нижней кнопкой, драйвер присылает «мышь», а не перо: следующее нажатие (внутри рамки) — тоже стилус
  let tbWas=false;if(tbox&&e.target===cv){closeText();tbWas=true} // щелчок мимо текста — только закончить ввод (без точки)
  try{cv.setPointerCapture(e.pointerId)}catch(_){}
- if(e.pointerType==='pen'){if(!penSeen){penSeen=true;try{localStorage.setItem('penSeen','1')}catch(_){}} // запоминаем: на этом планшете есть стилус
+ if(e.pointerType==='pen'){const n=Date.now();if(!penSeen||n-penT>30e3){penT=n;try{localStorage.setItem('penT',String(n));localStorage.removeItem('penSeen')}catch(_){}}penSeen=true;fpUI(); // запоминаем: на этом планшете пишут стилусом
   if(pan&&pan.touch)pan=null;ptrs.clear();gest=null} // ладонь (одним или двумя местами) начала двигать или приближать доску, а потом коснулось перо — доску больше не двигаем
  if(e.pointerType==='touch'){
+  if(penSeen&&Date.now()-penT>PEN_KEEP){penSeen=false;fpUI()} // стилусом давно не пишут — палец снова рисует
   if(cur&&curPen&&cur.mv&&performance.now()-lastPenT>1500)end({pointerId:curPid,pointerType:'pen',clientX:curX,clientY:curY}); // перенос картинки стилусом «завис» (iPad не прислал отрыв пера) — заканчиваем его, иначе палец не листает
   if(cur&&curPen)return; // пока пишет стилус, касания ладони и пальцев не считаем
   const narrow=e.width>0&&e.width<=40&&e.height>0&&e.height<=40; // кончик пальца, а не ладонь
@@ -3353,9 +3355,11 @@ $('zfit').onclick=()=>{fit()};
 if(window.visualViewport)window.visualViewport.addEventListener('resize',chkZoom);
 $('newt').onclick=()=>{if(!jump)return;view.y=jump.y-40;$('newt').hidden=true;jump=null;redraw()};
 if(!isTeacher)['clr','delp'].forEach(v=>{const o=$('fm').querySelector('[value='+v+']');if(o)o.remove()}); // ученик не видит «Очистить» и «Удалить»
-if(navigator.maxTouchPoints>0){$('fp').hidden=false;const fpT=()=>{$('fp').textContent='Палец: '+(fingerPan?'листает':'рисует')};
+if(navigator.maxTouchPoints>0){$('fp').hidden=false;const fpT=fpUI;
  try{fingerPan=localStorage.getItem('fingerPan')==='1'}catch(_){}fpT(); // выбор запоминается на этом устройстве
- $('fp').onclick=()=>{fingerPan=!fingerPan;try{localStorage.setItem('fingerPan',fingerPan?'1':'0')}catch(_){}fpT()}}
+ $('fp').onclick=()=>{if(penSeen&&!fingerPan){penSeen=false;penT=0;try{localStorage.removeItem('penT')}catch(_){}fpT();return} // палец листал из-за стилуса — нажали: палец снова рисует
+  fingerPan=!fingerPan;try{localStorage.setItem('fingerPan',fingerPan?'1':'0')}catch(_){}fpT()}}
+function fpUI(){const b=$('fp');if(b&&!b.hidden)b.textContent='Палец: '+(fingerPan||penSeen?'листает':'рисует')}
 // настройки
 $('gear').onclick=()=>{$('set').hidden=!$('set').hidden;if($('set').hidden)hkStop();else micList()};
 // ---------- горячие клавиши: каждый настраивает под себя (хранятся в этом браузере) ----------
