@@ -90,6 +90,7 @@ body.sideon #side{display:flex!important}
 body.focus #bar>*:not(.keep){display:none}
 body.focus #main{padding:4px;gap:4px}
 #edone,#newt,#vbadge,#zfit{position:absolute;z-index:3;background:var(--ac);color:#fff;border-color:var(--ac);box-shadow:0 2px 10px rgba(0,0,0,.3)}
+#erot{position:absolute;z-index:3;background:var(--panel);color:var(--tx);border-color:var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.2)}#erot[hidden]{display:none}
 #ecopy{position:absolute;z-index:3;background:var(--panel);color:var(--tx);border-color:var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.2)}#ecopy[hidden]{display:none}
 #edel{position:absolute;z-index:3;background:#d32f2f;color:#fff;border-color:#d32f2f;box-shadow:0 2px 10px rgba(0,0,0,.3)}
 #newt{left:50%;bottom:14px;transform:translateX(-50%)}
@@ -302,7 +303,7 @@ body.focus #main{padding:4px;gap:4px}
    <p><b>Android:</b> меню браузера ⋮ → «Установить приложение» или «Добавить на главный экран».</p>
   </details>
  </div>
- <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
 </div>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
  if(errN++<5)try{fetch('/api/log',{method:'POST',body:JSON.stringify({m:String(e.message||'').slice(0,300),l:e.lineno,c:e.colno,s:String(e.error&&e.error.stack||'').slice(0,800),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)})}).catch(function(){})}catch(_){}})</script>
@@ -680,16 +681,36 @@ function placeDone(){ // кнопка «Готово» рядом с редак�
  if(g)rc=[g.x,g.y,g.x+g.w,g.y+g.h];
  else{const sk=editStroke&&(strokes[page]||{})[editStroke];if(sk)rc=strokeBox(sk)}
  if(!rc&&msel)rc=msel.box;
- const dl=$('edel'),cp=$('ecopy');
- if(!rc){b.hidden=true;dl.hidden=true;cp.hidden=true;return}
+ const dl=$('edel'),cp=$('ecopy'),ro=$('erot');
+ if(!rc){b.hidden=true;dl.hidden=true;cp.hidden=true;ro.hidden=true;return}
+ ro.hidden=!g||viewOnly; // повернуть — только одну картинку
  cp.hidden=false;
  b.hidden=false;dl.hidden=viewOnly;const s=view.s;
  let x=(rc[2]-view.x)*s-b.offsetWidth,y=(rc[3]-view.y)*s+8;
  x=Math.max(6,Math.min(cw-b.offsetWidth-6,x));y=Math.max(6,Math.min(ch-b.offsetHeight-6,y));
  b.style.left=x+'px';b.style.top=y+'px';
  let lx=x;if(!dl.hidden){lx=Math.max(6,x-dl.offsetWidth-8);dl.style.left=lx+'px';dl.style.top=y+'px'}
- cp.style.left=Math.max(6,lx-cp.offsetWidth-8)+'px';cp.style.top=y+'px';
+ const cx=Math.max(6,lx-cp.offsetWidth-8);cp.style.left=cx+'px';cp.style.top=y+'px';
+ if(!ro.hidden){const rx=cx-ro.offsetWidth-8;if(rx>=6){ro.style.left=rx+'px';ro.style.top=y+'px'}else{ro.style.left=cx+'px';ro.style.top=Math.min(ch-ro.offsetHeight-6,y+b.offsetHeight+8)+'px'}} // слева нет места (узкая доска) — строкой ниже
 }
+// поворот картинки на 90° по часовой: перерисовываем её повёрнутой и заменяем (центр на месте); Ctrl+Z — вернуть как было
+function imgPut(pg,id,v){(images[pg]=images[pg]||{})[id]=Object.assign({},v);send({t:'image',page:pg,img:Object.assign({id},v)});if(inkC)inkC.key=null}
+let rotBusy=false;
+async function rotImg(){
+ const pg=page,id=editImg,g=id&&(images[pg]||{})[id];if(!g||viewOnly||rotBusy)return;rotBusy=true;
+ try{
+  const im=await new Promise((ok,no)=>{const m=new Image();m.onload=()=>ok(m);m.onerror=no;m.src=g.src});
+  const W=im.naturalWidth||im.width,H=im.naturalHeight||im.height,sc=Math.min(1,1400/Math.max(W,H)),w=Math.round(W*sc),h=Math.round(H*sc);
+  const c=document.createElement('canvas');c.width=h;c.height=w;const x2=c.getContext('2d');x2.fillStyle='#fff';x2.fillRect(0,0,h,w);
+  x2.translate(h,0);x2.rotate(Math.PI/2);x2.drawImage(im,0,0,w,h);
+  const pn=c.toDataURL('image/png'),jp=c.toDataURL('image/jpeg',.86);let src=pn.length<=jp.length*1.3?pn:jp;
+  if(src.length>880000)src=c.toDataURL('image/jpeg',.7);
+  if(src.length>880000){note('Картинка слишком большая для поворота','',3000,'rot');return}
+  if(page!==pg||!(images[pg]||{})[id])return;
+  const b={src:g.src,x:g.x,y:g.y,w:g.w,h:g.h},cx=g.x+g.w/2,cy=g.y+g.h/2;
+  imgPut(pg,id,{src,x:r2(cx-g.h/2),y:r2(cy-g.w/2),w:r2(g.h),h:r2(g.w)});
+  mine.push({page:pg,rimg:{id,b}});redo=[];editImg=id;redraw();
+ }catch(e){note('Не получилось повернуть картинку','',3000,'rot')}finally{rotBusy=false}}
 function rotHandle(sk){ // где ручка поворота: над рамкой (или под ней, если сверху нет места)
  if(!canRot(sk)||viewOnly)return null;
  const bb=strokeBox(sk),x=(bb[0]+bb[2])/2,up=bb[1]-30/view.s;
@@ -2043,6 +2064,7 @@ function popPage(a){for(let i=a.length-1;i>=0;i--)if(a[i].page===page)return a.s
 function undo(){
  for(let m;(m=popPage(mine));){ // если объект уже стёр кто-то другой — эту запись пропускаем и отменяем следующее действие, а не «молчим»
   if(m.edit){if(edApply(m.page,m.edit.b)){redo.push({page:m.page,edit:{b:m.edit.a,a:m.edit.b}});redraw();return}continue}
+  if(m.rimg){const g=(images[m.page]||{})[m.rimg.id];if(!g)continue;const now={src:g.src,x:g.x,y:g.y,w:g.w,h:g.h};imgPut(m.page,m.rimg.id,m.rimg.b);redo.push({page:m.page,rimg:{id:m.rimg.id,b:now}});redraw();return} // поворот картинки
   if(m.dels){m.dels.forEach(d=>restoreObj(m.page,d));redo.push({page:m.page,redels:m.dels});redraw();return} // вернуть стёртое ластиком
   if(m.del){restoreObj(m.page,m.del);redo.push({page:m.page,id:m.id,redel:m.del});redraw();return} // вернуть удалённое
   const o=(strokes[m.page]||{})[m.id],g=(images[m.page]||{})[m.id];
@@ -2054,6 +2076,7 @@ function undo(){
 function redoAct(){
  for(let r;(r=popPage(redo));){
   if(r.edit){if(edApply(r.page,r.edit.b)){mine.push({page:r.page,edit:{b:r.edit.a,a:r.edit.b}});redraw();return}continue}
+  if(r.rimg){const g=(images[r.page]||{})[r.rimg.id];if(!g)continue;const now={src:g.src,x:g.x,y:g.y,w:g.w,h:g.h};imgPut(r.page,r.rimg.id,r.rimg.b);mine.push({page:r.page,rimg:{id:r.rimg.id,b:now}});redraw();return}
   if(r.redels){const ids=r.redels.map(d=>d.id);ids.forEach(id=>{if(strokes[r.page])delete strokes[r.page][id];if(images[r.page])delete images[r.page][id]});send({t:'erase',page:r.page,ids:ids});mine.push({page:r.page,dels:r.redels});redraw();return}
   if(r.redel){if(strokes[r.page])delete strokes[r.page][r.id];if(images[r.page])delete images[r.page][r.id];send({t:'erase',page:r.page,id:r.id});mine.push({page:r.page,id:r.id,del:r.redel});redraw();return}
   if(r.stroke){(strokes[r.page]=strokes[r.page]||{})[r.id]=r.stroke;send({t:'stroke',page:r.page,stroke:clean(Object.assign({id:r.id},r.stroke))})}
@@ -3403,6 +3426,7 @@ function setColor(c){ // выбрать цвет пера (из быстрых �
   m.append(g,own);m.hidden=false;
   m.style.top=(pb.offsetTop+pb.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(pb.offsetLeft-100,$('main').clientWidth-m.offsetWidth-10))+'px'};
  document.addEventListener('pointerdown',e=>{const m=$('palp');if(!m.hidden&&!m.contains(e.target)&&e.target!==pb)m.hidden=true},true)}
+$('erot').onclick=()=>rotImg();
 $('edone').onclick=()=>{editImg=null;editStroke=null;msel=null;redraw()};
 $('edel').onclick=()=>{delSel()};
 $('ecopy').onclick=()=>{copySel()};
