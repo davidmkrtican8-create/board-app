@@ -897,24 +897,43 @@ $('del').onclick=async()=>{if(!cur)return;const s=students.filter(x=>x.id===cur)
 $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;max-height:50vh;overflow:auto'});
  const fi=el('input',{type:'file',accept:'application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif',multiple:true,hidden:true}),er=el('div',{className:'err',style:'min-height:18px;font-size:13px'});
  const add=el('button',{className:'pri',textContent:'+ Добавить PDF или фото',onclick:()=>fi.click()});
- d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Формулы, таблицы, памятки — всё, что ученику полезно держать под рукой. Все ваши ученики увидят эти файлы в своём кабинете и на доске (меню «⋯» → «Справочные материалы»). Файл — до 30 МБ.'}),box,er,
+ const nmOf=id=>{const x=students.find(y=>y.id===id);return x?(x.type==='group'?'👥 ':'')+x.name:null};
+ // кому добавлять новые файлы: по умолчанию — ученик, открытый сейчас в кабинете
+ const who=el('select',{style:'width:auto;max-width:100%'});who.append(el('option',{value:'',textContent:'Всем ученикам'}));
+ students.forEach(x=>who.append(el('option',{value:x.id,textContent:(x.type==='group'?'👥 ':'')+x.name})));who.value=cur&&students.some(x=>x.id===cur)?cur:'';
+ d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Формулы, таблицы, памятки. Ученик видит в своём кабинете и на доске («⋯» → «Справочные материалы») только то, что дано ему (или его группе, или всем). Файл — до 30 МБ.'}),
+  el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:14px'},el('span',{textContent:'Новые файлы — для:'}),who),box,er,
   el('div',{className:'row',style:'border:0;justify-content:space-between;gap:8px'},add,el('button',{textContent:'Закрыть',onclick:d.close})),fi);
  const call=async o=>{const r=await api('/api/admin/ref',o?{method:'POST',body:JSON.stringify(o)}:{});const j=r.ok?await r.json().catch(()=>null):null;if(!j){er.textContent=r.status===413?'Файл слишком большой':'Не получилось — проверьте интернет';return null}if(j.error){er.textContent=j.error;return null}er.textContent='';return j};
  const kb=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' МБ':Math.max(1,Math.round(n/1024))+' КБ';
- const draw=L=>{box.replaceChildren();if(!L)return;if(!L.length){box.append(el('div',{className:'mut',textContent:'Пока ничего нет. Нажмите «+ Добавить PDF или фото».'}));return}
-  L.forEach((x,i)=>box.append(el('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--bd,#ddd);border-radius:10px'},
-   el('a',{href:x.url,target:'_blank',rel:'noopener',style:'flex:1;min-width:150px;font-weight:600;color:inherit',textContent:(x.ext==='pdf'?'📄 ':'🖼 ')+x.name}),
-   el('span',{className:'mut',style:'font-size:12px',textContent:kb(x.size)}),
-   i?el('button',{textContent:'↑',title:'Выше в списке',onclick:async()=>draw(await call({t:'up',id:x.id}))}):'',
-   el('button',{textContent:'✏️',title:'Переименовать',onclick:async()=>{const n=prompt('Название материала:',x.name);if(!n||!n.trim())return;draw(await call({t:'ren',id:x.id,name:n.trim()}))}}),
-   el('button',{textContent:'Удалить',style:'color:#d32f2f',onclick:async()=>{if(!confirm('Удалить «'+x.name+'»? Ученики больше не увидят этот файл.'))return;draw(await call({t:'del',id:x.id}))}}))))};
- fi.onchange=async()=>{const fs=[...fi.files];fi.value='';let L=null;
+ const toTxt=x=>!x.to?'👥 всем ученикам':!x.to.length?'никому (скрыт)':x.to.map(nmOf).filter(Boolean).join(', ')||'никому (скрыт)';
+ const pickTo=(x,row)=>{ // кому показывать: «всем» или отмеченные ученики и группы
+  const old=row.querySelector('.tob');if(old){old.remove();return}
+  const all=el('input',{type:'checkbox',checked:!x.to});all.style.cssText='width:18px;height:18px;margin:0;flex:none';
+  const cbs=students.map(s=>{const c=el('input',{type:'checkbox',checked:!!x.to&&x.to.includes(s.id),disabled:!x.to});c.style.cssText='width:18px;height:18px;margin:0;flex:none';c.dataset.id=s.id;return[c,s]});
+  all.onchange=()=>cbs.forEach(([c])=>{c.disabled=all.checked});
+  const lab=(c,t)=>el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer;width:auto;font-size:14px'},c,el('span',{textContent:t}));
+  const pane=el('div',{className:'tob',style:'flex-basis:100%;display:flex;flex-direction:column;gap:6px;padding:8px 4px 2px;border-top:1px dashed var(--bd,#ddd);margin-top:4px'},
+   lab(all,'Всем ученикам'),el('div',{style:'display:flex;flex-direction:column;gap:6px;max-height:30vh;overflow:auto;padding-left:6px'},...cbs.map(([c,s])=>lab(c,(s.type==='group'?'👥 ':'')+s.name))),
+   el('div',{style:'display:flex;gap:8px'},el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>draw(await call({t:'to',id:x.id,to:all.checked?null:cbs.filter(([c])=>c.checked).map(([c])=>c.dataset.id)}))}),
+    el('button',{textContent:'Отмена',onclick:()=>pane.remove()})));
+  row.append(pane)};
+ const draw=L=>{if(!L)return;box.replaceChildren();if(!L.length){box.append(el('div',{className:'mut',textContent:'Пока ничего нет. Нажмите «+ Добавить PDF или фото».'}));return}
+  L.forEach((x,i)=>{const row=el('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--bd,#ddd);border-radius:10px'});
+   row.append(el('div',{style:'flex:1;min-width:150px'},el('a',{href:x.url,target:'_blank',rel:'noopener',style:'font-weight:600;color:inherit',textContent:(x.ext==='pdf'?'📄 ':'🖼 ')+x.name}),
+     el('div',{className:'mut',style:'font-size:12.5px',textContent:'Кому: '+toTxt(x)+' · '+kb(x.size)})),
+    el('button',{textContent:'Кому…',title:'Кому показывать этот файл',onclick:()=>pickTo(x,row)}),
+    i?el('button',{textContent:'↑',title:'Выше в списке',onclick:async()=>draw(await call({t:'up',id:x.id}))}):'',
+    el('button',{textContent:'✏️',title:'Переименовать',onclick:async()=>{const n=prompt('Название материала:',x.name);if(!n||!n.trim())return;draw(await call({t:'ren',id:x.id,name:n.trim()}))}}),
+    el('button',{textContent:'Удалить',style:'color:#d32f2f',onclick:async()=>{if(!confirm('Удалить «'+x.name+'»? Ученики больше не увидят этот файл.'))return;draw(await call({t:'del',id:x.id}))}}));
+   box.append(row)})};
+ fi.onchange=async()=>{const fs=[...fi.files];fi.value='';let L=null;const to=who.value?[who.value]:null;
   for(let i=0;i<fs.length;i++){const f=fs[i],m=(f.name.match(/\.(pdf|jpe?g|png|webp|gif)$/i)||[])[1],ext=m?m.toLowerCase().replace('jpeg','jpg'):{'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[f.type];
    if(!ext){er.textContent='«'+f.name+'» — нужен PDF или фото JPG/PNG (фото iPhone в HEIC не подходит: сохраните как JPG)';continue}
    if(f.size>30e6){er.textContent='«'+f.name+'» больше 30 МБ';continue}
    add.disabled=true;add.textContent='Загружаю '+(fs.length>1?(i+1)+' из '+fs.length:'')+'…';
    const b64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ok('');r.readAsDataURL(f)});
-   const j=await call({t:'add',name:f.name.replace(/\.[^.]+$/,''),ext,b64});if(j)L=j}
+   const j=await call({t:'add',name:f.name.replace(/\.[^.]+$/,''),ext,b64,to});if(j)L=j}
   add.disabled=false;add.textContent='+ Добавить PDF или фото';if(L)draw(L)};
  call().then(draw)};
 // корзина: удалённые ученики и группы 7 дней, потом сервер стирает их сам

@@ -489,7 +489,10 @@ try { fs.mkdirSync(REFD, { recursive: true }); } catch (e) {}
 let REF = {}; try { REF = JSON.parse(fs.readFileSync(REFF, 'utf8')) || {}; } catch (e) { if (fs.existsSync(REFF)) console.error('client-error ' + JSON.stringify({ m: 'server: _ref.json испорчен — список справочных пуст', p: '/ref', u: 'server' })); }
 const saveREF = () => writeAtomic(REFF, JSON.stringify(REF));
 const REFT = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
-const refOf = tid => (REF[tid] || []).map(x => ({ id: x.id, name: x.name, ext: x.ext, size: x.size, t: x.t, url: '/ref/' + x.id + '.' + x.ext }));
+// to — кому видно: нет поля — всем ученикам репетитора, иначе список id учеников и групп (ученик группы видит и то, что дано группе)
+const refSees = (x, sid) => !Array.isArray(x.to) || x.to.includes(sid) || x.to.some(g => { const e = index.students.find(y => y.id === g); return e && Array.isArray(e.members) && e.members.includes(sid); });
+const refOf = (tid, sid) => (REF[tid] || []).filter(x => sid === undefined || refSees(x, sid)).map(x => Object.assign({ id: x.id, name: x.name, ext: x.ext, size: x.size, t: x.t, url: '/ref/' + x.id + '.' + x.ext }, sid === undefined && Array.isArray(x.to) ? { to: x.to } : {}));
+const refTo = (v, tid) => Array.isArray(v) ? [...new Set(v.map(String).filter(id => index.students.some(y => y.id === id && y.owner === tid)))] : null; // null — всем
 function refAdmin(req, res, me) {
   if (req.method === 'GET') return json(res, refOf(me.id));
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
@@ -504,11 +507,13 @@ function refAdmin(req, res, me) {
       if (!ok) return json(res, { error: 'Файл не похож на ' + (ext === 'pdf' ? 'PDF' : 'картинку') });
       const id = crypto.randomBytes(8).toString('hex');
       fs.writeFileSync(path.join(REFD, id + '.' + ext), buf);
-      L.push({ id, name: nm || 'Материал', ext, size: buf.length, t: Date.now() }); saveREF();
-    } else if (j.t === 'del' || j.t === 'ren' || j.t === 'up') {
+      const to = refTo(j.to, me.id);
+      L.push(Object.assign({ id, name: nm || 'Материал', ext, size: buf.length, t: Date.now() }, to ? { to } : {})); saveREF();
+    } else if (j.t === 'del' || j.t === 'ren' || j.t === 'up' || j.t === 'to') {
       const i = L.findIndex(x => x.id === j.id); if (i < 0) return json(res, { error: 'Материал не найден' });
       if (j.t === 'del') { fs.unlink(path.join(REFD, L[i].id + '.' + L[i].ext), () => {}); L.splice(i, 1); }
       else if (j.t === 'ren') { if (!nm) return json(res, { error: 'Введите название' }); L[i].name = nm; }
+      else if (j.t === 'to') { const to = refTo(j.to, me.id); if (to) L[i].to = to; else delete L[i].to; }
       else if (i > 0) L.splice(i - 1, 0, L.splice(i, 1)[0]); // выше в списке
       saveREF();
     } else { res.writeHead(400); return res.end(); }
@@ -1878,7 +1883,7 @@ http.createServer((req, res) => {
     return fs.createReadStream(f).pipe(res);
   }
   const rfm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/ref$/);
-  if (rfm && req.method === 'GET') { const s = index.students.find(x => x.id === rfm[1]); if (!s) { res.writeHead(404); return res.end(); } return json(res, refOf(s.owner)); } // справочные материалы репетитора этого ученика (или группы)
+  if (rfm && req.method === 'GET') { const s = index.students.find(x => x.id === rfm[1]); if (!s) { res.writeHead(404); return res.end(); } return json(res, refOf(s.owner, s.id)); } // справочные материалы репетитора, которые даны этому ученику (или группе)
   const rff = u.pathname.match(/^\/ref\/([a-f0-9]{16})\.(pdf|jpg|png|webp|gif)$/);
   if (rff) { const f = path.join(REFD, rff[1] + '.' + rff[2]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     const it = Object.values(REF).flat().find(x => x.id === rff[1]), fn = it ? it.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i, '') + '.' + rff[2] : rff[1] + '.' + rff[2];
