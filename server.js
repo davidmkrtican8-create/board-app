@@ -29,6 +29,18 @@ function loadJSON(f, def) {
 }
 let index = loadJSON(IDX, { students: [] });
 const saveIndex = () => writeAtomic(IDX, JSON.stringify(index));
+// корзина: удалённые ученики и группы лежат здесь 7 дней (доски, домашки и файлы не трогаются), потом стираются насовсем
+if (!Array.isArray(index.trash)) index.trash = [];
+const TRASH_MS = 7 * 864e5;
+const inTrash = id => index.trash.some(x => x.id === id) && !index.students.some(x => x.id === id);
+function trashPurge() {
+  const lim = Date.now() - TRASH_MS, old = index.trash.filter(x => !(x.del >= lim));
+  if (!old.length) return;
+  index.trash = index.trash.filter(x => x.del >= lim); saveIndex();
+  old.forEach(x => { if (!index.students.some(y => y.id === x.id)) dropRoom(x.id); }); // вернули из копии кабинета — не стираем
+}
+setInterval(() => { try { trashPurge(); } catch (e) { console.error('trash: ' + e.message); } }, 3600e3);
+setTimeout(() => { try { trashPurge(); } catch (e) {} }, 60e3);
 const nameOf = id => (index.students.find(s => s.id === id) || {}).name || null;
 // группы: запись в том же списке, что и ученики, с type:'group' и members — у группы свои общие доски, у участников свои кабинеты
 const isGroup = id => (index.students.find(s => s.id === id) || {}).type === 'group';
@@ -38,6 +50,7 @@ const groupsOf = sid => index.students.filter(g => g.type === 'group' && (g.memb
 // Комната = папка одного ученика (внутри неё несколько досок-страниц)
 function room(id) {
   if (rooms[id]) { rooms[id].last = Date.now(); return rooms[id]; }
+  if (inTrash(id)) return null; // ученик в корзине — доска закрыта
   let s;const f = path.join(DIR, id + '.json');
   try { s = JSON.parse(fs.readFileSync(f, 'utf8')); }
   catch (e) {
@@ -469,6 +482,40 @@ function sendFile(req, res, f, type, cc) {
 }
 const PAGE = f => (req, res) => sendFile(req, res, path.join(__dirname, f), 'text/html; charset=utf-8');
 
+// ---------- справочные материалы: PDF и картинки репетитора (формулы, таблицы); видят все его ученики ----------
+// список — _ref.json {id репетитора: [{id, name, ext, size, t}]}, файлы — ref/<id>.<ext> (id случайный, 16 знаков)
+const REFD = path.join(DIR, 'ref'), REFF = path.join(DIR, '_ref.json');
+try { fs.mkdirSync(REFD, { recursive: true }); } catch (e) {}
+let REF = {}; try { REF = JSON.parse(fs.readFileSync(REFF, 'utf8')) || {}; } catch (e) { if (fs.existsSync(REFF)) console.error('client-error ' + JSON.stringify({ m: 'server: _ref.json испорчен — список справочных пуст', p: '/ref', u: 'server' })); }
+const saveREF = () => writeAtomic(REFF, JSON.stringify(REF));
+const REFT = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+const refOf = tid => (REF[tid] || []).map(x => ({ id: x.id, name: x.name, ext: x.ext, size: x.size, t: x.t, url: '/ref/' + x.id + '.' + x.ext }));
+function refAdmin(req, res, me) {
+  if (req.method === 'GET') return json(res, refOf(me.id));
+  if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+  return body(req, res, 45e6, j => {
+    const L = (REF[me.id] = REF[me.id] || []), nm = String(j.name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 100);
+    if (j.t === 'add') {
+      if (L.length >= 100) return json(res, { error: 'Уже 100 материалов — удалите ненужные' });
+      const ext = String(j.ext || '').toLowerCase(), buf = Buffer.from(String(j.b64 || ''), 'base64');
+      if (!REFT[ext]) return json(res, { error: 'Можно добавить PDF или картинку (JPG, PNG)' });
+      if (!buf.length || buf.length > 30e6) return json(res, { error: 'Файл больше 30 МБ' });
+      const sig = buf.subarray(0, 12), ok = ext === 'pdf' ? sig.toString('latin1', 0, 4) === '%PDF' : ext === 'jpg' ? sig[0] === 0xff && sig[1] === 0xd8 : ext === 'png' ? sig[0] === 0x89 && sig.toString('latin1', 1, 4) === 'PNG' : ext === 'gif' ? sig.toString('latin1', 0, 3) === 'GIF' : sig.toString('latin1', 8, 12) === 'WEBP';
+      if (!ok) return json(res, { error: 'Файл не похож на ' + (ext === 'pdf' ? 'PDF' : 'картинку') });
+      const id = crypto.randomBytes(8).toString('hex');
+      fs.writeFileSync(path.join(REFD, id + '.' + ext), buf);
+      L.push({ id, name: nm || 'Материал', ext, size: buf.length, t: Date.now() }); saveREF();
+    } else if (j.t === 'del' || j.t === 'ren' || j.t === 'up') {
+      const i = L.findIndex(x => x.id === j.id); if (i < 0) return json(res, { error: 'Материал не найден' });
+      if (j.t === 'del') { fs.unlink(path.join(REFD, L[i].id + '.' + L[i].ext), () => {}); L.splice(i, 1); }
+      else if (j.t === 'ren') { if (!nm) return json(res, { error: 'Введите название' }); L[i].name = nm; }
+      else if (i > 0) L.splice(i - 1, 0, L.splice(i, 1)[0]); // выше в списке
+      saveREF();
+    } else { res.writeHead(400); return res.end(); }
+    json(res, refOf(me.id));
+  });
+}
+
 // ---------- домашние задания ----------
 // у каждого ученика свой файл hw/<id>.json (только текст), картинки задач и фото тетрадей — отдельными файлами в hw/<id>/
 const HWD = path.join(DIR, 'hw');
@@ -892,7 +939,7 @@ async function tgPoll() {
 }
 tgPoll();
 const dmy = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'Europe/Moscow' });
-setInterval(() => { // напоминание о сроке: накануне, с 15 до 21 по Москве; родителям — если срок прошёл, а домашку не сдали
+setInterval(() => { // напоминание о сроке: накануне (за ~сутки), с 15 до 21 по Москве — ученику и родителям, если не сдана; родителям ещё — если срок прошёл, а домашку не сдали
   const hr = (new Date().getUTCHours() + 3) % 24;
   if (!botOn() || hr < 15 || hr >= 21) return;
   for (const sid in TG.subs) {
@@ -900,8 +947,9 @@ setInterval(() => { // напоминание о сроке: накануне, �
     const H = hwOf(sid); let ch = false;
     for (const h of H.list) {
       if (h.st !== 'new' || !h.due || h.rem || h.due - Date.now() > 30 * 3600e3 || h.due < Date.now()) continue;
-      h.rem = 1; ch = true;
-      tgStudent(sid, w => w === 's' ? '⏰ Напоминание: домашку «' + h.title + '» нужно сдать до ' + dmy(h.due) + '. Если уже решил — не забудь нажать «Сдать на проверку».\n' + TG.site + '/s/' + sid + '?hw=' + h.id : null);
+      h.rem = 1; ch = true; const sn = (index.students.find(x => x.id === sid) || {}).name || 'Ученик';
+      tgStudent(sid, w => w === 's' ? '⏰ Напоминание: домашку «' + h.title + '» нужно сдать до ' + dmy(h.due) + '. Если уже решил — не забудь нажать «Сдать на проверку».\n' + TG.site + '/s/' + sid + '?hw=' + h.id
+        : '⏰ ' + sn + ': домашку «' + h.title + '» нужно сдать до ' + dmy(h.due) + ' — она ещё не сдана.'); // родителям тоже — накануне срока
     }
     for (const h of H.list) { // срок прошёл, а домашку не сдали — родителям, один раз (только по свежим срокам: за последние 3 дня)
       if (h.st !== 'new' || !h.due || h.late || h.due > Date.now() || Date.now() - h.due > 3 * 864e5) continue;
@@ -1563,6 +1611,8 @@ function admin(req, res, u) {
     return json(res, lessonsReport(f, t, isOwner ? (q && q !== 'all' ? q : null) : me.id));
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/students') return json(res, mine());
+  if (u.pathname === '/api/admin/ref') return refAdmin(req, res, me);
+  if (req.method === 'GET' && u.pathname === '/api/admin/trash') return json(res, index.trash.filter(x => x.owner === me.id && !index.students.some(y => y.id === x.id)).map(x => ({ id: x.id, name: x.name, type: x.type || '', del: x.del, left: Math.max(0, x.del + TRASH_MS - Date.now()) })));
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/trn') return trAdmin(req, res, u, me);
@@ -1711,8 +1761,29 @@ function admin(req, res, u) {
       return json(res, { ok: true, page: nid, name: b.name });
     } else if (j.t === 'rename' && nm) {
       const s = own(j.id); if (s) { s.name = nm; saveIndex(); }
-    } else if (j.t === 'delete') {
-      if (own(j.id)) { index.students = index.students.filter(x => x.id !== j.id); index.students.forEach(g => { if (g.members) g.members = g.members.filter(m => m !== j.id); }); saveIndex(); dropRoom(j.id); }
+    } else if (j.t === 'delete') { // в корзину: 7 дней можно вернуть
+      const s = own(j.id);
+      if (s) {
+        const groups = index.students.filter(g => Array.isArray(g.members) && g.members.includes(j.id)).map(g => g.id);
+        index.students = index.students.filter(x => x.id !== j.id); index.students.forEach(g => { if (g.members) g.members = g.members.filter(m => m !== j.id); });
+        index.trash = index.trash.filter(x => x.id !== j.id); index.trash.push(Object.assign({}, s, { del: Date.now(), groups })); saveIndex();
+        const r = rooms[j.id];
+        if (r) { // несохранённое — сразу на диск, открытые доски закрываем
+          if (r.pend) { clearTimeout(r.timer); r.timer = null; r.wn = (r.wn || 0) + 1; try { writeAtomic(path.join(DIR, j.id + '.json'), JSON.stringify(r.s)); r.pend = false; } catch (e) { console.error('trash save ' + j.id + ': ' + e.message); } }
+          r.clients.forEach(c => c.end()); delete rooms[j.id];
+        }
+      }
+    } else if (j.t === 'trash-restore' || j.t === 'trash-purge') {
+      const x = index.trash.find(y => y.id === j.id && y.owner === me.id);
+      if (!x) return json(res, { error: 'В корзине такого нет' });
+      index.trash = index.trash.filter(y => y !== x);
+      if (j.t === 'trash-purge') { saveIndex(); if (!index.students.some(y => y.id === x.id)) dropRoom(x.id); }
+      else if (!index.students.some(y => y.id === x.id)) {
+        const s = Object.assign({}, x); delete s.del; delete s.groups;
+        if (s.type === 'group') s.members = (s.members || []).filter(m => own(m) && !isGroup(m));
+        else (x.groups || []).forEach(gid => { const g = own(gid); if (g && Array.isArray(g.members) && !g.members.includes(s.id)) g.members.push(s.id); }); // обратно в свои группы
+        index.students.push(s); saveIndex();
+      } else saveIndex();
     } else if (j.t === 'restore' && j.data && j.data.index && Array.isArray(j.data.index.students)) {
       const taken = new Set(index.students.filter(s => s.owner !== me.id).map(s => s.id)); // чужих учеников копия не трогает
       const inc = j.data.index.students.filter(s => RID.test(String(s.id)) && !taken.has(s.id))
@@ -1806,6 +1877,13 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/' + (tri[3] === 'jpg' ? 'jpeg' : tri[3]), 'Cache-Control': 'public, max-age=604800' });
     return fs.createReadStream(f).pipe(res);
   }
+  const rfm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/ref$/);
+  if (rfm && req.method === 'GET') { const s = index.students.find(x => x.id === rfm[1]); if (!s) { res.writeHead(404); return res.end(); } return json(res, refOf(s.owner)); } // справочные материалы репетитора этого ученика (или группы)
+  const rff = u.pathname.match(/^\/ref\/([a-f0-9]{16})\.(pdf|jpg|png|webp|gif)$/);
+  if (rff) { const f = path.join(REFD, rff[1] + '.' + rff[2]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    const it = Object.values(REF).flat().find(x => x.id === rff[1]), fn = it ? it.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i, '') + '.' + rff[2] : rff[1] + '.' + rff[2];
+    res.writeHead(200, { 'Content-Type': REFT[rff[2]], 'Cache-Control': 'private, max-age=86400', 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(fn), 'Content-Length': fs.statSync(f).size });
+    return fs.createReadStream(f).pipe(res); }
   const hi = u.pathname.match(/^\/hwimg\/([a-z0-9]{4,32})\/([a-f0-9]{16}\.(jpg|png|webp))$/);
   if (hi) { // картинки задач и фото тетрадей
     const f = path.join(HWD, hi[1], hi[2]);

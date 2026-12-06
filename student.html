@@ -98,6 +98,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:24px 0 10px;displa
   <header><div class="ava" id="ava">?</div><div class="hd"><h1 id="hi">Мой кабинет</h1><div class="sub" id="tch"></div></div><a id="toBoard" class="open" href="#"><button class="pri">✏️<span> Доска</span></button></a></header>
   <div id="nxt"></div>
   <div id="grps"></div>
+  <div id="refs" hidden><h2>📖 Справочные материалы</h2><div class="boards" id="refl"></div></div>
   <div id="trc"></div>
   <div id="streak"></div>
   <h2>Домашка <small id="hwc"></small></h2><div id="list"></div>
@@ -118,6 +119,12 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:24px 0 10px;displa
 <div id="zoom" hidden><img alt=""></div>
 <div id="st"></div>
 <input type="file" id="pf" accept="image/*" multiple hidden>
+<script>// справочные материалы репетитора (формулы, таблицы): открываются в новой вкладке
+(function(){const sid=location.pathname.split('/').pop();
+ fetch('/api/'+sid+'/ref').then(r=>r.ok?r.json():[]).then(L=>{if(!Array.isArray(L)||!L.length)return;const b=document.getElementById('refl');
+  L.forEach(x=>{const a=document.createElement('a');a.href=x.url;a.target='_blank';a.rel='noopener';a.textContent=(x.ext==='pdf'?'📄 ':'🖼 ')+x.name;b.append(a)});
+  document.getElementById('refs').hidden=false}).catch(()=>{})})();
+</script>
 <script>
 (function(){
 const $=i=>document.getElementById(i),sid=location.pathname.split('/').pop();

@@ -259,6 +259,7 @@ body.focus #main{padding:4px;gap:4px}
   <div class="mi" data-fm="img"><span class="mic" data-i="photo-plus"></span>Вставить картинку<small>⌘V</small></div>
   <div class="mi" data-fm="pdf1"><span class="mic" data-i="file-type-pdf"></span>Скачать PDF этой доски</div>
   <div class="mi" data-fm="pdfa"><span class="mic" data-i="files"></span>Скачать PDF всех досок</div>
+  <div class="mi" data-click="refob" id="refmi" hidden><span class="mic" style="font-size:16px">📖</span>Справочные материалы<button id="refob" hidden></button></div>
   <hr>
   <div class="mz"><span class="mic" data-i="zoom-in"></span>Масштаб<span class="zz"><button id="zo" title="Уменьшить">−</button><button id="zi" title="Увеличить">+</button></span></div>
   <div class="mi" data-click="fit"><span class="mic" data-i="arrows-horizontal"></span>По ширине<button id="fit" hidden>По ширине</button></div>
@@ -2394,6 +2395,15 @@ function calcGot(o){
 if(calcMine&&isTeacher){$('calcmi').hidden=false;$('calcob').onclick=()=>{if(calcAllOn){modal('Вы ведёте физику или химию — калькулятор у учеников есть всегда. Изменить: в кабинете кнопка «📚 Предметы».',{ok:'Понятно'});return}
  calcOkOn=!calcOkOn;calcUI();send({t:'calc',k:calcOkOn?'on':'off'});$('st').textContent=calcOkOn?'Калькулятор у ученика включён':'Калькулятор у ученика выключен';setTimeout(()=>{$('st').textContent=peersTxt},2500)}}
 calcUI();
+// справочные материалы репетитора (PDF, фото с формулами): пункт в «⋯», если они есть; открываются в новой вкладке
+const refGet=()=>fetch('/api/'+room+'/ref').then(r=>r.ok?r.json():[]).catch(()=>null);
+setTimeout(()=>refGet().then(L=>{if(Array.isArray(L)&&L.length)$('refmi').hidden=false}),3000);
+$('refob').onclick=async()=>{const L=await refGet();if(!L){note('Нет связи — попробуйте ещё раз','',3000,'ref');return}
+ if(!L.length){$('refmi').hidden=true;note('Справочных материалов пока нет','info',3000,'ref');return}
+ const b=document.createElement('div');b.style.cssText='display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:55vh;overflow:auto';
+ L.forEach(x=>{const a=document.createElement('a');a.href=x.url;a.target='_blank';a.rel='noopener';a.textContent=(x.ext==='pdf'?'📄 ':'🖼 ')+x.name;
+  a.style.cssText='display:block;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;color:var(--tx);text-decoration:none;font-size:15px';b.append(a)});
+ modal('📖 Справочные материалы',{body:b,ok:'Закрыть'})};
 function contUI(){const st=$('contst');if(st)st.textContent=isCont()?'вкл':'выкл'}
 if(isTeacher)$('contmi').hidden=false;
 $('contb').onclick=()=>{if(!page||viewOnly)return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;
