@@ -257,11 +257,14 @@ function ownTurn() {
   if (!s || !h) return [];
   const user = (Math.floor(Date.now() / 1000) + 12 * 3600) + ':board';
   const credential = crypto.createHmac('sha1', s).update(user).digest('base64');
-  return [{ urls: ['stun:' + h + ':3478'] },
-    { urls: ['turn:' + h + ':3478?transport=udp', 'turn:' + h + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }]
+  // TURN_IP / TURN_443_IP (необязательно): обычные turn:/stun: — прямо по IP, без DNS (после переезда старый адрес у провайдеров живёт до суток,
+  // и звонок уходил на прежний сервер). turns: остаётся по имени — сертификату нужно имя.
+  const hi = process.env.TURN_IP || h, t4 = process.env.TURN_443, t4i = process.env.TURN_443_IP || t4;
+  return [{ urls: ['stun:' + hi + ':3478'] },
+    { urls: ['turn:' + hi + ':3478?transport=udp', 'turn:' + hi + ':3478?transport=tcp', 'turns:' + h + ':5349?transport=tcp'], username: user, credential }]
     // второй TURN на отдельном адресе и порту 443 (как у сайтов): проходит в сетях, где закрыты 3478/5349 (TURN_443 = IP или имя, тот же секрет)
     // turns: — защищённое соединение на 443 под именем сайта: снаружи не отличить от открытия обычной страницы
-    .concat(process.env.TURN_443 ? [{ urls: ['turn:' + process.env.TURN_443 + ':443?transport=udp', 'turn:' + process.env.TURN_443 + ':443?transport=tcp', 'turns:' + process.env.TURN_443 + ':443?transport=tcp'], username: user, credential }] : []);
+    .concat(t4 ? [{ urls: ['turn:' + t4i + ':443?transport=udp', 'turn:' + t4i + ':443?transport=tcp', 'turns:' + t4 + ':443?transport=tcp'], username: user, credential }] : []);
 }
 async function iceServers() {
   const own = ownTurn();

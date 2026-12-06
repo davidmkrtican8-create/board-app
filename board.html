@@ -2552,7 +2552,9 @@ function volUI(t,label){
 }
 function volOff(t){if(t._g){try{t._src.disconnect();t._g.disconnect()}catch(e){}t._g=t._src=null;t._gt=null}const a=t.querySelector('audio');if(a)a.muted=false}
 function volApply(t){
- const a=t.querySelector('audio');if(!a)return;const v=(t._vol==null?100:t._vol)/100;
+ const a=t.querySelector('audio');if(!a)return;
+ // пока голос этого собеседника идёт через доску, его звук из звонка молчит: иначе слышно два голоса с разной задержкой — как эхо
+ const v=AU.on.has(t.id.slice(5))?0:(t._vol==null?100:t._vol)/100;
  const st=a.srcObject,tr=st&&st.getAudioTracks()[0];
  const AC=window.AudioContext||window.webkitAudioContext;
  if(!tr||!AC||(v<=1&&!iOSdev)||v===1){volOff(t);a.volume=Math.min(1,v);return} // обычный путь — без усилителя
@@ -2634,7 +2636,8 @@ setInterval(callQual,2000);
 // Если звонок (WebRTC) не соединился за 8 с или оборвался, голос идёт тем же путём, что и записи на доске:
 // микрофон → 8 кГц, μ-law (как в телефоне) → кусочки по ~0,17 с через сервер → у собеседника склеиваются в звук. Работает везде, где работает доска.
 // Как только настоящий звонок соединился и звук пошёл — запасной путь выключается сам.
-const AU={on:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},stopAt:{}};
+const AU={on:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},stopAt:{},hearT:0,hearL:0};
+const auVol=id=>{const t=document.getElementById('tile-'+id);if(t)volApply(t)};
 const peerUp=p=>p.pc.connectionState==='connected'||(AU.on.has(p.id)&&Date.now()-(AU.rx[p.id]||0)<4000);
 const MU=(()=>{const t=new Float32Array(256);for(let i=0;i<256;i++){const u=~i&255,sg=u&128,e=(u>>4)&7,m=u&15;let v=((m<<3)+132<<e)-132;t[i]=(sg?-v:v)/32768}return t})();
 function muEnc(x){let v=Math.max(-1,Math.min(1,x))*32767|0;const sg=v<0?128:0;if(sg)v=-v;v=Math.min(32635,v)+132;let e=7;for(let m=0x4000;e>0&&!(v&m);m>>=1)e--;return ~(sg|(e<<4)|((v>>(e+3))&15))&255}
@@ -2647,7 +2650,11 @@ function auCap(on){ // микрофон → кусочки μ-law
   pr.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);let en=0;
    for(let i=0;i<x.length;i++){acc+=x[i];n++;ph+=1;if(ph>=R){ph-=R;const v=acc/n;out.push(v);en+=v*v;acc=0;n=0}}
    if(out.length<1300)return;const k=out;out=[];
-   if(!call.on||!call.mic||!AU.on.size||Math.sqrt(en/Math.max(1,k.length))<.003)return; // молчим — ничего не шлём
+   const lv=Math.sqrt(en/Math.max(1,k.length));
+   if(!call.on||!call.mic||!AU.on.size||lv<.003)return; // молчим — ничего не шлём
+   // глушитель эха: звук через доску играет мимо эхоподавления браузера, и микрофон слышит собеседника из колонок.
+   // Пока собеседник говорит, наш микрофон не шлём (как рация), если только мы не говорим заметно громче его эха
+   if(ac.currentTime<AU.hearT&&lv<AU.hearL*2.5)return;
    let b='';for(let i=0;i<k.length;i++)b+=String.fromCharCode(muEnc(k[i]*1.4));
    send({t:'au',d:btoa(b)})};
   src.connect(pr);pr.connect(g);g.connect(ac.destination);AU.src=src;AU.proc=pr;AU.gain=g}catch(e){}}
@@ -2662,14 +2669,16 @@ function auIn(o){ // кусочек звука от собеседника
  const P=AU.play[o.from]||(AU.play[o.from]={t:0}),now=ac.currentTime;
  if(P.t<now+.03||P.t>now+1)P.t=now+.25; // запас 0,25 с на неровную доставку; отстали больше чем на секунду — догоняем
  const bs=ac.createBufferSource(),g=ac.createGain(),t=document.getElementById('tile-'+o.from);g.gain.value=t&&t._vol!=null?t._vol/100:1;
- bs.buffer=ab;bs.connect(g);g.connect(ac.destination);bs.start(P.t);P.t+=ab.duration}
+ bs.buffer=ab;bs.connect(g);g.connect(ac.destination);bs.start(P.t);P.t+=ab.duration;
+ let e2=0;for(let i=0;i<ch.length;i++)e2+=ch[i]*ch[i];const lv=Math.sqrt(e2/ch.length)*g.gain.value;
+ if(lv>.01){AU.hearL=AU.hearT>now?Math.max(AU.hearL,lv):lv;AU.hearT=Math.max(AU.hearT,P.t+.15)}} // до какого времени играет голос собеседника (+0,15 с на отзвук)
 function auStart(id,remote){
- if(AU.on.has(id))return;AU.on.add(id);auWarm();auCap(true);
+ if(AU.on.has(id))return;AU.on.add(id);auWarm();auCap(true);auVol(id);
  if(!remote)send({t:'au',k:'on',to:id});
  note('Звонок идёт через доску (запасной путь) — звук чуть с задержкой','',4000,'au');
  try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: au on'+(remote?' (собеседник)':''),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
  callUI()}
-function auStop(id,remote){if(!AU.on.delete(id))return;delete AU.play[id];delete AU.rx[id];if(!remote&&call.on)send({t:'au',k:'off',to:id});if(!AU.on.size)auCap(false);callUI()}
+function auStop(id,remote){if(!AU.on.delete(id))return;delete AU.play[id];delete AU.rx[id];auVol(id);if(!remote&&call.on)send({t:'au',k:'off',to:id});if(!AU.on.size)auCap(false);callUI()}
 function auStopAll(){[...AU.on].forEach(id=>auStop(id,true));auCap(false)}
 setInterval(()=>{ // раз в 2 с: кому нужен запасной путь
  if(!call.on)return;const now=Date.now();
