@@ -2509,7 +2509,7 @@ function tile(id,label,stream,me){
  v.style.display=hasV?'':'none';t.querySelector('.av').style.display=hasV?'none':'';if(hasV)v.play().catch(()=>{});
  return t;
 }
-function dropPeer(id){const p=call.peers.get(id);if(p){clearTimeout(p.dc);clearTimeout(p.dt);try{p.pc.close()}catch(e){}call.peers.delete(id)}const t=document.getElementById('tile-'+id);if(t){volOff(t);t.remove()}callUI()}
+function dropPeer(id){const p=call.peers.get(id);if(p){try{p.pc.close()}catch(e){}call.peers.delete(id)}const t=document.getElementById('tile-'+id);if(t){volOff(t);t.remove()}callUI()}
 // ---------- громкость собеседника: 🔊 на его видео, от 0 до 300% ----------
 // до 100% на компьютере хватает громкости самого плеера; громче 100% и на iPad/iPhone (там громкость плеера не меняется) — через усилитель WebAudio
 const iOSdev=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -2573,7 +2573,6 @@ function peer(id){
 // Бывает: соединение «живое», но голос собеседника с помехами (теряются пакеты, путь через сеть испортился) — раньше помогал только перезаход.
 // Раз в 2 с смотрим статистику входящего звука; если 8 с подряд плохо — сначала ищем новый путь (restartIce), не помогло за 15 с — собираем соединение заново.
 async function callDiag(id,p,what){ // звонок не соединяется — пишем в журнал сервера, какие пути были (host — сеть, srflx — через роутер, relay — через наш TURN)
- if(!call.on||call.peers.get(id)!==p||p.pc.connectionState==='closed')return; // соединение уже закрыто (↻, пересборка, конец звонка) — это не сбой
  if(p.dg&&Date.now()-p.dg<60000)return;p.dg=Date.now();
  let l={},r={},pair='';try{const st=await p.pc.getStats();st.forEach(x=>{
   if(x.type==='local-candidate')l[x.candidateType+'/'+(x.relayProtocol||x.protocol)]=1;
