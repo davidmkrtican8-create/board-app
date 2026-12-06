@@ -68,7 +68,7 @@ body.cabside #bar .rg,body.focus #bar .rg{order:4;margin-left:0}body.cabside #ba
 #mmenu{position:absolute;z-index:11;background:var(--panel);border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(40,30,90,.18);padding:6px;width:270px;font-size:14px}
 #mmenu[hidden]{display:none}#mmenu hr{border:0;border-top:1px solid var(--bd);margin:5px 4px}
 #mmenu .mi,#mmenu .mz{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}#mmenu .mi:hover{background:color-mix(in srgb,var(--ac) 9%,transparent)}
-#mmenu .mz{cursor:default}#mmenu small{margin-left:auto;color:var(--mut)}#mmenu .zz{margin-left:auto;display:flex;gap:4px}#mmenu .zz button{width:32px;height:30px;padding:0}
+#calcb.lock{opacity:.6}#mmenu .mi.dis{opacity:.6}#mmenu .mz{cursor:default}#mmenu small{margin-left:auto;color:var(--mut)}#mmenu .zz{margin-left:auto;display:flex;gap:4px}#mmenu .zz button{width:32px;height:30px;padding:0}
 #mmenu .mic{display:inline-flex;color:var(--mut)}#mmenu .mic svg{width:18px;height:18px}#mmenu .red{color:#d32f2f}#mmenu .red .mic{color:#d32f2f}
 #tip{position:absolute;z-index:20;pointer-events:none;background:#201c2b;color:#fff;font-size:12px;padding:5px 9px;border-radius:7px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 #tip kbd{background:rgba(255,255,255,.18);border-radius:4px;padding:0 5px;margin-left:6px;font:inherit}#tip[hidden]{display:none}
@@ -253,7 +253,7 @@ body.focus #main{padding:4px;gap:4px}
    <button id="callb" class="keep" title="Звонок прямо на доске"></button>
    <button id="fsb" class="keep ib" title="Во весь экран (Esc — выйти)"></button>
   </span>
-  <input type="file" id="fi" accept="image/*" hidden>
+  <input type="file" id="fi" accept="image/*" multiple hidden>
  </div>
  <div id="mmenu" hidden>
   <div class="mi" data-fm="img"><span class="mic" data-i="photo-plus"></span>Вставить картинку<small>⌘V</small></div>
@@ -262,6 +262,7 @@ body.focus #main{padding:4px;gap:4px}
   <hr>
   <div class="mz"><span class="mic" data-i="zoom-in"></span>Масштаб<span class="zz"><button id="zo" title="Уменьшить">−</button><button id="zi" title="Увеличить">+</button></span></div>
   <div class="mi" data-click="fit"><span class="mic" data-i="arrows-horizontal"></span>По ширине<button id="fit" hidden>По ширине</button></div>
+  <div class="mi" data-click="calcob" id="calcmi" hidden><span class="mic" style="font-size:16px">🧮</span>Калькулятор ученику<button id="calcob" hidden title="Разрешить ученику калькулятор на этом уроке"></button><small id="calcst">выкл</small></div>
   <div class="mi" data-click="contb" id="contmi" hidden><span class="mic" style="font-size:16px">📜</span>Сплошной лист<button id="contb" hidden title="Эта доска — один длинный лист шириной А4 без разрывов; растёт вниз по мере записей"></button><small id="contst">выкл</small></div>
   <div class="mi" data-click="fs2"><span class="mic" data-i="layout-off"></span>Убрать лишние панели<button id="fs2" hidden title="Фокус: убрать панели">⛶</button></div>
   <div class="mi" data-click="snowb" id="snowmi" hidden><span class="mic" style="font-size:16px">❄️</span>Снегопад<button id="snowb" hidden></button><small id="snowst">выкл</small></div>
@@ -320,11 +321,11 @@ const PEN_KEEP=10*60e3; // стилус писал меньше 10 мин наз
 let lastTap=null,penUpT=-1e9,curPid=null,curPen=false,curT0=0,curX=0,curY=0,curTr=0,viewOnly=false,dark=false,penT=(()=>{try{return +localStorage.getItem('penT')||0}catch(e){return 0}})(),penSeen=Date.now()-penT<PEN_KEEP,myName=null,ptr=null,curTool='pen',lastCur=0,lastCurP=[-9,-9];
 const views={},imgEl={},ptrs=new Map(),cursors={};
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b})};
 // Изменения доски (линии, стирание, картинки…) уходят на сервер по очереди. Если связь пропала, они ждут в очереди
 // и досылаются, когда связь вернётся, — линия не исчезает. Пролетающие сообщения (живая линия, курсор, лазер) не копим.
-const EPH=['live','cursor','laser','view','rtc','away','snow','au'],outQ=[];let outBusy=false,outT=0,outBad=false;
+const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc'],outQ=[];let outBusy=false,outT=0,outBad=false;
 const send=op=>{op.from=me;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
@@ -1036,7 +1037,7 @@ const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'img
 function onOp(o){
  if(['init','stroke','erase','pageData','delPage','clear','addPage'].includes(o.t))ntUpd(); // счётчик заметок 📌
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
- if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
+ if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','calc','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
  if(o.t==='rtc'){onRtc(o);return}
  if(o.t==='au'){auIn(o);return}
@@ -1045,7 +1046,7 @@ function onOp(o){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
   if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
- if(o.t==='init'){callInit(o.call);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
@@ -1056,6 +1057,7 @@ function onOp(o){
   const m=o.pts.length/2;for(let i=0;i+1<o.pts.length;i+=2)l.pts.push({x:+o.pts[i],y:+o.pts[i+1],t:n0+(i/2+1)/m*50,nw:i===0&&o.nw?1:0});laserLoop()}return} // пачку из 50 мс показываем постепенно — указка ученика и преподавателя движется плавно
  if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if(o.dd)driftRx(o.dp,o.dd,o.di);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
+ if(o.t==='calc'){calcGot(o);return}
  if(o.t==='view'){if(o.from===me)return;if(o.stop){leaderView=null;detached=false}else{leaderView={page:o.page,x:+o.x,y:+o.y,w:+o.w,h:+o.h};applyLeader()}followUI();return}
  if(o.t==='cursor'){if(o.from!==me){const old=cursors[o.from],x=+o.x,y=+o.y,jump=!old||old.page!==o.page||Date.now()-old.t>1500; // новый или давно стоявший курсор ставим сразу, остальное — плавно доводим
   cursors[o.from]={x,y,dx:jump?x:old.dx,dy:jump?y:old.dy,page:o.page,label:String(o.label||'Участник'),color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:'#0e9f8e',t:Date.now()};curAnim()}return}
@@ -1824,7 +1826,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.code==='Space'){space=false;setCursor()}});
 
 // ---------- картинки и задачи из сборников ----------
-function placeImage(im,task,gap,fixId,maxW){ // maxW — ширина на доске (окружности вставляются небольшими)
+function placeImage(im,task,gap,fixId,maxW,at){ // maxW — ширина на доске (окружности вставляются небольшими); at — {x,y}: куда поставить (несколько фото разом — столбиком)
  let src=null,w=0,h=0;
  // сжимаем: до 1400 px по длинной стороне, из PNG и JPEG берём тот, что легче (PNG — если он почти не тяжелее: текст чётче).
  // Цель — не больше ~260 КБ на картинку, чтобы и 80 картинок на доске открывались быстро.
@@ -1833,11 +1835,12 @@ function placeImage(im,task,gap,fixId,maxW){ // maxW — ширина на до�
   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
   const p=c.toDataURL('image/png'),j=c.toDataURL('image/jpeg',.86),s=p.length<=j.length*1.3?p:j;
   if(s.length<=350000||m===350&&s.length<=800000){src=s;break}}
- if(!src){$('st').textContent='Картинка слишком большая';return}
+ if(!src){$('st').textContent='Картинка слишком большая';return null}
  let dw=task?PW*.88:Math.min(maxW||PW*.6,w),dh=dw*h/w;
  const mh=PH*(task?.9:.5);if(dh>mh){dh=mh;dw=dh*w/h}
  const iid=fixId&&/^[\w-]{6,40}$/.test(fixId)&&!(images[page]||{})[fixId]?fixId:newId(); // id задачи задаёт кабинет — по нему её аналог убирается из домашки, если задачу сотрут
  let x=Math.max(0,Math.min(PW-dw,view.x+cw/view.s/2-dw/2)),y=Math.max(0,view.y+ch/view.s/2-dh/2);
+ if(at&&!task){x=Math.max(0,Math.min(PW-dw,at.x));y=at.y;if(!isCont()){const k=Math.floor(y/PS);if(y+dh>k*PS+PH-20&&dh<PH-60)y=(k+1)*PS+40}} // следующее фото — под предыдущим, не разрезая границей листа
  if(task){ // задачи идут сверху вниз по листам: под последней картинкой и всем написанным, с местом под решение
   const ims=images[page]||{};let ib=-1e12;
   for(const id in ims){const g=ims[id];if(g.y+g.h>ib)ib=g.y+g.h}
@@ -1851,6 +1854,7 @@ function placeImage(im,task,gap,fixId,maxW){ // maxW — ширина на до�
  send({t:'image',page:page,img:{id:iid,src:src,x:r2(x),y:r2(y),w:r2(dw),h:r2(dh)}});
  markUnder(iid,[x,y,dw,dh]); // вставили поверх написанного — эти записи остаются на листе, когда картинку двигают
  editImg=iid;redraw(); // сразу режим правки: можно подвинуть и изменить размер
+ return{x,y,w:dw,h:dh};
 }
 const MAXIMG=300; // столько картинок на одной доске принимает сервер (картинки лежат отдельными файлами, доска от них не тяжелеет)
 function imgFull(){if(Object.keys(images[page]||{}).length<MAXIMG)return false;
@@ -1924,7 +1928,23 @@ const setSt=t=>{$('st').textContent=t};
 const pcatch=document.createElement('div');pcatch.contentEditable='true';pcatch.setAttribute('aria-hidden','true');
 pcatch.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';document.body.appendChild(pcatch);
 pcatch.addEventListener('input',()=>{pcatch.textContent=''});
-$('fi').onchange=()=>{if($('fi').files[0])addImage($('fi').files[0]);$('fi').value=''};
+// можно выбрать несколько фото сразу: первое — по центру экрана, следующие — столбиком под ним
+$('fi').onchange=()=>{const fs=[...$('fi').files];$('fi').value='';if(fs.length<2){if(fs[0])addImage(fs[0]);return}addImages(fs)};
+async function addImages(fs){
+ if(viewOnly||imgFull())return;
+ const room_=MAXIMG-Object.keys(images[page]||{}).length;
+ if(fs.length>room_){modal('На доске поместится ещё '+room_+' картин'+(room_%10===1&&room_%100!==11?'ка':'ок')+' — вставлю первые '+room_+'.',{ok:'Понятно'});fs=fs.slice(0,room_)}
+ const pg=page;let at=null,bad=0;
+ for(let i=0;i<fs.length;i++){if(page!==pg||viewOnly)break;
+  setSt('Вставляю фото '+(i+1)+' из '+fs.length+'…');
+  const f=fs[i],heic=/heic|heif/i.test(f.type+' '+(f.name||''));
+  const src=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>ok(null);fr.readAsDataURL(f)});
+  const im=src&&await new Promise(ok=>{const m=new Image();m.onload=()=>ok(m);m.onerror=()=>ok(null);m.src=src});
+  if(!im){bad+=heic?100:1;continue}
+  const r=placeImage(im,false,0,null,null,at);if(r)at={x:r.x,y:r.y+r.h+20};
+  await new Promise(ok=>setTimeout(ok,30))} // даём экрану обновиться между фото
+ setSt(peersTxt);
+ if(bad)modal((bad>=100?'Часть фото в формате HEIC — браузер их не открывает. Сохраните их как JPG или PNG и вставьте снова.':'Не получилось открыть '+bad+' из '+fs.length+' картинок. Попробуйте сохранить их как PNG или JPG.'),{ok:'Понятно'})}
 
 // ---------- отмена / возврат ----------
 // ---------- выделение рамкой (стрелка V, тянуть по пустому месту): перенести или удалить сразу задачу и решение ----------
@@ -2341,14 +2361,39 @@ function garShow(){
  let c=$('garc');if(!c){c=document.createElement('canvas');c.id='garc';c.style.cssText='position:fixed;left:0;top:0;width:100%;height:20px;pointer-events:none;z-index:60';document.body.appendChild(c)}
  c.hidden=!garOn;if(garOn&&!c._raf){const lp=t=>{c._raf=garOn?requestAnimationFrame(lp):0;if(!garOn){c.hidden=true;return}if(t-(c._t||0)<50)return;c._t=t;garDraw(c,t)};c._raf=requestAnimationFrame(lp)}}
 // «Сплошной лист»: включает репетитор (у этой доски), видят все
-// калькулятор для репетитора: файл /calc.js грузится при первом нажатии
-if(isTeacher){const cb=$('calcb');cb.hidden=false;window.uchiCalcState=on=>cb.classList.toggle('on',on);
- // калькулятор подгружается заранее, через пару секунд после открытия доски: раньше первое нажатие только начинало загрузку,
- // окно появлялось с задержкой, и повторное нажатие его тут же закрывало («открывается не с первого раза»)
+// калькулятор: у репетитора — всегда; у ученика — если репетитор ведёт физику/химию (calcAllOn) или разрешил на этом уроке (calcOkOn),
+// иначе кнопка 🧮 отправляет репетитору просьбу. Файл /calc.js подгружается заранее, через пару секунд после открытия доски:
+// раньше первое нажатие только начинало загрузку, окно появлялось с задержкой, и повторное нажатие его тут же закрывало
+const calcMine=isTeacher||(()=>{try{return /^[\w-]{1,40}\.\d+\./.test(localStorage.getItem('tok')||'')}catch(e){return false}})(); // репетитор на своём iPad (вне кабинета)
+let calcAllOn=false,calcOkOn=false,calcReqT=0;
+const calcCan=()=>calcMine||calcAllOn||calcOkOn;
+{const cb=$('calcb');cb.hidden=false;window.uchiCalcState=on=>cb.classList.toggle('on',on);
  let cl=null,want=false;const load=()=>cl||(cl=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='/calc.js';sc.onload=ok;sc.onerror=()=>{cl=null;no()};document.head.appendChild(sc)}));
- setTimeout(()=>load().catch(()=>{}),2500);
- cb.onclick=()=>{if(window.uchiCalc)return window.uchiCalc();if(want)return;want=true;cb.classList.add('on');
+ window.calcPreload=()=>setTimeout(()=>{if(calcCan())load().catch(()=>{})},2500);calcPreload();
+ cb.onclick=()=>{
+  if(!calcCan()){ // ученик просит калькулятор
+   if(Date.now()-calcReqT<20000){note('Просьба уже у репетитора — подождите ответа','info',4000,'calc');return}
+   calcReqT=Date.now();send({t:'calc',k:'req',name:myName||'Ученик'});note('🧮 Попросили калькулятор у репетитора — ждём ответа','info',6000,'calc');return}
+  if(window.uchiCalc)return window.uchiCalc();if(want)return;want=true;cb.classList.add('on');
   load().then(()=>{want=false;window.uchiCalc&&window.uchiCalc(true)},()=>{want=false;cb.classList.remove('on');note('Калькулятор не загрузился — проверьте интернет','',4000,'calc')})}}
+function calcUI(){const cb=$('calcb');cb.classList.toggle('lock',!calcCan());cb.title=calcCan()?'Калькулятор':'Калькулятор — попросить у репетитора';
+ const st=$('calcst');if(st)st.textContent=calcAllOn?'всегда':calcOkOn?'вкл':'выкл';const mi=$('calcmi');if(mi)mi.classList.toggle('dis',calcAllOn);
+ if(!calcCan()&&window.uchiCalc)window.uchiCalc(false)} // убрали разрешение — окно закрывается
+function calcSet(v){calcAllOn=v===2;calcOkOn=v>=1;calcUI();if(calcCan())calcPreload()}
+function calcGot(o){
+ if(o.k==='all'){calcAllOn=!!o.on;calcUI();if(calcCan())calcPreload();return}
+ if(o.k==='on'||o.k==='off'){const was=calcCan();calcOkOn=o.k==='on';calcUI();
+  if(!calcMine&&o.from!==me){if(calcCan()&&!was){calcPreload();note('🧮 Репетитор разрешил калькулятор — кнопка вверху','back',6000,'calc')}else if(!calcCan()&&was)note('Калькулятор выключен репетитором','info',5000,'calc')}
+  if(calcMine&&o.from!==me){const d=[...$('awayb').children].find(x=>x.dataset.k==='calcq');if(d)d.remove()}
+  return}
+ if(o.k==='req'&&calcMine&&o.from!==me){ // ученик просит: плашка с кнопкой «Разрешить»
+  if(calcAllOn||calcOkOn){send({t:'calc',k:'on'});return} // уже можно (просьба с устаревшей страницы) — подтверждаем
+  const d=note('🧮 '+String(o.name||'Ученик').slice(0,60)+' просит калькулятор','info',60000,'calcq');
+  const ok=document.createElement('button');ok.textContent='Разрешить';ok.style.cssText='background:#2e7d32;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;font-weight:600';
+  ok.onclick=()=>{d.remove();calcOkOn=true;calcUI();send({t:'calc',k:'on'})};d.insertBefore(ok,d.lastChild)}}
+if(calcMine&&isTeacher){$('calcmi').hidden=false;$('calcob').onclick=()=>{if(calcAllOn){modal('Вы ведёте физику или химию — калькулятор у учеников есть всегда. Изменить: в кабинете кнопка «📚 Предметы».',{ok:'Понятно'});return}
+ calcOkOn=!calcOkOn;calcUI();send({t:'calc',k:calcOkOn?'on':'off'});$('st').textContent=calcOkOn?'Калькулятор у ученика включён':'Калькулятор у ученика выключен';setTimeout(()=>{$('st').textContent=peersTxt},2500)}}
+calcUI();
 function contUI(){const st=$('contst');if(st)st.textContent=isCont()?'вкл':'выкл'}
 if(isTeacher)$('contmi').hidden=false;
 $('contb').onclick=()=>{if(!page||viewOnly)return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;

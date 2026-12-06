@@ -229,6 +229,7 @@ function apply(s, op) {
     case 'live': return true;
     case 'laser': return Array.isArray(op.pts) && op.pts.length <= 400 && op.pts.every(v => Number.isFinite(+v)); // указка: не сохраняется
     case 'snow': return typeof op.on === 'boolean'; // снегопад на доске: не сохраняется
+    case 'calc': return ['req', 'on', 'off'].includes(op.k) && String(op.name || '').length <= 60; // калькулятор ученику: просьба / разрешил / убрал (не сохраняется)
     case 'away': return typeof op.on === 'boolean' && String(op.name || '').length <= 60 && (op.dur == null || Number.isFinite(+op.dur)); // ученик ушёл с доски / вернулся: не сохраняется
     case 'view': return !!op.stop || ['x', 'y', 'w', 'h'].every(k => Number.isFinite(+op[k])); // «следуй за мной»: не сохраняется
   }
@@ -285,7 +286,7 @@ const eq = (a, b) => { const h = x => crypto.createHash('sha256').update(String(
 const teachersOnly = () => T.teachers.filter(t => t.id !== 'owner');
 function owner() {
   const o = T.teachers.find(t => t.id === 'owner') || {};
-  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '' };
+  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '', subj: o.subj };
 }
 const byId = id => id === 'owner' ? owner() : teachersOnly().find(t => t.id === id);
 function byLogin(l) { l = String(l || '').trim().toLowerCase(); return owner().login === l ? owner() : teachersOnly().find(t => t.login === l); }
@@ -321,7 +322,11 @@ const MF = path.join(DIR, '_models.json');
 let MOD = { v: 0 }; try { MOD = Object.assign(MOD, JSON.parse(fs.readFileSync(MF, 'utf8'))); } catch (e) {}
 const modelCode = () => sign('airport.' + MOD.v).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
 const validInvite = c => T.invites.find(i => i.code === String(c || '') && !i.used && Date.now() - i.created < 14 * 864e5);
-const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '' });
+const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '', subj: Array.isArray(t.subj) ? t.subj : null });
+// предметы репетитора (галочки в кабинете); у физиков и химиков калькулятор есть у всех учеников всегда,
+// у остальных ученик просит калькулятор кнопкой 🧮, репетитор разрешает (r.calc — до выгрузки доски из памяти или до «выкл»)
+const SUBJ = ['math', 'phys', 'chem', 'bio', 'inf', 'other'];
+function calcAll(rid) { const s = index.students.find(x => x.id === rid), t = s && byId(s.owner); return !!(t && Array.isArray(t.subj) && t.subj.some(x => x === 'phys' || x === 'chem')); }
 // ---------- почта: письма с сервера (подтверждение адреса, восстановление пароля) через SMTP по TLS (порт 465) ----------
 // настройки (сервер, логин, пароль приложения) вводит владелец в кабинете → _mail.json (только для root)
 const MAILF = path.join(DIR, '_mail.json');
@@ -635,7 +640,7 @@ function roomNow(r) { // идёт ли сейчас урок на этой до�
 function statSeen(tid) { const d = stDay(); if (!d.seen[tid]) { d.seen[tid] = 1; stSave(); } }
 function statOp(rid, op) {
   if (op.t === 'rtc') { if (op.kind === 'hello') { const d = stDay(); if (!d.call[rid]) { d.call[rid] = 1; stSave(); } } return; }
-  if (['live', 'cursor', 'laser', 'view', 'away', 'snow', 'au'].includes(op.t)) return;
+  if (['live', 'cursor', 'laser', 'view', 'away', 'snow', 'au', 'calc'].includes(op.t)) return;
   const d = stDay(); d.brd[rid] = (d.brd[rid] || 0) + 1; stSave();
 }
 // длительность занятий: раз в минуту отмечаем доски, где сейчас идёт звонок (2+ участника) и где на доске сразу 2+ человека
@@ -1648,6 +1653,16 @@ function admin(req, res, u) {
       if (!rec) return json(res, { error: 'Не получилось' });
       rec.name = nm; saveT(); return json(res, { name: nm });
     }
+    if (j.t === 'mysubj') { // какие предметы ведёт репетитор (можно несколько)
+      const sj = (Array.isArray(j.subj) ? j.subj : []).map(String).filter((x, i, a) => SUBJ.includes(x) && a.indexOf(x) === i);
+      if (!sj.length) return json(res, { error: 'Отметьте хотя бы один предмет' });
+      let rec = T.teachers.find(x => x.id === me.id);
+      if (!rec && me.id === 'owner') { rec = { id: 'owner', login: 'admin' }; T.teachers.push(rec); }
+      if (!rec) return json(res, { error: 'Не получилось' });
+      rec.subj = sj; saveT();
+      index.students.filter(x => x.owner === me.id).forEach(x => { const r = rooms[x.id]; if (r) bcast(r, { t: 'calc', k: 'all', on: calcAll(x.id) }); }); // открытые доски учеников узнают сразу
+      return json(res, { subj: sj });
+    }
     if (['invite', 'invite-del', 'teacher-del', 'teacher-reset'].includes(j.t)) {
       if (!isOwner) { res.writeHead(403); return res.end(); }
       if (j.t === 'invite') {
@@ -1820,7 +1835,7 @@ http.createServer((req, res) => {
       const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
-      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов)
+      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);
@@ -1836,11 +1851,16 @@ http.createServer((req, res) => {
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
       }
+      if (op && op.t === 'calc' && op.k !== 'req') { // разрешить / убрать калькулятор может только репетитор этого ученика
+        const me = auth(req), st = index.students.find(x => x.id === m[1]);
+        if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
+      }
       if (!apply(r.s, op)) { res.writeHead(400); return res.end(); }
       if (op.t === 'rtc') { if (op.kind === 'hello') r.call.add(op.from); if (op.kind === 'bye') r.call.delete(op.from); }
+      if (op.t === 'calc' && op.k !== 'req') r.calc = op.k === 'on';
       bcast(r, op); statOp(m[1], op);
-      if (!['cursor', 'view', 'away', 'snow', 'rtc', 'au'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)
-      if (!['live', 'rtc', 'cursor', 'laser', 'view', 'away', 'snow', 'au'].includes(op.t)) save(r);
+      if (!['cursor', 'view', 'away', 'snow', 'rtc', 'au', 'calc'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)
+      if (!['live', 'rtc', 'cursor', 'laser', 'view', 'away', 'snow', 'au', 'calc'].includes(op.t)) save(r);
       res.writeHead(204); res.end();
     });
   }

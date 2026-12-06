@@ -69,7 +69,7 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 #tbot{display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 4px 14px}#tbot button{font-size:14px;padding:7px 14px}#tbnum{font-size:12px;color:#555}
 #tbmid{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px}
 #tocpop{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(380px,80vw);max-height:60vh;overflow:auto;background:var(--panel,#fff);border:1px solid var(--bd,#ccc);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;z-index:20}
-#tocpop[hidden]{display:none}#tocpop a{display:block;padding:6px 8px;border-radius:6px;color:inherit;text-decoration:none;font-size:14px;cursor:pointer}#tocpop a:hover{background:rgba(106,63,196,.1)}
+#tocpop[hidden]{display:none}#tocpop a{display:block;padding:6px 8px;border-radius:6px;color:inherit;text-decoration:none;font-size:14px;cursor:pointer}#tocpop a:hover{background:rgba(106,63,196,.1)}#tocpop a.cur{background:rgba(106,63,196,.16);color:#5b2fb8}
 #tov{position:absolute;inset:0;touch-action:pan-y pinch-zoom;cursor:crosshair}
 .card{position:absolute;border:2px solid transparent;border-radius:6px;pointer-events:none}
 .card.hot{border-color:var(--ac);background:rgba(106,63,196,.07)}
@@ -149,7 +149,7 @@ body.nosidebar #side{display:none}
 .nv .foot{display:grid;grid-template-columns:1fr 1fr;gap:2px;border-top:1px solid var(--bd);padding-top:8px}
 .nv .foot button{border:0;background:transparent;text-align:left;font-size:13px;padding:6px 8px;color:var(--mut);line-height:1.25}.nv .foot #rb{grid-column:1/-1}
 .nv .foot button:hover{background:var(--soft);color:var(--tx)}
-.nv #whoami{font-size:12px}.nv #myname{border:0;background:var(--soft)}
+.nv #whoami{font-size:12px}.nv #myname,.nv #mysubj{border:0;background:var(--soft)}
 /* верхняя строка */
 .nv #bar{background:var(--panel);box-shadow:0 1px 0 var(--bd);padding:8px 14px;gap:4px;position:relative;z-index:2}
 .nv #nm{font-size:18px;font-weight:750;letter-spacing:-.01em}
@@ -195,10 +195,10 @@ body.nosidebar #side{display:none}
   <div class="top"><b>Ученики</b><button id="addS">+ Ученик</button><button id="addG" title="Группа: общие доски для нескольких учеников, у каждого свой кабинет">+ Группа</button></div>
   <div id="tday" hidden></div>
   <div id="list"></div>
-  <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button></div>
+  <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button> <button id="mysubj" style="font-size:12px;padding:2px 8px" title="Какие предметы вы ведёте: у физики и химии калькулятор у учеников есть всегда">📚 Предметы</button></div>
   <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div>
   <script>// новое оформление: у кнопок внизу слева — только слова, без значков
-  if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button,#myname').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
+  if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button,#myname,#mysubj').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
@@ -258,6 +258,7 @@ async function load(){
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
+ if(!Array.isArray(me.subj))setTimeout(()=>subjDlg(true),600); // предметы ещё не выбраны — спрашиваем при входе
  chanAsk();$('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
 $('sch').hidden=false;schLoad(); // расписание — у всех репетиторов (у каждого своё, только свои ученики)
 }
@@ -937,6 +938,19 @@ function emailDlg(){const d=dlg('📧 Почта для восстановлен
 $('myname').onclick=async()=>{const v=prompt('Ваше имя (как вас увидят в кабинете и статистике):',me.name||'');if(v===null)return;const n=v.trim();if(!n){alert('Имя не может быть пустым');return}
  const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'myname',name:n})}),j=r.ok?await r.json():{error:'Не получилось'};
  if(j.error){alert(j.error);return}me.name=j.name;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')'};
+// предметы репетитора (можно несколько): у физики и химии калькулятор у учеников есть всегда, у остальных ученик просит — вы разрешаете на доске
+const SUBJN={math:'Математика',phys:'Физика',chem:'Химия',bio:'Биология',inf:'Информатика',other:'Другой предмет'};
+function subjDlg(first){if(document.querySelector('.dlg.subj'))return;const d=dlg(first?'Какие предметы вы ведёте?':'Ваши предметы');d.o.classList.add('subj');
+ const have=Array.isArray(me.subj)?me.subj:[],box=el('div',{style:'display:flex;flex-direction:column;gap:8px;margin:6px 0 10px'});
+ const cbs=Object.keys(SUBJN).map(k=>{const c=el('input',{type:'checkbox',checked:have.includes(k)});c.style.cssText='width:20px;height:20px;margin:0;padding:0;flex:none';c.dataset.k=k;
+  box.append(el('label',{style:'display:flex;gap:10px;align-items:center;justify-content:flex-start;font-size:16px;cursor:pointer;width:auto'},c,el('span',{textContent:SUBJN[k]})));return c});
+ const er=el('div',{className:'err',style:'min-height:18px;font-size:13px'});
+ d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Можно отметить несколько. Если среди них физика или химия — у всех ваших учеников на доске будет калькулятор 🧮. Иначе ученик просит калькулятор, а вы разрешаете на доске.'}),box,er);
+ const sv=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{const v=cbs.filter(c=>c.checked).map(c=>c.dataset.k);if(!v.length){er.textContent='Отметьте хотя бы один предмет';return}
+  sv.disabled=true;const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'mysubj',subj:v})}),j=r.ok?await r.json():{error:'Не получилось сохранить'};sv.disabled=false;
+  if(j.error){er.textContent=j.error;return}me.subj=j.subj;d.close()}});
+ d.b.append(el('div',{className:'row',style:'border:0;justify-content:flex-end;gap:8px'},el('button',{textContent:first?'Позже':'Отмена',onclick:d.close}),sv))}
+$('mysubj').onclick=()=>subjDlg(false);
 $('cpw').onclick=()=>{const d=dlg('Сменить пароль');
  const o1=el('input',{type:'password',placeholder:'Текущий пароль',autocomplete:'current-password'}),n1=el('input',{type:'password',placeholder:'Новый пароль (от 8 символов)',autocomplete:'new-password'}),n2=el('input',{type:'password',placeholder:'Новый пароль ещё раз',autocomplete:'new-password'});
  const err=el('div',{className:'err'}),ok=el('button',{className:'pri',textContent:'Сохранить'}),no=el('button',{textContent:'Отмена',onclick:d.close});
@@ -1358,12 +1372,19 @@ $('tbook').onchange=()=>openBook($('tbook').value);
 $('tprev').onclick=()=>goto(pageNo-1);$('tnext').onclick=()=>goto(pageNo+1);
 $('tbprev').onclick=()=>goto(pageNo-1);$('tbnext').onclick=()=>goto(pageNo+1);
 // кнопка «Оглавление» внизу: список разделов сборника; если оглавления в PDF нет — на первую страницу
-$('tbtoc').onclick=e=>{e.stopPropagation();const p=$('tocpop');if(!pdf)return;
+// список открывается на текущем разделе (раньше — всегда с начала): страницы разделов узнаём один раз и запоминаем (o.pg)
+$('tbtoc').onclick=async e=>{e.stopPropagation();const p=$('tocpop');if(!pdf)return;
  if(!ol.length){goto(1);return}
  if(!p.hidden){p.hidden=true;return}
- p.innerHTML='';ol.forEach(o=>{const a=document.createElement('a');a.textContent=o.t;a.style.paddingLeft=(8+o.depth*16)+'px';if(!o.depth)a.style.fontWeight='600';
+ const lst=ol;if(lst.some(o=>o.pg===undefined))await Promise.all(lst.map(async o=>{if(o.pg===undefined){let t=null;try{t=await resolveDest(o.d)}catch(e){}o.pg=t?t.page:0}}));
+ if(lst!==ol)return; // пока узнавали страницы, открыли другой сборник
+ let cur=-1;lst.forEach((o,i)=>{if(o.pg&&o.pg<=pageNo&&(cur<0||o.pg>=lst[cur].pg))cur=i}); // последний раздел, начавшийся не позже текущей страницы
+ p.innerHTML='';let ca=null;lst.forEach((o,i)=>{const a=document.createElement('a');a.textContent=o.t;a.style.paddingLeft=(8+o.depth*16)+'px';if(!o.depth)a.style.fontWeight='600';
+  if(i===cur){a.className='cur';ca=a}
   a.onclick=async()=>{p.hidden=true;const t=await resolveDest(o.d);if(t)goto(t.page,t.y)};p.appendChild(a)});
- p.hidden=false};
+ const tv=$('tview').getBoundingClientRect(),mid=$('tbmid').getBoundingClientRect(); // список не выше видимой части панели сборника (иначе верх с текущим разделом прячется)
+ p.style.maxHeight=Math.max(160,Math.min(innerHeight*.6,mid.top-Math.max(0,tv.top)-12))+'px';
+ p.hidden=false;if(ca)p.scrollTop=Math.max(0,ca.offsetTop-p.clientHeight/2+ca.offsetHeight/2)};
 document.addEventListener('click',e=>{const p=$('tocpop');if(!p.hidden&&!p.contains(e.target))p.hidden=true});
 $('tnum').onchange=()=>goto(+$('tnum').value);
 $('tback').onclick=()=>{if(hist.length)goto(hist.pop(),null,false)};
