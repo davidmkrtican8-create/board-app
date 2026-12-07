@@ -149,7 +149,7 @@ body.nosidebar #side{display:none}
 .nv .foot{display:grid;grid-template-columns:1fr 1fr;gap:2px;border-top:1px solid var(--bd);padding-top:8px}
 .nv .foot button{border:0;background:transparent;text-align:left;font-size:13px;padding:6px 8px;color:var(--mut);line-height:1.25}.nv .foot #rb{grid-column:1/-1}
 .nv .foot button:hover{background:var(--soft);color:var(--tx)}
-.nv #whoami{font-size:12px}.nv #myname,.nv #mysubj{border:0;background:var(--soft)}
+.nv #whoami{font-size:12px}.nv #myname,.nv #mysubj,.nv #myring{border:0;background:var(--soft)}
 /* верхняя строка */
 .nv #bar{background:var(--panel);box-shadow:0 1px 0 var(--bd);padding:8px 14px;gap:4px;position:relative;z-index:2}
 .nv #nm{font-size:18px;font-weight:750;letter-spacing:-.01em}
@@ -195,10 +195,10 @@ body.nosidebar #side{display:none}
   <div class="top"><b>Ученики</b><button id="addS">+ Ученик</button><button id="addG" title="Группа: общие доски для нескольких учеников, у каждого свой кабинет">+ Группа</button></div>
   <div id="tday" hidden></div>
   <div id="list"></div>
-  <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button> <button id="mysubj" style="font-size:12px;padding:2px 8px" title="Какие предметы вы ведёте: у физики и химии калькулятор у учеников есть всегда">📚 Предметы</button></div>
+  <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button> <button id="mysubj" style="font-size:12px;padding:2px 8px" title="Какие предметы вы ведёте: у физики и химии калькулятор у учеников есть всегда">📚 Предметы</button> <button id="myring" style="font-size:12px;padding:2px 8px" title="Какой звук слышно, пока ждёте ученика в звонке и когда вы звоните ему" hidden>🔔 Звонок</button></div>
   <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="refb" title="Справочные материалы для учеников: PDF и фото (формулы, таблицы) — ученики открывают их в кабинете и на доске">📖 Справочные</button><button id="trb" title="Удалённые ученики и группы: 7 дней их можно вернуть">🗑 Корзина</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div>
   <script>// новое оформление: у кнопок внизу слева — только слова, без значков
-  if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button,#myname,#mysubj').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
+  if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button,#myname,#mysubj,#myring').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
@@ -259,7 +259,8 @@ async function load(){
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
  if(!Array.isArray(me.subj))setTimeout(()=>subjDlg(true),600); // предметы ещё не выбраны — спрашиваем при входе
- chanAsk();$('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
+ chanAsk();$('myring').hidden=me.role!=='owner'; // звук звонка — пока только у владельца
+ $('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
 $('sch').hidden=false;schLoad(); // расписание — у всех репетиторов (у каждого своё, только свои ученики)
 }
 const gOpen=new Set(); // какие группы раскрыты в списке
@@ -1010,6 +1011,40 @@ function subjDlg(first){if(document.querySelector('.dlg.subj'))return;const d=dl
   if(j.error){er.textContent=j.error;return}me.subj=j.subj;d.close()}});
  d.b.append(el('div',{className:'row',style:'border:0;justify-content:flex-end;gap:8px'},el('button',{textContent:first?'Позже':'Отмена',onclick:d.close}),sv))}
 $('mysubj').onclick=()=>subjDlg(false);
+// звук звонка: встроенные мелодии (/ring.js) или свой файл (например, смешной мем) — слышно у всех на ваших досках
+let ringAC=null;const ringLoad=()=>window.uchiRing?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='/ring.js';sc.onload=ok;sc.onerror=no;document.head.append(sc)});
+function ringTry(k,u){try{const AC=window.AudioContext||window.webkitAudioContext;if(!ringAC&&AC)ringAC=new AC();if(ringAC&&ringAC.state==='suspended')ringAC.resume()}catch(e){}
+ window.uchiRing.stop();setTimeout(()=>window.uchiRing.play(ringAC,k,'in',u),60)}
+async function ringDlg(){if(document.querySelector('.dlg.ringd'))return;try{await ringLoad()}catch(e){alert('Не загрузилось — проверьте интернет');return}
+ const d=dlg('🔔 Звук звонка');d.o.classList.add('ringd');const cl=d.close;d.close=()=>{window.uchiRing.stop();cl()};d.o._esc=d.close;
+ let memes=[];try{const q=await api('/api/admin/ring');if(q.ok){const j=await q.json();memes=j.memes||[];if(j.cur)me.ring=j.cur}}catch(e){}
+ let cur=(me.ring&&me.ring.k)||'classic',own=me.ring&&me.ring.k==='own'?me.ring:null;
+ const er=el('div',{className:'err',style:'min-height:18px;font-size:13px'}),box=el('div',{style:'display:flex;flex-direction:column;gap:4px;margin:6px 0 8px'});
+ const save=async k=>{er.textContent='';const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'myring',k})}),j=r.ok?await r.json():{error:'Не получилось сохранить'};
+  if(j.error){er.textContent=j.error;return false}me.ring=j;cur=j.k;draw();return true};
+ const row=(k,n,u)=>{const r=el('div',{style:'display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;cursor:pointer;'+(k===cur?'background:var(--soft);font-weight:600':'')});
+  r.append(el('span',{textContent:k===cur?'●':'○',style:'width:16px;color:var(--ac)'}),el('span',{textContent:n,style:'flex:1'}),
+   el('button',{textContent:'▶',title:'Послушать',style:'padding:2px 10px',onclick:e=>{e.stopPropagation();ringTry(k,u)}}));
+  r.onclick=async()=>{ringTry(k,u);if(k!==cur)await save(k)};return r};
+ const file=el('input',{type:'file',accept:'audio/*,.mp3,.m4a,.ogg,.wav',style:'display:none'});
+ file.onchange=async()=>{const f=file.files[0];file.value='';if(!f)return;er.textContent='';
+  const ext=(f.name.split('.').pop()||'').toLowerCase().replace('mpeg','mp3');if(!['mp3','m4a','aac','ogg','oga','wav','webm'].includes(ext)){er.textContent='Нужен звуковой файл: MP3, M4A, OGG или WAV';return}
+  if(f.size>1.5e6){er.textContent='Файл больше 1,5 МБ — возьмите кусочек покороче (до 10–15 секунд)';return}
+  er.textContent='Загружаю…';const b64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ok('');r.readAsDataURL(f)});
+  const r=await api('/api/admin/ring',{method:'POST',body:JSON.stringify({b64,ext,name:f.name.replace(/\.[^.]+$/,'')})}),j=r.ok?await r.json():{error:'Не получилось загрузить'};
+  if(j.error){er.textContent=j.error;return}er.textContent='';me.ring=j;cur=j.k;own=j;draw();ringTry(j.k,j.u)};
+ const hd=t=>el('div',{textContent:t,style:'font-size:12px;font-weight:600;color:var(--mut);margin:8px 8px 2px;text-transform:uppercase;letter-spacing:.04em'});
+ function draw(){box.innerHTML='';
+  box.append(hd('😂 Мемы'));if(memes.length)memes.forEach(m=>box.append(row(m.k,m.n,m.u)));else box.append(el('div',{className:'mut',textContent:'Скоро появятся',style:'font-size:13px;padding:4px 8px'}));
+  box.append(hd('Спокойные'));window.uchiRing.list.forEach(x=>box.append(row(x.id,x.n)));
+  if(own&&own.u){const r=row('own','🎵 '+(own.n||'Свой звук'),own.u);r.append(el('button',{textContent:'✕',title:'Убрать свой звук',style:'padding:2px 8px',onclick:async e=>{e.stopPropagation();if(!confirm('Убрать свой звук?'))return;
+   const q=await api('/api/admin/ring',{method:'DELETE'}),j=q.ok?await q.json():{error:'Не получилось'};if(j.error){er.textContent=j.error;return}me.ring=j;cur=j.k;own=null;window.uchiRing.stop();draw()}}));box.append(r)}}
+ draw();
+ d.b.append(el('p',{className:'mut',style:'margin:0 0 4px;font-size:13px',textContent:'Этот звук слышат все на ваших досках: вы — пока ждёте ученика в звонке, ученик — когда вы уже в звонке, а он ещё нет. Нажмите на строку, чтобы выбрать, ▶ — послушать.'}),el('div',{style:'max-height:55vh;overflow:auto'},box),
+  el('div',{className:'row',style:'border:0;gap:8px;flex-wrap:wrap'},el('button',{textContent:own?'🎵 Заменить свой звук…':'🎵 Свой звук…',onclick:()=>file.click()}),file),
+  el('p',{className:'mut',style:'margin:2px 0 0;font-size:12.5px',textContent:'Свой звук — любой короткий файл MP3/M4A/WAV до 1,5 МБ (например, смешной мем). Играет по кругу с паузой.'}),er,
+  el('div',{className:'row',style:'border:0;justify-content:flex-end'},el('button',{className:'pri',textContent:'Готово',onclick:d.close})))}
+$('myring').onclick=ringDlg;
 $('cpw').onclick=()=>{const d=dlg('Сменить пароль');
  const o1=el('input',{type:'password',placeholder:'Текущий пароль',autocomplete:'current-password'}),n1=el('input',{type:'password',placeholder:'Новый пароль (от 8 символов)',autocomplete:'new-password'}),n2=el('input',{type:'password',placeholder:'Новый пароль ещё раз',autocomplete:'new-password'});
  const err=el('div',{className:'err'}),ok=el('button',{className:'pri',textContent:'Сохранить'}),no=el('button',{textContent:'Отмена',onclick:d.close});

@@ -20,3 +20,4 @@ land-board.jpg
 land-homework.jpg
 land-student.jpg
 calc.js
+ring.js

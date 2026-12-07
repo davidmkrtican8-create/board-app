@@ -302,7 +302,7 @@ const eq = (a, b) => { const h = x => crypto.createHash('sha256').update(String(
 const teachersOnly = () => T.teachers.filter(t => t.id !== 'owner');
 function owner() {
   const o = T.teachers.find(t => t.id === 'owner') || {};
-  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '', subj: o.subj };
+  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '', subj: o.subj, ring: o.ring, ringf: o.ringf, ringn: o.ringn };
 }
 const byId = id => id === 'owner' ? owner() : teachersOnly().find(t => t.id === id);
 function byLogin(l) { l = String(l || '').trim().toLowerCase(); return owner().login === l ? owner() : teachersOnly().find(t => t.login === l); }
@@ -338,7 +338,43 @@ const MF = path.join(DIR, '_models.json');
 let MOD = { v: 0 }; try { MOD = Object.assign(MOD, JSON.parse(fs.readFileSync(MF, 'utf8'))); } catch (e) {}
 const modelCode = () => sign('airport.' + MOD.v).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
 const validInvite = c => T.invites.find(i => i.code === String(c || '') && !i.used && Date.now() - i.created < 14 * 864e5);
-const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '', subj: Array.isArray(t.subj) ? t.subj : null });
+const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '', subj: Array.isArray(t.subj) ? t.subj : null, ring: ringK(t) });
+// звук звонка репетитора (выбирает в кабинете «🔔 Звук звонка»): встроенный (собирается в браузере, ring.js) или свой файл ring/<id>.<ext>
+const RING_ON = t => !!t && t.id === 'owner'; // выбор звука звонка — пока только у владельца, у остальных обычные гудки
+const RINGS = ['classic', 'phone', 'marimba', 'bells', 'retro', 'domofon', 'cuckoo', 'drops', 'harp'], RINGT = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', webm: 'audio/webm' };
+const RINGD = path.join(DIR, 'ring');
+try { fs.mkdirSync(RINGD, { recursive: true }); } catch (e) {}
+// мемы для звонка — общие для всех репетиторов: файлы в /var/lib/board-rings (как сборники: не в данных доски и не в git), имя файла = название в списке
+const MEMD = process.env.RINGS_DIR || DIR.replace(/\/+$/, '') + '-rings';
+let memeC = { t: 0, L: [] };
+function memes() { // список читается с диска не чаще раза в 10 с: новый мем появляется сам, перезапуск не нужен
+  if (Date.now() - memeC.t < 1e4) return memeC.L;
+  let L = []; try { L = fs.readdirSync(MEMD).filter(n => /\.(mp3|m4a|aac|ogg|oga|wav|webm)$/i.test(n) && !n.startsWith('.')).sort((a, b) => a.localeCompare(b, 'ru'))
+    .map(f => { const ext = f.split('.').pop().toLowerCase(), id = crypto.createHash('sha1').update(f).digest('hex').slice(0, 12); return { k: 'm' + id, n: f.replace(/\.[^.]+$/, '').replace(/_/g, ' '), u: '/ringm/' + id + '.' + ext, f, ext }; }); } catch (e) {}
+  memeC = { t: Date.now(), L }; return L; }
+const ringK = t => { if (!RING_ON(t)) return { k: 'classic' }; const k = t && t.ring; if (k === 'own' && t.ringf) return { k: 'own', u: '/ring/' + t.ringf, n: t.ringn || 'Свой звук' };
+  if (typeof k === 'string' && k[0] === 'm') { const m = memes().find(x => x.k === k); if (m) return { k: m.k, u: m.u, n: m.n }; }
+  return { k: RINGS.includes(k) ? k : 'classic' }; };
+const ringOf = rid => { const s = index.students.find(x => x.id === rid); return ringK(s && byId(s.owner)); };
+function ringRec(me) { let rec = T.teachers.find(x => x.id === me.id); if (!rec && me.id === 'owner') { rec = { id: 'owner', login: 'admin' }; T.teachers.push(rec); } return rec; }
+function ringBcast(tid) { const t = byId(tid), v = ringK(t); index.students.filter(x => x.owner === tid).forEach(x => { const r = rooms[x.id]; if (r) bcast(r, Object.assign({ t: 'ring' }, v)); }); return v; }
+function ringAdmin(req, res, me) { // свой звук: POST {b64, ext, name} — до 1,5 МБ; DELETE — убрать
+  if (!RING_ON(me)) { res.writeHead(403); return res.end(); }
+  const rec = ringRec(me); if (!rec) return json(res, { error: 'Не получилось' });
+  const drop = () => { if (rec.ringf) fs.unlink(path.join(RINGD, rec.ringf), () => {}); delete rec.ringf; delete rec.ringn; };
+  if (req.method === 'GET') return json(res, { memes: memes().map(m => ({ k: m.k, n: m.n, u: m.u })), cur: ringK(rec) });
+  if (req.method === 'DELETE') { drop(); if (rec.ring === 'own') rec.ring = 'classic'; saveT(); return json(res, ringBcast(me.id)); }
+  if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+  return body(req, res, 3e6, j => {
+    const ext = String(j.ext || '').toLowerCase(), buf = Buffer.from(String(j.b64 || ''), 'base64');
+    if (!RINGT[ext]) return json(res, { error: 'Нужен звуковой файл: MP3, M4A, OGG или WAV' });
+    if (!buf.length || buf.length > 1.5e6) return json(res, { error: 'Файл больше 1,5 МБ — возьмите кусочек покороче' });
+    drop(); const f = crypto.randomBytes(8).toString('hex') + '.' + ext;
+    fs.writeFileSync(path.join(RINGD, f), buf);
+    rec.ringf = f; rec.ringn = String(j.name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'Свой звук'; rec.ring = 'own'; saveT();
+    json(res, ringBcast(me.id));
+  });
+}
 // предметы репетитора (галочки в кабинете); у физиков и химиков калькулятор есть у всех учеников всегда,
 // у остальных ученик просит калькулятор кнопкой 🧮, репетитор разрешает (r.calc — до выгрузки доски из памяти или до «выкл»)
 const SUBJ = ['math', 'phys', 'chem', 'bio', 'inf', 'other'];
@@ -1772,6 +1808,7 @@ function admin(req, res, u) {
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/students') return json(res, mine());
   if (u.pathname === '/api/admin/ref') return refAdmin(req, res, me);
+  if (u.pathname === '/api/admin/ring') return ringAdmin(req, res, me);
   if (req.method === 'GET' && u.pathname === '/api/admin/trash') return json(res, index.trash.filter(x => x.owner === me.id && !index.students.some(y => y.id === x.id)).map(x => ({ id: x.id, name: x.name, type: x.type || '', del: x.del, left: Math.max(0, x.del + TRASH_MS - Date.now()) })));
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
@@ -1862,6 +1899,13 @@ function admin(req, res, u) {
       if (!rec && me.id === 'owner') { rec = { id: 'owner', login: 'admin' }; T.teachers.push(rec); }
       if (!rec) return json(res, { error: 'Не получилось' });
       rec.name = nm; saveT(); return json(res, { name: nm });
+    }
+    if (j.t === 'myring') { // звук звонка репетитора — сразу у всех открытых досок его учеников
+      if (!RING_ON(me)) { res.writeHead(403); return res.end(); }
+      const k = String(j.k || ''), rec = ringRec(me);
+      if (!rec) return json(res, { error: 'Не получилось' });
+      if (k === 'own' ? !rec.ringf : !RINGS.includes(k) && !memes().some(m => m.k === k)) return json(res, { error: 'Такого звука нет' });
+      rec.ring = k; saveT(); return json(res, ringBcast(me.id));
     }
     if (j.t === 'mysubj') { // какие предметы ведёт репетитор (можно несколько)
       const sj = (Array.isArray(j.subj) ? j.subj : []).map(String).filter((x, i, a) => SUBJ.includes(x) && a.indexOf(x) === i);
@@ -1973,6 +2017,7 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);
   if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset'].includes(u.pathname)) return account(req, res, u);
+  if (u.pathname === '/ring.js') return sendFile(req, res, path.join(__dirname, 'ring.js'), 'text/javascript; charset=utf-8'); // звуки звонка (доска и кабинет)
   if (u.pathname === '/calc.js') return sendFile(req, res, path.join(__dirname, 'calc.js'), 'text/javascript; charset=utf-8'); // калькулятор репетитора на доске
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)
   if (u.pathname === '/three.module.js') return sendFile(req, res, path.join(__dirname, 'three.module.js'), 'text/javascript; charset=utf-8', 'public, max-age=86400'); // 3D-библиотека для airport.html — со своего сервера, без внешних CDN
@@ -2044,6 +2089,14 @@ http.createServer((req, res) => {
   }
   const rfm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/ref$/);
   if (rfm && req.method === 'GET') { const s = index.students.find(x => x.id === rfm[1]); if (!s) { res.writeHead(404); return res.end(); } return json(res, refOf(s.owner, s.id)); } // справочные материалы репетитора, которые даны этому ученику (или группе)
+  const rgm = u.pathname.match(/^\/ringm\/([a-f0-9]{12})\.(mp3|m4a|aac|ogg|oga|wav|webm)$/);
+  if (rgm) { const m = memes().find(x => x.k === 'm' + rgm[1]); const f = m && path.join(MEMD, m.f); if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': RINGT[m.ext], 'Cache-Control': 'public, max-age=86400', 'Content-Length': fs.statSync(f).size });
+    return fs.createReadStream(f).pipe(res); }
+  const rgf = u.pathname.match(/^\/ring\/([a-f0-9]{16}\.(mp3|m4a|aac|ogg|oga|wav|webm))$/);
+  if (rgf) { const f = path.join(RINGD, rgf[1]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': RINGT[rgf[2]], 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': fs.statSync(f).size });
+    return fs.createReadStream(f).pipe(res); }
   const rff = u.pathname.match(/^\/ref\/([a-f0-9]{16})\.(pdf|jpg|png|webp|gif)$/);
   if (rff) { const f = path.join(REFD, rff[1] + '.' + rff[2]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     const it = Object.values(REF).flat().find(x => x.id === rff[1]), fn = it ? it.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i, '') + '.' + rff[2] : rff[1] + '.' + rff[2];
@@ -2078,7 +2131,7 @@ http.createServer((req, res) => {
       const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
-      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
+      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       cl.cid = cid; r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);

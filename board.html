@@ -311,6 +311,7 @@ body.focus #main{padding:4px;gap:4px}
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
  if(errN++<5)try{fetch('/api/log',{method:'POST',body:JSON.stringify({m:String(e.message||'').slice(0,300),l:e.lineno,c:e.colno,s:String(e.error&&e.error.stack||'').slice(0,800),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)})}).catch(function(){})}catch(_){}})</script>
 <script src="/pd.js"></script>
+<script src="/ring.js" async></script>
 <script>
 (function(){
 const cv=document.getElementById('cv'),rg=document.getElementById('ovl'),wrap=document.getElementById('wrap');
@@ -1085,7 +1086,7 @@ function onOp(o){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
   if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
- if(o.t==='init'){callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;if(!initDone)hmMark('ld');initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
@@ -1097,6 +1098,7 @@ function onOp(o){
  if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf);if(o.dd)driftRx(o.dp,o.dd,o.di);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
  if(o.t==='calc'){calcGot(o);return}
+ if(o.t==='ring'){ringSet(o);return}
  if(o.t==='view'){if(o.from===me)return;if(o.stop){leaderView=null;detached=false}else{leaderView={page:o.page,x:+o.x,y:+o.y,w:+o.w,h:+o.h};applyLeader()}followUI();return}
  if(o.t==='cursor'){if(o.from!==me){const old=cursors[o.from],x=+o.x,y=+o.y,jump=!old||old.page!==o.page||Date.now()-old.t>1500; // новый или давно стоявший курсор ставим сразу, остальное — плавно доводим
   cursors[o.from]={x,y,dx:jump?x:old.dx,dy:jump?y:old.dy,page:o.page,label:String(o.label||'Участник'),color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:'#0e9f8e',t:Date.now()};curAnim()}return}
@@ -2639,15 +2641,21 @@ function callTime(){
  const pl=$('callpill'),sp=pl.querySelector('span');if(!pl.hidden&&sp)sp.textContent='📞 '+(c?mmss(Date.now()-call.t0):call.peers.size?'Соединяюсь…':'Ждём…')+' ⤢'}
 setInterval(()=>{if(call.on)callTime();ringTick()},1000);
 // гудки: пока ждём собеседника — длинные гудки (до 60 с); кто-то позвонил, а вы ещё не в звонке — короткая мелодия (до 30 с)
-let ringAC=null,ringLast=0,ringIn=0;
+// звук выбирает репетитор в кабинете («🔔 Звук звонка»); сами звуки — в /ring.js (если файл не загрузился — прежние гудки)
+let ringAC=null,ringLast=0,ringIn=0,ringCyc=0,ringOn=false,RING={k:'classic'};
+function ringSet(o){if(!o||typeof o.k!=='string')return;RING={k:o.k,u:typeof o.u==='string'&&/^\/ring(\/[a-f0-9]{16}|m\/[a-f0-9]{12})\.\w+$/.test(o.u)?o.u:''};ringCyc=0}
+function ringPlay(kind){ringOn=true;const R=window.uchiRing;
+ if(R)return R.play(ringAC,RING.k,kind,RING.u);
+ if(kind==='wait'){beep(425,0,1,.07);return 4000}beep(660,0,.18,.09);beep(880,.22,.18,.09);beep(660,.6,.18,.09);beep(880,.82,.18,.09);return 3000}
+function ringQuiet(){if(ringOn){ringOn=false;ringCyc=0;if(window.uchiRing)window.uchiRing.stop()}}
 document.addEventListener('pointerdown',()=>{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{if(!ringAC)ringAC=new AC();if(ringAC.state==='suspended')ringAC.resume()}catch(e){}},true); // звук в браузере можно включить только после касания страницы
 function beep(f,at,dur,vol){const ac=ringAC;if(!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur-.05);g.gain.linearRampToValueAtTime(0,t+dur);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+dur+.02)}
 function ringTick(){const now=Date.now();
  if(call.on){ringIn=1;const c=[...call.peers.values()].some(peerUp);if(c)call.rs=0;
-  if(call.rs&&now-call.rs<60000&&now-ringLast>=4000){ringLast=now;beep(425,0,1,.07)}return}
- if(!call.others.size){ringIn=0;return}
+  if(call.rs&&now-call.rs<60000){if(now-ringLast>=(ringCyc||4000)){ringLast=now;ringCyc=ringPlay('wait')}}else ringQuiet();return}
+ if(!call.others.size){ringIn=0;ringQuiet();return}
  if(!ringIn)ringIn=now;
- if(now-ringIn<30000&&now-ringLast>=3000){ringLast=now;beep(660,0,.18,.09);beep(880,.22,.18,.09);beep(660,.6,.18,.09);beep(880,.82,.18,.09)}}
+ if(now-ringIn<30000){if(now-ringLast>=(ringCyc||3000)){ringLast=now;ringCyc=ringPlay('in')}}else ringQuiet()}
 function tile(id,label,stream,me){
  let t=document.getElementById('tile-'+id);
  if(!t){t=document.createElement('div');t.id='tile-'+id;t.className='tile'+(me?' me':'');
