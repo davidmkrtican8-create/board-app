@@ -196,7 +196,7 @@ body.nosidebar #side{display:none}
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button> <button id="mysubj" style="font-size:12px;padding:2px 8px" title="Какие предметы вы ведёте: у физики и химии калькулятор у учеников есть всегда">📚 Предметы</button></div>
-  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="payb" hidden title="Счета родителям: ссылка на оплату по СБП прямо вам на карту, отметка «оплачено»">💳 Оплаты</button><button id="refb" title="Справочные материалы для учеников: PDF и фото (формулы, таблицы) — ученики открывают их в кабинете и на доске">📖 Справочные</button><button id="trb" title="Удалённые ученики и группы: 7 дней их можно вернуть">🗑 Корзина</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div>
+  <div class="foot"><button id="sch" hidden title="Расписание уроков: каждую неделю или разовые">📅 Расписание</button><button id="one" hidden title="Перенести записи из OneNote: страницы станут досками учеников">📥 Из OneNote</button><button id="refb" title="Справочные материалы для учеников: PDF и фото (формулы, таблицы) — ученики открывают их в кабинете и на доске">📖 Справочные</button><button id="trb" title="Удалённые ученики и группы: 7 дней их можно вернуть">🗑 Корзина</button><button id="les" title="Уроки по дням: во сколько, с кем, сколько длились, был ли звонок">🗓 Уроки</button><button id="stt" hidden title="Статистика сайта: репетиторы, уроки, домашки">📈 Статистика</button><button id="tch" hidden title="Пригласить репетиторов и управлять их аккаунтами">Репетиторы</button><button id="mdl" hidden title="3D-модель огней аэродрома: ссылка видна только вам">3D-огни</button><button id="hlp" title="Короткая инструкция с картинками: как всё устроено">❓ Помощь</button><button id="chan" title="Telegram-канал УчиДоски: новости и подсказки">📣 Канал</button><button id="tgb" title="Боты Telegram и ВКонтакте: уведомления и конспекты">Telegram · ВК</button><button id="cpw" title="Сменить свой пароль">Пароль</button><button id="eml" title="Почта для восстановления пароля">📧 Почта</button><button id="bk">Скачать копию</button><button id="rs">Загрузить копию</button><input type="file" id="rf" accept=".json" hidden><button id="lo" title="Выйти из кабинета на этом устройстве">Выйти</button><button id="rb" title="Вернуть учеников и доски из копии, которую кабинет сам сохраняет в вашем браузере">Восстановить из автокопии</button><div id="bkst" style="font-size:12px;color:var(--mut);width:100%"></div>
   <script>// новое оформление: у кнопок внизу слева — только слова, без значков
   if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button,#myname,#mysubj').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
@@ -259,8 +259,7 @@ async function load(){
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
  if(!Array.isArray(me.subj))setTimeout(()=>subjDlg(true),600); // предметы ещё не выбраны — спрашиваем при входе
- chanAsk();$('payb').hidden=me.role!=='owner'; // оплаты — пока только владелец
- $('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
+ chanAsk();$('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
 $('sch').hidden=false;schLoad(); // расписание — у всех репетиторов (у каждого своё, только свои ученики)
 }
 const gOpen=new Set(); // какие группы раскрыты в списке
@@ -896,51 +895,6 @@ $('del').onclick=async()=>{if(!cur)return;const s=students.filter(x=>x.id===cur)
  if(!confirm(s.type==='group'?'Удалить группу «'+s.name+'»? Ученики, их кабинеты и домашки останутся. Группа полежит в «🗑 Корзине» 7 дней — оттуда её можно вернуть.':'Удалить ученика «'+s.name+'»? Он полежит в «🗑 Корзине» (кнопка внизу слева) 7 дней — оттуда его можно вернуть со всеми досками и домашками. Потом удалится насовсем.'))return;
  const id=cur;cur=null;await op({t:'delete',id:id});pick(students.length?students[0].id:null)};
 // справочные материалы: PDF и фото репетитора; видят все его ученики (в кабинете и на доске, меню «⋯»)
-// ---------- 💳 оплаты: счёт родителю со ссылкой СБП репетитора (деньги идут прямо репетитору) ----------
-$('payb').onclick=()=>{const d=dlg('💳 Оплаты'),er=el('div',{className:'err',style:'font-size:13px'}),box=el('div',{style:'display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow:auto'});
- const note=t=>{er.style.color='#2e7d32';er.textContent=t;setTimeout(()=>{if(er.textContent===t){er.textContent='';er.style.color=''}},3500)};
- const rub=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' ₽',dm=t=>{const x=new Date(t);return String(x.getDate()).padStart(2,'0')+'.'+String(x.getMonth()+1).padStart(2,'0')};
- const call=async o=>{const r=await api('/api/admin/pay',o?{method:'POST',body:JSON.stringify(o)}:{});const j=r.ok?await r.json().catch(()=>null):null;if(!j){er.textContent='Не получилось — проверьте интернет';return null}if(j.error){er.style.color='';er.textContent=j.error;return null}er.textContent='';return j};
- const kids=students.filter(x=>x.type!=='group'),nm=id=>(students.find(x=>x.id===id)||{}).name||'ученик удалён';
- // 1) ссылка
- const link=el('input',{placeholder:'https://… — ссылка для оплаты по СБП из вашего банка'});
- const linkRow=el('div',{style:'display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--bd,#ddd);border-radius:10px'},
-  el('b',{textContent:'Ваша ссылка для оплаты'}),
-  el('div',{className:'mut',textContent:'Её выдаёт ваш банк: в приложении банка найдите «Платёжная ссылка», «Ссылка для перевода» или «QR-код для оплаты по СБП» и скопируйте ссылку. Деньги приходят прямо вам — сайт их не касается.'}),
-  el('div',{style:'display:flex;gap:8px'},link,el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{const j=await call({t:'link',link:link.value.trim()});if(j){draw(j);note('Ссылка сохранена')}}})));
- // 2) новый счёт
- const who=el('select',{style:'width:auto;max-width:100%;flex:1;min-width:140px'});kids.forEach(x=>who.append(el('option',{value:x.id,textContent:x.name})));if(cur&&kids.some(x=>x.id===cur))who.value=cur;
- const sum=el('input',{type:'number',min:1,step:100,placeholder:'Сумма, ₽',style:'width:120px;flex:none'});
- const MN=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
- const ttl=el('input',{placeholder:'За что',value:'Занятия, '+MN[new Date().getMonth()]});
- const res=el('div',{style:'font-size:13.5px'});
- const copy=t=>{navigator.clipboard.writeText(t).then(()=>note('Скопировано — вставьте в WhatsApp, Telegram или СМС'),()=>prompt('Скопируйте текст:',t))};
- const showRes=(j,what)=>{res.replaceChildren();if(!j)return;
-  res.append(el('div',{style:'padding:8px 10px;border-radius:10px;background:'+(j.sent?'#e8f5e9':'#fff8e1')},
-   el('div',{textContent:j.sent?'✅ '+what+' в бот: '+j.sent+' '+(j.sent===1?'чат':'чата')+'.':'⚠️ К боту никто из родных ученика не подключён — отправьте сообщение сами:'}),
-   el('button',{textContent:'📋 Скопировать сообщение',style:'margin-top:6px',onclick:()=>copy(j.text)})))};
- const newRow=el('div',{style:'display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--bd,#ddd);border-radius:10px'},
-  el('b',{textContent:'Новый счёт'}),el('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},who,sum),ttl,
-  el('div',{className:'mut',textContent:'Родителю (если родитель не подключён — ученику) придёт сообщение с кнопками «💳 Оплатить по СБП» и «✅ Я оплатил(а)». Когда отметят оплату — бот напишет вам.'}),
-  el('button',{className:'pri',style:'align-self:flex-start',textContent:'Выставить счёт',onclick:async e=>{e.target.disabled=true;const j=await call({t:'new',sid:who.value,amount:+sum.value,title:ttl.value.trim()});e.target.disabled=false;if(j){draw(j);showRes(j,'Счёт отправлен');sum.value=''}}}),res);
- // 3) список
- const ST={open:['⏳ ждёт оплаты','#f57c00'],claimed:['🕓 отметили оплату — проверьте','#1565c0'],paid:['✅ оплачено','#2e7d32'],cancel:['✕ отменён','#999']};
- const tot=el('div',{style:'font-weight:600'});
- const draw=j=>{if(!j)return;if(document.activeElement!==link)link.value=j.link||'';newRow.style.opacity=j.link?'':'.55';
-  const L=j.bills||[],wait=L.filter(b=>b.st==='open'||b.st==='claimed'),paid=L.filter(b=>b.st==='paid'&&Date.now()-b.pt<31*864e5);
-  tot.textContent='Ждут оплаты: '+wait.length+(wait.length?' на '+rub(wait.reduce((a,b)=>a+b.amount,0)):'')+' · Оплачено за 30 дней: '+rub(paid.reduce((a,b)=>a+b.amount,0));
-  box.replaceChildren();if(!L.length){box.append(el('div',{className:'mut',textContent:'Счетов пока нет.'}));return}
-  L.forEach(b=>{const [t,c]=ST[b.st]||['',''];const row=el('div',{style:'display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--bd,#ddd);border-radius:10px'+(b.st==='cancel'?';opacity:.55':'')});
-   const act=(txt,o,ttl2,st)=>el('button',{textContent:txt,title:ttl2||'',style:st||'',onclick:async()=>{const r=await call(Object.assign({id:b.id},o));if(r){draw(r);if(o.t==='remind')showRes(r,'Напоминание отправлено');if(o.t==='text')copy(r.text)}}});
-   row.append(el('div',{style:'flex:1;min-width:160px'},el('div',{style:'font-weight:600',textContent:nm(b.sid)+' — '+rub(b.amount)}),
-     el('div',{className:'mut',style:'font-size:12.5px'},el('span',{textContent:b.title+' · '+dm(b.t)+' · '}),el('span',{style:'color:'+c,textContent:t+(b.st==='paid'&&b.pt?' '+dm(b.pt):'')}))));
-   if(b.st==='open')row.append(act('🔔 Напомнить',{t:'remind'},'Прислать напоминание ещё раз'),act('✓ Оплачено',{t:'paid'},'Деньги пришли — отметить и сказать родителю «спасибо»'));
-   if(b.st==='claimed')row.append(act('✓ Деньги пришли',{t:'paid'},'',"background:#2e7d32;color:#fff;border-color:#2e7d32"),act('↩ Не пришли',{t:'open'},'Вернуть в «ждёт оплаты»'));
-   if(b.st==='open'||b.st==='claimed')row.append(act('📋',{t:'text'},'Скопировать текст счёта — отправить самому'),act('✕',{t:'cancel'},'Отменить счёт'));
-   if(b.st==='cancel')row.append(act('↩',{t:'open'},'Вернуть счёт'));
-   box.append(row)})};
- d.b.append(el('div',{style:'display:flex;flex-direction:column;gap:10px'},linkRow,newRow,tot,box,er,el('div',{className:'row',style:'border:0;justify-content:flex-end'},el('button',{textContent:'Закрыть',onclick:d.close}))));
- call().then(draw)};
 $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;max-height:50vh;overflow:auto'});
  const fi=el('input',{type:'file',accept:'application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif',multiple:true,hidden:true}),er=el('div',{className:'err',style:'min-height:18px;font-size:13px'});
  const add=el('button',{className:'pri',textContent:'+ Добавить PDF или фото',onclick:()=>fi.click()});

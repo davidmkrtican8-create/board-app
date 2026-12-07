@@ -973,88 +973,9 @@ function bookSend(chat, b) {
     if (!r || !r.ok) tgSay(chat, 'Не получилось прислать «' + bookTitle(b.n) + '». Попробуйте ещё раз чуть позже.');
   }).catch(() => {}).then(() => { bookWait.delete(k); });
 }
-// ---------- 💳 оплаты: счёт родителю со ссылкой СБП репетитора ----------
-// Деньги идут прямо репетитору по его ссылке из банка — сайт их не касается и не хранит. Бот присылает родителю (если родителя нет — ученику)
-// счёт с кнопками «💳 Оплатить по СБП» и «✅ Я оплатил(а)»; репетитору приходит «подтвердите», после подтверждения родителю — «оплата получена».
-// Пока только у владельца (PAY_ON), потом — у всех. Данные — _pay.json: cfg[tid].link, bills[].
-const PAYF = path.join(DIR, '_pay.json');
-const PAY = Object.assign({ cfg: {}, bills: [] }, loadJSON(PAYF, {}));
-const savePay = () => writeAtomic(PAYF, JSON.stringify(PAY));
-const PAY_ON = t => t && t.id === 'owner';
-const PAIDB = '✅ Я оплатил(а)';
-const rub = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
-const payLink = tid => (PAY.cfg[tid] || {}).link || '';
-function payWho(sid) { const L = subsOf(sid), p = L.filter(x => x.who === 'p'); return p.length ? p : L; } // родителям; нет родителей — ученику
-function payText(b, who, remind, copy) { // copy — текст, который репетитор отправит сам (без кнопок бота)
-  const s = index.students.find(x => x.id === b.sid) || { name: '' }, t = byId(b.tid);
-  return (remind ? '⏰ Напоминание об оплате' : '💳 Счёт за занятия') + (who === 'p' ? ': ' + s.name : '') + '\n' + b.title + '\nСумма: ' + rub(b.amount) +
-    (t && t.name ? '\nРепетитор: ' + t.name : '') + '\n\nОплатить по СБП: ' + b.link + (copy ? '\n\nПосле оплаты, пожалуйста, напишите мне.' : '\n\nПосле оплаты нажмите «' + PAIDB + '».') + (who === 's' ? '\n(Если платят родители — перешлите им это сообщение.)' : '');
-}
-async function paySend(b, remind) { // разослать счёт; вернуть, скольким дошло
-  let n = 0;
-  for (const x of payWho(b.sid)) {
-    const text = payText(b, x.who, remind);
-    const r = isVk(x.chat) ? await tgRetry(() => vkSay(x.chat, text, [[PAIDB]]), 3)
-      : await tgRetry(() => tgCall('sendMessage', { chat_id: x.chat, text, disable_web_page_preview: true, reply_markup: { inline_keyboard: [[{ text: '💳 Оплатить по СБП', url: b.link }], [{ text: PAIDB, callback_data: 'pay:' + b.id }]] } }, 12000), 3);
-    if (r && r.ok) { n++; if (!b.to.includes(x.chat)) b.to.push(x.chat); }
-  }
-  return n;
-}
-function payClaim(b, chat) { // родитель нажал «Я оплатил(а)»
-  if (b.st !== 'open') return b.st === 'paid' ? 'Эта оплата уже подтверждена. Спасибо!' : b.st === 'claimed' ? 'Спасибо, отметка уже есть — репетитор скоро подтвердит.' : 'Этот счёт отменён.';
-  b.st = 'claimed'; b.ct = Date.now(); b.by = chat; savePay();
-  const s = index.students.find(x => x.id === b.sid) || { name: '' }, msg = '💳 ' + s.name + ': отметили оплату ' + rub(b.amount) + ' — «' + b.title + '». Проверьте, пришли ли деньги, и подтвердите.';
-  (TG.tsubs[b.tid] || []).forEach(c => isVk(c) ? tgSay(c, msg + ' (Кабинет → «💳 Оплаты»)')
-    : tgRetry(() => tgCall('sendMessage', { chat_id: c, text: msg, reply_markup: { inline_keyboard: [[{ text: '✅ Деньги пришли', callback_data: 'payok:' + b.id }]] } }, 12000), 3));
-  return 'Спасибо! Репетитор проверит поступление и подтвердит оплату.';
-}
-function payDone(b) { // репетитор подтвердил
-  b.st = 'paid'; b.pt = Date.now(); savePay();
-  b.to.forEach(c => tgSay(c, '✅ Оплата получена: ' + rub(b.amount) + ' — «' + b.title + '». Спасибо!'));
-}
-function payAdmin(req, res, me) {
-  if (!PAY_ON(me)) { res.writeHead(403); return res.end(); }
-  const own = id => index.students.find(x => x.id === id && x.owner === me.id && x.type !== 'group');
-  const state = extra => json(res, Object.assign({ link: payLink(me.id), bot: botOn(),
-    bills: PAY.bills.filter(b => b.tid === me.id).slice(-300).reverse().map(b => ({ id: b.id, sid: b.sid, amount: b.amount, title: b.title, t: b.t, st: b.st, ct: b.ct, pt: b.pt, to: b.to.length })),
-    subs: Object.fromEntries(index.students.filter(x => x.owner === me.id && x.type !== 'group').map(x => { const L = subsOf(x.id); return [x.id, { p: L.filter(y => y.who === 'p').length, s: L.filter(y => y.who !== 'p').length }]; })) }, extra || {}));
-  if (req.method === 'GET') return state();
-  if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-  return body(req, res, 4000, j => (async () => { // async: ошибку ловим здесь, иначе необработанный отказ уронит сервер
-    const b = j.id ? PAY.bills.find(x => x.id === String(j.id) && x.tid === me.id) : null;
-    if (j.t === 'link') {
-      const l = String(j.link || '').trim();
-      if (l && !/^https:\/\/[^\s<>"]{4,400}$/.test(l)) return json(res, { error: 'Нужна ссылка, которая начинается с https://' });
-      PAY.cfg[me.id] = Object.assign(PAY.cfg[me.id] || {}, { link: l }); savePay(); return state();
-    }
-    if (j.t === 'new') {
-      const s = own(String(j.sid || '')), amount = Math.round(+j.amount), title = String(j.title || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
-      if (!s) return json(res, { error: 'Выберите ученика' });
-      if (!(amount >= 1 && amount <= 1e6)) return json(res, { error: 'Сумма — от 1 до 1 000 000 ₽' });
-      if (!payLink(me.id)) return json(res, { error: 'Сначала вставьте свою ссылку для оплаты по СБП' });
-      const nb = { id: crypto.randomBytes(6).toString('hex'), tid: me.id, sid: s.id, amount, title: title || 'Занятия', link: payLink(me.id), t: Date.now(), st: 'open', to: [] };
-      PAY.bills.push(nb); if (PAY.bills.length > 20000) PAY.bills.splice(0, PAY.bills.length - 20000); savePay();
-      const sent = botOn() ? await paySend(nb) : 0; savePay();
-      return state({ sent, text: payText(nb, 'p', false, true) });
-    }
-    if (!b) return json(res, { error: 'Счёт не найден' });
-    if (j.t === 'remind') { const sent = botOn() && b.st === 'open' ? await paySend(b, true) : 0; savePay(); return state({ sent, text: payText(b, 'p', true, true) }); }
-    if (j.t === 'paid') { if (b.st !== 'paid') payDone(b); return state(); }
-    if (j.t === 'cancel') { b.st = 'cancel'; savePay(); return state(); }
-    if (j.t === 'open') { b.st = 'open'; delete b.ct; savePay(); return state(); }
-    if (j.t === 'text') return state({ text: payText(b, 'p', false, true) });
-    json(res, { error: 'Неизвестная команда' });
-  })().catch(e => { console.error('client-error ' + JSON.stringify({ m: 'server pay: ' + String(e && e.message).slice(0, 200) })); try { if (!res.headersSent) { res.writeHead(500); res.end(); } } catch (_) {} }));
-}
 function tgOnButton(q) { // нажатие кнопки под сообщением
   if (!q || !q.message || !q.message.chat || q.message.chat.type !== 'private') return;
   const chat = q.message.chat.id, d = String(q.data || ''), done = text => tgCall('answerCallbackQuery', { callback_query_id: q.id, text }, 12000).catch(() => {});
-  if (/^pay(ok)?:/.test(d)) { // оплаты: «Я оплатил(а)» у родителя, «Деньги пришли» у репетитора
-    const b = PAY.bills.find(x => x.id === d.split(':')[1]); if (!b) return done('Счёт не найден.');
-    if (d.startsWith('payok:')) { if (!(TG.tsubs[b.tid] || []).includes(chat)) return done(''); if (b.st !== 'paid') payDone(b); return done('Отмечено: оплачено ✅'); }
-    if (!subsOf(b.sid).some(x => x.chat === chat)) return done('');
-    return done(payClaim(b, chat));
-  }
   if (!d.startsWith('bk:')) return done('');
   if (!tidOfChat(chat)) return done('Сборники доступны только репетиторам.');
   const L = bookList(), pick = d === 'bk:all' ? L : L.filter(b => 'bk:' + bookTag(b) === d);
@@ -1101,10 +1022,6 @@ function tgOnMessage(m) {
 function botMessage(chat, text, who, code) {
   const vk = isVk(chat), st = code ? [0, code] : null, stopT = vk ? /^(\/?stop|стоп|отписаться)$/i : /^\/stop$/;
   if (stopT.test(text)) { tgDrop(chat); return tgSay(chat, 'Готово, больше не буду писать. Подключиться снова можно по ссылке из кабинета.'); }
-  if (text === PAIDB) { // ВК: «Я оплатил(а)» — последний открытый счёт этого чата
-    const b = PAY.bills.filter(x => x.st === 'open' && subsOf(x.sid).some(y => y.chat === chat)).pop();
-    if (b) { tgSay(chat, payClaim(b, chat)); return; }
-  }
   if (text === '/health' && ownerChats().includes(chat)) { const [Y, M, D] = dayKey().split('-'); tgKb(chat, healthText(dayKey(), 'за сегодня (' + D + '.' + M + ', пока)')); return; } // только владельцу
   if ((text === LOADB || text === '/load') && ownerChats().includes(chat)) { loadReport().then(t => tgKb(chat, t)).catch(() => {}); return; } // только владельцу
   if (text === TODAYB || text === '/today') { const tid = tidOfChat(chat); if (tid) { tgKb(chat, todayText(tid)); return; } } // уроки и домашки за сегодня — репетитору (владельцу — по всему сайту)
@@ -1855,7 +1772,6 @@ function admin(req, res, u) {
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/students') return json(res, mine());
   if (u.pathname === '/api/admin/ref') return refAdmin(req, res, me);
-  if (u.pathname === '/api/admin/pay') return payAdmin(req, res, me);
   if (req.method === 'GET' && u.pathname === '/api/admin/trash') return json(res, index.trash.filter(x => x.owner === me.id && !index.students.some(y => y.id === x.id)).map(x => ({ id: x.id, name: x.name, type: x.type || '', del: x.del, left: Math.max(0, x.del + TRASH_MS - Date.now()) })));
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') return hwTeacher(req, res, u, me);
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
