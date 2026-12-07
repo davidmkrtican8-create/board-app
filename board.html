@@ -1078,13 +1078,13 @@ function onOp(o){
  if(o.t==='rtc'){onRtc(o);return}
  if(o.t==='au'){auIn(o);return}
  if(o.t==='init'&&o.cached){ // сохранённая в браузере копия: показываем сразу, пока идёт свежая с сервера
-  if(initDone)return;cacheShown=true;myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
+  if(initDone)return;cacheShown=true;hmMark('lc');myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
   if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
  if(o.t==='init'){callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
- const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;initDone=true; // ссылка на конкретную доску (из кабинета ученика)
+ const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;if(!initDone)hmMark('ld');initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
  if(o.t==='peers'){peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn})},400); // новый участник тоже видит снег
  $('st').textContent=peersTxt='Онлайн: '+o.n+(o.who&&o.who.length?' · '+o.who.join(', '):'');if(lead)sendView(true);return}
@@ -1130,8 +1130,8 @@ function connectES(){
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
  es.onmessage=e=>{esHi=true;let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
   if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}onOp(o)};
- es.onerror=()=>{$('st').textContent='Переподключение…'};
- es.onopen=()=>{clearTimeout(outT);flushQ()}; // связь вернулась — сразу досылаем то, что не ушло
+ es.onerror=()=>{$('st').textContent='Переподключение…';if(initDone&&HMV.up&&!document.hidden)HMV.rc++;HMV.up=false};
+ es.onopen=()=>{clearTimeout(outT);flushQ();HMV.up=true}; // связь вернулась — сразу досылаем то, что не ушло
  if(!noGz)setTimeout(()=>{if(initDone||noGz||esHi)return;noGz=true;try{localStorage.setItem('sseNoGz2',String(Date.now()));localStorage.removeItem('sseNoGz')}catch(e){}
   try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'sse-nogz-fallback',u:navigator.userAgent,p:location.pathname}))}catch(e){}
   connectES()},7000);
@@ -1148,6 +1148,24 @@ function bcNow(){if(!initDone)return;try{bcPut({t:Date.now(),name:myName||'',gro
 addEventListener('pagehide',bcNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')bcNow()});
 (async()=>{try{const db=await bcDb();const v=await new Promise(ok=>{const r=db.transaction('boards').objectStore('boards').get(bcKey());r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});db.close();
  if(v&&!initDone&&Date.now()-v.t<30*864e5){const st=JSON.parse(v.s);if(st&&Array.isArray(st.pages)&&st.pages.length)onOp({t:'init',cached:1,name:v.name,group:v.group,s:st})}}catch(e){}})();
+// ---------- «датчики»: как быстро открылась доска, успевает ли перо, подвисает ли страница, рвётся ли связь ----------
+// Раз в 5 минут и при уходе со страницы — коротко на сервер (/api/hm); владелец утром получает сводку в Telegram и видит, у кого что тормозит, раньше жалоб.
+const HMV={en:0,es:0,em:0,ln:0,lt:0,lm:0,rc:0,st:0,up:false,hid:document.hidden};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!initDone)HMV.hid=true});
+function hmMark(f){if(HMV[f]||HMV.hid)return;requestAnimationFrame(()=>{if(!HMV.hid)HMV[f]=performance.now()/1000})} // до первого кадра с доской; вкладку открыли в фоне — не считаем
+function hmDev(){const u=navigator.userAgent,os=/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?(/Mobile/.test(u)?'Android':'Android-tab'):/Windows/.test(u)?'Windows':/CrOS/.test(u)?'Chromebook':/Mac/.test(u)?'Mac':/Linux/.test(u)?'Linux':'other';
+ const br=/YaBrowser|YaApp|YaSearch/.test(u)?'Yandex':/SamsungBrowser/.test(u)?'Samsung':/Edg/.test(u)?'Edge':/OPR|Opera/.test(u)?'Opera':/Firefox|FxiOS/.test(u)?'Firefox':/CriOS|Chrome/.test(u)?'Chrome':/Safari/.test(u)?'Safari':'other';
+ let ap='';try{if(navigator.standalone||matchMedia('(display-mode: standalone)').matches)ap=' app'}catch(e){}return os+' '+br+ap}
+cv.addEventListener('pointermove',e=>{if(!e.buttons||document.hidden)return;const d=performance.now()-e.timeStamp;if(!(d>=0&&d<60000))return; // сколько событие ждало, пока страница освободится
+ HMV.en++;if(d>100)HMV.es++;if(d>HMV.em)HMV.em=d},{passive:true});
+{let hb=performance.now(),vis=!document.hidden;setInterval(()=>{const n=performance.now(),g=n-hb;hb=n;const v=!document.hidden; // страница «замёрзла»: таймер на 0,25 с сработал намного позже
+ if(v&&vis&&g>800){HMV.ln++;HMV.lt+=g-250;if(g-250>HMV.lm)HMV.lm=g-250}vis=v},250)}
+function hmFlush(){if(!initDone)return;try{const st=Object.keys(strokes[page]||{}).length;if(st>HMV.st)HMV.st=st;
+ const o={r:room,k:isTeacher?'t':'s',d:hmDev()};let any=0;
+ ['ld','lc'].forEach(f=>{if(HMV[f]&&!HMV[f+'S']){o[f]=Math.round(HMV[f]*10)/10;HMV[f+'S']=1;any=1}});
+ ['en','es','em','ln','lt','lm','rc'].forEach(f=>{if(HMV[f]){o[f]=Math.round(HMV[f]);HMV[f]=0;any=1}});
+ if(!any)return;o.st=HMV.st;navigator.sendBeacon&&navigator.sendBeacon('/api/hm',JSON.stringify(o))}catch(e){}}
+setInterval(hmFlush,5*60e3);addEventListener('pagehide',hmFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden)hmFlush()});
 connectES();
 setInterval(()=>{if(Object.keys(cursors).length)drawOverlay()},1000);
 // плавное движение чужих курсоров: каждый кадр подтягиваем видимое положение к последнему присланному

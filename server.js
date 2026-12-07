@@ -109,7 +109,7 @@ function flushAll() {
     clearTimeout(r.timer); r.timer = null; r.wn = (r.wn || 0) + 1;
     try { writeAtomic(path.join(DIR, id + '.json'), JSON.stringify(r.s)); r.pend = false; } catch (e) { console.error('flush ' + id + ': ' + e.message); } }
 }
-['SIGTERM', 'SIGINT'].forEach(sg => process.on(sg, () => { try { flushAll(); } finally { process.exit(0); } }));
+['SIGTERM', 'SIGINT'].forEach(sg => process.on(sg, () => { try { flushAll(); try { hmSave(); } catch (e) {} } finally { process.exit(0); } }));
 // доски, которые 30 минут никто не держит открытыми (и всё уже записано на диск), убираем из памяти; при открытии загрузятся снова
 setInterval(() => {
   const now = Date.now();
@@ -459,7 +459,7 @@ async function backupOut(req, res, u, L) {
   res.end('}}');
 }
 const json = (res, v) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
-let logMin = 0, logN = 0;
+let logMin = 0, logN = 0, hmMin = 0, hmN = 0;
 function body(req, res, lim, cb) {
   let b = '';
   req.on('data', c => { b += c; if (b.length > lim) req.destroy(); });
@@ -864,6 +864,72 @@ function vkBooks(chat, text) { // нажатия в ВК; true — это был
   if (!pick.length) return false;
   tgKb(chat, 'Отправляю, это может занять минуту…'); pick.forEach(b => bookSend(chat, b)); return true;
 }
+// ---------- «датчики» досок и утренняя сводка владельцу ----------
+// Каждая открытая доска раз в 5 минут (и при уходе со страницы) присылает /api/hm: за сколько открылась, успевало ли перо
+// (задержка между касанием и обработкой), подвисала ли страница, сколько раз рвалась связь. Ошибки и сбои звонков берём из /api/log.
+// Копим по дням в _health.json (14 дней), в 9:00 МСК владельцу в Telegram — сводка за вчера; /health — за сегодня.
+const HMF = path.join(DIR, '_health.json');
+const HM = Object.assign({ days: {}, sent: '' }, loadJSON(HMF, {}));
+let hmDirty = false;
+function hmSave() { if (!hmDirty) return; hmDirty = false;
+  const keep = Object.keys(HM.days).sort().slice(-14); for (const d of Object.keys(HM.days)) if (!keep.includes(d)) delete HM.days[d];
+  try { writeAtomic(HMF, JSON.stringify(HM)); } catch (e) { console.error('health save: ' + e.message); } }
+setInterval(hmSave, 5 * 60e3);
+const hmDay = () => { const d = dayKey(); return HM.days[d] || (HM.days[d] = { b: {}, c: {}, e: 0, em: {} }); };
+const hnum = (v, mx) => { v = +v; return isFinite(v) && v > 0 ? Math.min(v, mx) : 0; };
+function hmAdd(j) {
+  const r = String(j.r || ''), k = j.k === 't' ? 't' : 's', d = String(j.d || '?').replace(/[^\w .\/-]/g, '').slice(0, 40);
+  if (!/^[a-z0-9]{4,32}$/.test(r)) return;
+  const D = hmDay(), key = r + '|' + k + '|' + d, x = D.b[key] || (D.b[key] = { ld: [], lc: [], en: 0, es: 0, em: 0, ln: 0, lm: 0, lt: 0, rc: 0, st: 0, n: 0 });
+  if (Object.keys(D.b).length > 3000 && x.n === 0) { delete D.b[key]; return; }
+  x.n++;
+  if (hnum(j.ld, 300)) { x.ld.push(Math.round(j.ld * 10) / 10); if (x.ld.length > 30) x.ld.shift(); }
+  if (hnum(j.lc, 300)) { x.lc.push(Math.round(j.lc * 10) / 10); if (x.lc.length > 30) x.lc.shift(); }
+  x.en += hnum(j.en, 1e6); x.es += hnum(j.es, 1e6); x.em = Math.max(x.em, hnum(j.em, 6e4));
+  x.ln += hnum(j.ln, 1e5); x.lt += hnum(j.lt, 1e7); x.lm = Math.max(x.lm, hnum(j.lm, 6e4));
+  x.rc += hnum(j.rc, 1e4); x.st = Math.max(x.st, hnum(j.st, 1e6)); hmDirty = true;
+}
+function hmLog(j) { // строка из /api/log: сбои звонка и ошибки скриптов — в счётчики дня
+  const m = String(j && j.m || ''), r = (String(j && j.p || '').match(/^\/[bs]\/([a-z0-9]{4,32})/) || [])[1] || '?', D = hmDay();
+  if (/^call-heal: /.test(m)) {
+    const t = /^call-heal: au on/.test(m) ? 'au' : /^call-heal: mic (start|retry)/.test(m) ? 'mic' : /^call-heal: diag (не соедин|долго)/.test(m) ? 'nc'
+      : /^call-heal: diag/.test(m) ? null : /^call-heal: кнопка/.test(m) ? 'fix' : /^call-heal: (потери|заплатки|дрожание|нет звука)/.test(m) ? 'bad' : null;
+    if (!t) return; const c = D.c[r] || (D.c[r] = {}); c[t] = (c[t] || 0) + 1; hmDirty = true; return; }
+  if (/^(sse-nogz|autoAnalog)/.test(m)) return;
+  D.e++; const key = m.slice(0, 90); if (D.em[key] || Object.keys(D.em).length < 30) D.em[key] = (D.em[key] || 0) + 1; hmDirty = true;
+}
+function hmName(r) { const s = index.students.find(x => x.id === r); if (!s) return 'доска ' + r.slice(0, 6);
+  const t = s.owner && s.owner !== 'owner' ? byId(s.owner) : null; return s.name + (t ? ' (' + t.name + ')' : ''); }
+const hs = v => (Math.round(v * 10) / 10).toString().replace('.', ',') + ' с';
+function healthText(day, title) {
+  const D = HM.days[day]; if (!D) return '🩺 ' + title + ': данных пока нет (доски ещё не присылали показания).';
+  const B = Object.entries(D.b).map(([key, x]) => { const [r, k, d] = key.split('|'); return { r, k, d, x }; });
+  const who = b => hmName(b.r) + ' — ' + (b.k === 't' ? 'репетитор' : 'ученик') + ', ' + b.d;
+  const L = ['🩺 Здоровье доски ' + title];
+  const all = B.flatMap(b => b.x.ld).sort((a, b) => a - b), q = p => all[Math.min(all.length - 1, p < .6 ? Math.floor((all.length - 1) * p) : Math.ceil((all.length - 1) * p))];
+  L.push('Открытий доски: ' + all.length + ', устройств: ' + B.length + '.');
+  const bad = [];
+  if (all.length) L.push('⏱ Доска открывается: обычно за ' + hs(q(.5)) + ', у 9 из 10 — до ' + hs(q(.9)) + '.');
+  const slow = B.filter(b => b.x.ld.some(v => v > 8)).sort((a, b) => Math.max(...b.x.ld) - Math.max(...a.x.ld));
+  if (slow.length) bad.push('🐢 Долго открывалась (дольше 8 с):\n' + slow.slice(0, 6).map(b => '• ' + who(b) + ': до ' + hs(Math.max(...b.x.ld)) + (b.x.st ? ', на листе ' + b.x.st + ' записей' : '')).join('\n'));
+  const lag = B.filter(b => b.x.en >= 150 && ((b.x.es / b.x.en > .05 && b.x.em > 300) || b.x.em > 1000)).sort((a, b) => b.x.es / b.x.en - a.x.es / a.x.en);
+  if (lag.length) bad.push('✏️ Перо или перенос запаздывали:\n' + lag.slice(0, 6).map(b => '• ' + who(b) + ': ' + Math.round(b.x.es * 100 / b.x.en) + '% движений с задержкой, самая долгая ' + hs(b.x.em / 1000) + (b.x.st ? ', на листе ' + b.x.st + ' записей' : '')).join('\n'));
+  const fr = B.filter(b => b.x.ln >= 5 || b.x.lm > 3000).sort((a, b) => b.x.lt - a.x.lt);
+  if (fr.length) bad.push('🧊 Страница подвисала:\n' + fr.slice(0, 6).map(b => '• ' + who(b) + ': ' + b.x.ln + ' раз, всего ' + hs(b.x.lt / 1000) + ', самое долгое ' + hs(b.x.lm / 1000)).join('\n'));
+  const rc = B.filter(b => b.x.rc >= 5).sort((a, b) => b.x.rc - a.x.rc);
+  if (rc.length) bad.push('🔌 Часто рвалась связь с доской:\n' + rc.slice(0, 6).map(b => '• ' + who(b) + ': ' + b.x.rc + ' раз').join('\n'));
+  const C = Object.entries(D.c).filter(([, c]) => (c.au || 0) + (c.nc || 0) + (c.bad || 0) + (c.mic || 0) + (c.fix || 0) > 0);
+  if (C.length) bad.push('📞 Звонки с помехами:\n' + C.slice(0, 8).map(([r, c]) => '• ' + hmName(r) + ': ' + [c.nc && 'не соединялось ' + c.nc, c.bad && 'помехи ' + c.bad, c.au && 'звук через доску ' + c.au, c.fix && 'жали ↻ ' + c.fix, c.mic && 'микрофон не включился ' + c.mic].filter(Boolean).join(', ')).join('\n'));
+  if (D.e) bad.push('⚠️ Ошибки на страницах: ' + D.e + '\n' + Object.entries(D.em).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, n]) => '• ' + n + '× ' + m).join('\n'));
+  L.push(bad.length ? '' : '✅ Всё работало гладко: ни медленных открытий, ни задержек пера, ни обрывов.', ...bad);
+  return L.join('\n').slice(0, 3900);
+}
+setInterval(() => { // каждое утро в 9:00 МСК — сводка за вчера владельцу
+  const h = new Date(Date.now() + 3 * 3600e3).getUTCHours(), y = dayKey(Date.now() - 864e5);
+  if (h < 9 || HM.sent === y || !ownerChats().length || !HM.days[y]) return;
+  HM.sent = y; hmDirty = true; hmSave(); const [Y, M, D] = y.split('-');
+  ownerChats().forEach(c => tgKb(c, healthText(y, 'за ' + D + '.' + M)));
+}, 10 * 60e3);
 function tgRows(chat) {
   const row = ownerChats().includes(chat) ? [{ text: TODAYB }, { text: LOADB }] : [{ text: TODAYB }];
   return bookList().length ? [row, [{ text: BOOKSB }]] : [row];
@@ -956,6 +1022,7 @@ function tgOnMessage(m) {
 function botMessage(chat, text, who, code) {
   const vk = isVk(chat), st = code ? [0, code] : null, stopT = vk ? /^(\/?stop|стоп|отписаться)$/i : /^\/stop$/;
   if (stopT.test(text)) { tgDrop(chat); return tgSay(chat, 'Готово, больше не буду писать. Подключиться снова можно по ссылке из кабинета.'); }
+  if (text === '/health' && ownerChats().includes(chat)) { const [Y, M, D] = dayKey().split('-'); tgKb(chat, healthText(dayKey(), 'за сегодня (' + D + '.' + M + ', пока)')); return; } // только владельцу
   if ((text === LOADB || text === '/load') && ownerChats().includes(chat)) { loadReport().then(t => tgKb(chat, t)).catch(() => {}); return; } // только владельцу
   if (text === TODAYB || text === '/today') { const tid = tidOfChat(chat); if (tid) { tgKb(chat, todayText(tid)); return; } } // уроки и домашки за сегодня — репетитору (владельцу — по всему сайту)
   if ((text === BOOKSB || text === '/books') && tidOfChat(chat)) { booksMenu(chat); return; } // только репетиторам
@@ -1942,7 +2009,12 @@ http.createServer((req, res) => {
   if (req.method === 'POST' && u.pathname === '/api/log') { // ошибки скрипта у пользователей — в журнал сервера (journalctl -u board)
     const mn = Math.floor(Date.now() / 60000); if (logMin !== mn) { logMin = mn; logN = 0; }
     if (++logN > 60) { res.writeHead(204); return res.end(); }
-    return body(req, res, 4000, j => { console.log('client-error', JSON.stringify(j).slice(0, 1500)); res.writeHead(204); res.end(); });
+    return body(req, res, 4000, j => { console.log('client-error', JSON.stringify(j).slice(0, 1500)); try { hmLog(j); } catch (e) {} res.writeHead(204); res.end(); });
+  }
+  if (req.method === 'POST' && u.pathname === '/api/hm') { // «датчики» доски (см. hmAdd)
+    const mn = Math.floor(Date.now() / 60000); if (hmMin !== mn) { hmMin = mn; hmN = 0; }
+    if (++hmN > 600) { res.writeHead(204); return res.end(); }
+    return body(req, res, 2000, j => { try { hmAdd(j); } catch (e) {} res.writeHead(204); res.end(); });
   }
   const snp = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/snap$/);
   if (snp && req.method === 'POST') return snapPost(req, res, snp[1]);
