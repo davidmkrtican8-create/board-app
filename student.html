@@ -356,5 +356,23 @@ call().then(j=>{if(!j){document.querySelector('.wrap').innerHTML='<div class="em
 <script src="/pd.js"></script>
 <script>// согласие на обработку данных (если ещё не давали); inBoard и sid живут внутри главного скрипта, поэтому считаем здесь заново — раньше эта строка падала и окно в кабинете не появлялось
 (function(){let ib=false;try{ib=window.parent!==window&&parent.location.pathname.startsWith('/b/')}catch(e){}if(!ib&&window.pdGate)pdGate(location.pathname.split('/').pop())})()</script>
+<script>
+// обновление сайта: раз в 2 минуты (и при возврате на вкладку) спрашиваем версию страницы; вышла новая — перезагружаемся, пока вкладка скрыта
+// (не посреди звонка на доске, не с открытым окном и не с недописанным текстом), а на виду — плашка «Обновить»
+(function(){const K='s';let mine=null,bar=null;
+ const busy=()=>{for(const d of document.querySelectorAll('.dlg'))if(d.querySelector('input,textarea,select'))return true; // открыто окно, где что-то заполняют (объявления не мешают)
+  for(const e of document.querySelectorAll('input,textarea'))if(e.offsetParent&&!['checkbox','radio','file','button','submit'].includes(e.type)&&e.value!==e.defaultValue&&e.value!=='')return true;
+  for(const f of document.querySelectorAll('iframe'))try{if(f.contentWindow.boardBusy&&f.contentWindow.boardBusy())return true}catch(e){}
+  return false};
+ const show=()=>{if(bar)return;bar=document.createElement('div');bar.style.cssText='position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9999;background:#2b2440;color:#fff;padding:9px 12px 9px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:14px system-ui,sans-serif;display:flex;gap:12px;align-items:center';
+  const b=document.createElement('button');b.textContent='Обновить';b.style.cssText='background:#7c5cff;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer';b.onclick=()=>location.reload();
+  const x=document.createElement('span');x.textContent='✕';x.style.cssText='cursor:pointer;opacity:.7;padding:0 4px';x.onclick=()=>bar.remove();
+  bar.append('🔄 Вышло обновление сайта',b,x);document.body.append(bar)};
+ const chk=async()=>{try{const r=await fetch('/api/ver',{cache:'no-store'});if(!r.ok)return;const v=(await r.json())[K];if(!v)return;
+  if(!mine){mine=v;return}if(v===mine)return;
+  if(document.hidden&&!busy()){location.reload();return}show()}catch(e){}};
+ chk();setInterval(chk,120000);document.addEventListener('visibilitychange',()=>{if(document.hidden)chk()});
+})();
+</script>
 </body>
 </html>
