@@ -2109,7 +2109,7 @@ function modal(msg,opt){
   const p=document.createElement('div');p.textContent=msg;p.style.fontWeight='600';c.appendChild(p);
   if(opt&&opt.body)c.appendChild(opt.body);
   const row=document.createElement('div');row.className='mr';
-  const no=document.createElement('button');no.textContent='Отмена';
+  const no=document.createElement('button');no.textContent=(opt&&opt.no)||'Отмена';
   const ok=document.createElement('button');ok.textContent=(opt&&opt.ok)||'ОК';ok.className='pri';
   const done=v=>{ov.remove();res(v)};
   no.onclick=()=>done(false);ok.onclick=()=>done(true);
@@ -2647,6 +2647,7 @@ function peer(id){
  const p={id:id,t0:Date.now(),pc:pc,polite:me>id,making:false,ignore:false,stream:new MediaStream()};
  call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p)callDiag(id,p,'долго соединяется')},15000);
  call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
+ if(!call.stream.getAudioTracks().length)try{pc.addTransceiver('audio',{direction:'sendrecv',streams:[call.stream]})}catch(e){} // без микрофона: звук собеседника принимаем, свой подставим, когда микрофон появится
  pc.onnegotiationneeded=async()=>{try{p.making=true;await pc.setLocalDescription();sig(id,'offer',pc.localDescription)}catch(e){}finally{p.making=false}};
  pc.onicecandidate=e=>{if(e.candidate)sig(id,'ice',e.candidate)};
  pc.ontrack=e=>{const s=e.streams[0];if(s)p.stream=s;else p.stream.addTrack(e.track);
@@ -2752,7 +2753,7 @@ function auStopAll(){[...AU.on].forEach(id=>auStop(id,true));auCap(false)}
 setInterval(()=>{ // раз в 2 с: кому нужен запасной путь
  if(!call.on)return;const now=Date.now();
  for(const [id,p] of call.peers){
-  const st=p.pc.connectionState,up=st==='connected'&&p.gotA;
+  const st=p.pc.connectionState,cs=(call.st&&call.st[id])||{},up=st==='connected'&&(p.gotA||cs.mic===false||now-(cs.on||0)<8000);
   if(!up&&now-p.t0>8000&&!AU.on.has(id))auStart(id); // 8 с не соединилось (или звук так и не пошёл) — запасной путь
   if(up&&AU.on.has(id)){if(!AU.stopAt[id])AU.stopAt[id]=now;else if(now-AU.stopAt[id]>6000){delete AU.stopAt[id];auStop(id)}} // настоящий звонок держится 6 с — выключаем запасной
   else delete AU.stopAt[id]}
@@ -2762,7 +2763,9 @@ async function onRtc(o){
  if(o.kind==='hello'){call.others.set(o.from,String((o.data&&o.data.label)||'Участник').slice(0,40));
   if(call.on){const q=call.peers.get(o.from);if(!(o.data&&(o.data.rejoin||(o.data.only&&o.data.only!==me))&&q&&q.pc.connectionState==='connected')){dropPeer(o.from);peer(o.from)}setTimeout(callSt,800)}callUI();return}
  if(o.kind==='bye'){call.others.delete(o.from);dropPeer(o.from);return}
- if(o.kind==='st'){call.st=call.st||{};call.st[o.from]=o.data||{};const t=document.getElementById('tile-'+o.from);if(t)t.querySelector('.mu').hidden=(o.data||{}).mic!==false;return}
+ if(o.kind==='st'){call.st=call.st||{};const od=call.st[o.from]||{};call.st[o.from]=Object.assign({},o.data||{},{on:od.mic===false&&(o.data||{}).mic?Date.now():od.on||0}); // on — когда собеседник включил микрофон
+  const nm=(o.data||{}).nomic,nk=o.from+':'+nm;call.nmSeen=call.nmSeen||new Set();if(nm&&call.on&&!call.nmSeen.has(nk)&&MIC_SHORT[nm]&&call.nmSeen.add(nk))note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон '+(nm==='none'?'не найден':MIC_SHORT[nm])+'. Вас слышно, а его — нет. Подскажите нажать 🎤 и следовать подсказке.','',12000,'nomic'+o.from);
+  if(od.nomic&&!nm&&(o.data||{}).mic&&call.on)note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон включился','',4000,'nomic'+o.from);const t=document.getElementById('tile-'+o.from);if(t)t.querySelector('.mu').hidden=(o.data||{}).mic!==false;return}
  if(!call.on||o.to!==me)return;
  if(!call.others.has(o.from))call.others.set(o.from,'Участник');
  const p=peer(o.from),pc=p.pc;
@@ -2862,7 +2865,7 @@ async function micMode(){ // применить выбранный режим (�
  const old=call.flt;call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null; // у наушников свой шумодав — наш фильтр не ставим
  const tr=call.flt?call.flt.track:call.raw,prev=call.stream.getAudioTracks()[0];
  tr.enabled=call.mic;
- if(prev!==tr){call.peers.forEach(p=>{const sn=p.pc.getSenders().find(x=>x.track&&x.track.kind==='audio');if(sn)sn.replaceTrack(tr).catch(()=>{})});
+ if(prev!==tr){call.peers.forEach(p=>{const sn=aSnd(p.pc);if(sn)sn.replaceTrack(tr).catch(()=>{})});
   if(prev)call.stream.removeTrack(prev);call.stream.addTrack(tr)}
  if(old)old.close();
 }
@@ -2871,21 +2874,76 @@ async function callStart(){
  $('callb').disabled=true;
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC()}catch(e){} // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
-  const ms=await micGet(); // voiceIsolation — «Изоляция голоса», где браузер её умеет
-  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
-  call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);
+  let ms=null,merr=null;try{ms=await micGet()}catch(e){merr=e} // voiceIsolation — «Изоляция голоса», где браузер её умеет
+  if(ms){call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
+   call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);call.nomic=null}
+  else{call.raw=call.flt=null;call.stream=new MediaStream();call.nomic=await micWhy(merr)} // микрофон не дали — всё равно входим: собеседников слышно, а микрофон подключится, когда появится доступ
   try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
   auWarm(); // запасной звук через доску: готовим проигрыватель, пока есть нажатие (иначе iPad не даст звук)
-  call.on=true;call.mic=true;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
+  call.on=true;call.mic=!!call.raw;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
   tile('me','Вы',call.stream,true);
   sig(null,'hello',{label:myLabel()});
   call.others.forEach((_,id)=>peer(id));
+  if(call.nomic){callSt();micLog(call.nomic,'start');micHelp(call.nomic)}
  }catch(e){
   await modal(e&&e.name==='NotAllowedError'?'Браузер не дал доступ к микрофону. Разрешите его (значок 🎤 или 🔒 рядом с адресом сайта) и нажмите «Звонок» ещё раз.':'Не получилось включить микрофон: '+(e&&e.message||e),{ok:'Понятно'});
  }finally{$('callb').disabled=false;callUI()}
 }
+// ---------- микрофон не включился ----------
+// Частая беда: сайту в браузере доступ дан, а самому браузеру запрещён микрофон в настройках телефона/компьютера (или микрофон занят Zoom/Телемостом).
+// Тогда раньше звонок не начинался вовсе. Теперь человек входит в звонок и слышит всех, видит подсказку именно для своего устройства,
+// а микрофон подхватывается сам, как только доступ появится (вернулся из настроек — и его уже слышно). Собеседники видят причину.
+const UA=navigator.userAgent;
+const devOS=()=>/Android/i.test(UA)?'android':/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1)?'ios':/Windows/.test(UA)?'win':/Mac/.test(UA)?'mac':'other';
+const brName=()=>/YaBrowser|YaApp|YaSearch/.test(UA)?'Яндекс Браузер':/SamsungBrowser/.test(UA)?'Samsung Internet':/Edg/.test(UA)?'Microsoft Edge':/OPR|Opera/.test(UA)?'Opera':/Firefox|FxiOS/.test(UA)?'Firefox':/Chrome|CriOS/.test(UA)?'Chrome':/Safari/.test(UA)?'Safari':'браузер';
+async function micPerm(){try{return (await navigator.permissions.query({name:'microphone'})).state}catch(e){return ''}}
+async function micWhy(e){
+ const n=e&&e.name||'',m=String(e&&e.message||e||''),perm=await micPerm();let c='other';
+ if(/NotAllowed|Security|PermissionDenied/.test(n))c=perm==='granted'||/system/i.test(m)?'os':perm==='prompt'?'ask':'site'; // сайту разрешено, а браузеру нет — запрет в настройках устройства
+ else if(/NotFound|DevicesNotFound|Overconstrained/.test(n))c='none';
+ else if(/NotReadable|TrackStart|Abort/.test(n))c='busy';
+ return{c:c,n:n,m:m.slice(0,120),perm:perm}}
+const MIC_SHORT={site:'запрещён в браузере',os:'устройство не даёт доступ браузеру',ask:'не нажали «Разрешить»',busy:'занят другой программой',none:'микрофон не найден',other:'не включился'};
+function micSteps(c){
+ const os=devOS(),br=brName();
+ if(c==='site')return os==='android'?'Нажмите на значок 🔒 или ⓘ рядом с адресом сайта → «Разрешения» → «Микрофон» → «Разрешить».\nЕсли адреса не видно (доска открыта с ярлыка): откройте '+br+' → ⋮ → Настройки → Настройки сайтов → Микрофон → uchidoska.ru → Разрешить.'
+  :os==='ios'?(br==='Safari'?'Нажмите «аА» слева от адреса сайта → «Настройки веб-сайта» → «Микрофон» → «Разрешить».\nИли: Настройки → Приложения → Safari → Микрофон → «Спрашивать» или «Разрешить».':'Откройте Настройки → '+br+' → включите «Микрофон».')
+  :'Нажмите на значок 🔒 (или 🎤 с крестиком) слева от адреса сайта → «Микрофон» → «Разрешить».';
+ if(c==='os')return os==='android'?'Откройте Настройки телефона → Приложения → '+br+' → Разрешения → Микрофон → «Разрешить».\nЕсли в шторке сверху есть кнопка «Доступ к микрофону» — включите и её.'
+  :os==='ios'?'Откройте Настройки → '+(br==='Safari'?'Приложения → Safari':br)+' → включите «Микрофон».'
+  :os==='win'?'Пуск → Параметры → Конфиденциальность и защита → Микрофон: включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону».'
+  :os==='mac'?'Системные настройки → Конфиденциальность и безопасность → Микрофон → включите «'+br+'». Если браузер попросит перезапуститься — закройте и откройте его снова, доска всё сохранит.'
+  :'Разрешите браузеру доступ к микрофону в настройках устройства.';
+ if(c==='ask')return 'Браузер спрашивал разрешение, но ответа не было. Нажмите «Попробовать ещё раз» и выберите «Разрешить».';
+ if(c==='busy')return 'Микрофон сейчас занят другой программой или вкладкой (Zoom, Телемост, Discord, Skype…). Закройте её и нажмите «Попробовать ещё раз».';
+ if(c==='none')return 'Браузер не нашёл микрофон. Подключите наушники с микрофоном или проверьте, что микрофон не выключен кнопкой на ноутбуке.';
+ return 'Попробуйте ещё раз. Если не поможет — обновите страницу.';
+}
+let micHelpOn=false;
+async function micHelp(w){
+ if(micHelpOn||!call.on||call.raw)return;micHelpOn=true;
+ const b=document.createElement('div');b.style.cssText='white-space:pre-line;margin-top:10px;font-weight:400;line-height:1.45';
+ b.textContent='Вы в звонке и слышите собеседников, но вас пока не слышно.\n\n'+micSteps(w.c)+'\n\nКак только доступ появится, микрофон включится сам.'+(w.c==='other'?'\n\n('+w.n+' '+w.m+')':'');
+ const again=await modal('🎤 Микрофон не включился: '+MIC_SHORT[w.c],{body:b,ok:'🎤 Попробовать ещё раз',no:'Закрыть'});
+ micHelpOn=false;if(again)micAttach(false)}
+function micLog(w,when){try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: mic '+when+' '+w.c+' '+w.n+' perm='+w.perm+' '+w.m,u:UA.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}}
+const aSnd=pc=>{const t=pc.getTransceivers?pc.getTransceivers().find(x=>x.receiver&&x.receiver.track&&x.receiver.track.kind==='audio'&&!x.stopped):null;return t?t.sender:pc.getSenders().find(x=>x.track&&x.track.kind==='audio')};
+async function micAttach(quiet){ // подключить микрофон к уже идущему звонку (без переподключения)
+ if(!call.on||call.raw||call.mtry)return;call.mtry=1;
+ try{const ms=await micGet();if(!call.on||call.raw){ms.getTracks().forEach(t=>t.stop());return}
+  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
+  const tr=call.flt?call.flt.track:call.raw;call.stream.addTrack(tr);call.mic=true;
+  call.peers.forEach(p=>{const sn=aSnd(p.pc);if(sn)sn.replaceTrack(tr).catch(()=>{});else try{p.pc.addTrack(tr,call.stream)}catch(e){}});
+  if(AU.proc){auCap(false);auCap(true)}
+  const was=call.nomic;call.nomic=null;tile('me','Вы',call.stream,true);callUI();callSt();
+  note('🎤 Микрофон включился — вас слышно','',4000,'mic');if(was)micLog(was,'ok-after');
+ }catch(e){if(!quiet){const w=await micWhy(e);call.nomic=w;callSt();micLog(w,'retry');micHelp(w)}}
+ finally{call.mtry=0}}
+const micAuto=async()=>{if(call.on&&!call.raw&&call.nomic&&!document.hidden&&(await micPerm())==='granted')micAttach(true)}; // вернулись из настроек — пробуем тихо
+document.addEventListener('visibilitychange',micAuto);window.addEventListener('focus',micAuto);
+try{navigator.permissions.query({name:'microphone'}).then(ps=>{ps.onchange=()=>{if(ps.state==='granted'&&call.on&&!call.raw)micAttach(true)}}).catch(()=>{})}catch(e){}
 function callStop(){
- if(!call.on)return;sig(null,'bye');call.on=false;call.t0=0;
+ if(!call.on)return;sig(null,'bye');call.on=false;call.t0=0;call.nomic=null;call.nmSeen=null;
  [...call.peers.keys()].forEach(dropPeer);auStopAll();
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
  if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
@@ -2904,8 +2962,9 @@ async function camToggle(){
  tile('me','Вы',call.stream,true);callUI();callSt();
 }
 $('callb').onclick=()=>call.on?callStop():callStart();
-const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam})}; // собеседники видят, что у меня выключен микрофон
-$('micb').onclick=()=>{call.mic=!call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
+const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call.nomic?call.nomic.c:''})}; // собеседники видят, что у меня выключен микрофон
+$('micb').onclick=()=>{if(call.on&&!call.raw){micAttach(false);return} // микрофона нет — пробуем включить (браузер спросит разрешение)
+ call.mic=!call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
 $('cfix').onclick=()=>{if(!call.on)return;const ids=[...call.peers.keys()];if(!ids.length)return;ids.forEach(id=>rebuildPeer(id,'кнопка ↻'));note('Переподключаю звук…','',2500,'cfix')};
 $('clay').onclick=()=>{const b=$('callbox');b.classList.toggle('row');try{localStorage.setItem('callRow',b.classList.contains('row')?'1':'0')}catch(e){}callUI();window.dispatchEvent(new Event('resize'))};
