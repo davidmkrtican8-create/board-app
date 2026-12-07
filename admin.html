@@ -1535,11 +1535,18 @@ applyTh();
 // Cmd/Ctrl+Z, когда фокус не в доске: передаём в доску, а не в браузер (иначе Safari «возвращает закрытую вкладку»)
 window.addEventListener('keydown',e=>{
  if(!(e.metaKey||e.ctrlKey)||!(e.code==='KeyZ'||e.code==='KeyY'))return;
+ if(document.querySelector('.dlg'))return; // открыто окно (фото домашки и др.) — отмена его, а не доски за ним
  const x=document.activeElement;if(x&&(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&/^(text|number|search|password)$/i.test(x.type||'text'))))return;
  const f=$('fr');if(!(f.getAttribute('src')||'').startsWith('/b/'))return;
  e.preventDefault();f.contentWindow.postMessage({t:'key',a:(e.code==='KeyY'||e.shiftKey)?'redo':'undo'},location.origin);
 },true);
 
+// Esc закрывает верхнее окно кабинета. Если курсор в поле ввода — первый Esc только убирает курсор (чтобы не потерять написанное), второй закрывает.
+// Окно может задать свой o._esc (например, фото с несохранёнными пометками спросит подтверждение).
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented)return;const L=document.querySelectorAll('.dlg'),o=L[L.length-1];if(!o)return;
+ const a=document.activeElement;if(a&&o.contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!/^(checkbox|radio|button|file)$/i.test(a.type||'')))){a.blur();e.preventDefault();return}
+ e.preventDefault();if(o._esc)o._esc();else o.remove()});
 // быстрые клавиши доски (буквы и цифры — свои у каждого, Delete, Esc), когда фокус в кабинете, а не в доске
 window.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey||!/^(Key[A-Z]|Digit[1-9]|Delete|Escape)$/.test(e.code))return;
@@ -1987,12 +1994,13 @@ async function openList(d,sid){
 }
 // фото тетради ученика: повернуть и сделать пометки (перо, текст). Сохраняется вместо исходного фото — ученик видит пометки в своём кабинете
 async function photoEdit(sid,h,name,done){
- const o=el('div',{className:'dlg'}),b=el('div',{className:'wide'});b.style.maxWidth='1100px';o.append(b);document.body.append(o);
+ const o=el('div',{className:'dlg'}),b=el('div',{className:'wide'});b.style.maxWidth='1200px';o.append(b);document.body.append(o);
  const im=new Image();im.src=imgU(sid,name);try{await im.decode()}catch(e){alert('Не получилось открыть фото');o.remove();return}
  const IW=im.naturalWidth,IH=im.naturalHeight,K=Math.min(1,2200/Math.max(IW,IH));
- let rot=0,col='#e53935',mode='pen',cur=null,base=null,changed=false;const S=[];
+ let rot=0,col='#e53935',mode='pen',wd=5,cur=null,base=null,txt=null;const S=[],R=[]; // S — пометки, R — отменённые (для «Вернуть»)
  const dims=()=>rot%2?[IH,IW]:[IW,IH],U=()=>Math.max(IW,IH)/1000; // U — «единица»: толщина пера и размер текста не зависят от размера фото
- const cv=el('canvas',{style:'max-width:100%;max-height:68vh;touch-action:none;background:#fff;border-radius:6px;display:block;margin:0 auto;cursor:crosshair'});
+ const cv=el('canvas',{style:'max-width:100%;max-height:calc(100vh - 210px);touch-action:none;background:#fff;border-radius:6px;display:block;margin:0 auto;cursor:crosshair'});
+ const wrap=el('div',{style:'position:relative'},cv);
  const drawS=(g,s)=>{g.strokeStyle=g.fillStyle=s.c;g.lineCap=g.lineJoin='round';
   if(s.t){g.font='bold '+s.w+'px system-ui,sans-serif';g.textBaseline='top';s.t.split('\n').forEach((l,i)=>g.fillText(l,s.x,s.y+i*s.w*1.2));return}
   g.lineWidth=s.w;g.beginPath();g.moveTo(s.p[0],s.p[1]);if(s.p.length===2)g.lineTo(s.p[0]+.1,s.p[1]);for(let i=2;i<s.p.length;i+=2)g.lineTo(s.p[i],s.p[i+1]);g.stroke()};
@@ -2000,29 +2008,57 @@ async function photoEdit(sid,h,name,done){
   g.scale(K,K);g.translate(W/2,H/2);g.rotate(rot*Math.PI/2);g.drawImage(im,-IW/2,-IH/2);cv.width=base.width;cv.height=base.height};
  const draw=()=>{const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.drawImage(base,0,0);g.setTransform(K,0,0,K,0,0);S.forEach(s=>drawS(g,s))};
  const turn=dir=>{const [W,H]=dims(),f=dir>0?(x,y)=>[H-y,x]:(x,y)=>[y,W-x]; // пометки поворачиваются вместе с фото
-  S.forEach(s=>{if(s.t){const q=f(s.x,s.y);s.x=q[0];s.y=q[1]}else for(let i=0;i<s.p.length;i+=2){const q=f(s.p[i],s.p[i+1]);s.p[i]=q[0];s.p[i+1]=q[1]}});
-  rot=(rot+dir+4)%4;changed=true;mkBase();draw()};
+  S.concat(R).forEach(s=>{if(s.t){const q=f(s.x,s.y);s.x=q[0];s.y=q[1]}else for(let i=0;i<s.p.length;i+=2){const q=f(s.p[i],s.p[i+1]);s.p[i]=q[0];s.p[i+1]=q[1]}});
+  rot=(rot+dir+4)%4;mkBase();draw()};
+ const add=x=>{S.push(x);R.length=0;draw()};
+ const undo=()=>{if(S.length){R.push(S.pop());draw()}},redo=()=>{if(R.length){S.push(R.pop());draw()}};
  const pos=e=>{const r=cv.getBoundingClientRect(),[W,H]=dims();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};
+ // текст пишется прямо на фото (поле поверх), Enter — готово, Shift+Enter — новая строка, Esc — отмена
+ const textAt=(e,q)=>{if(txt)txt.fin(true);const r=cv.getBoundingClientRect(),wr=wrap.getBoundingClientRect(),sc=r.width/dims()[0],fs=36*U()*sc;
+  const ta=el('textarea',{rows:1,placeholder:'Текст…',style:'position:absolute;left:'+(e.clientX-wr.left)+'px;top:'+(e.clientY-wr.top)+'px;min-width:140px;width:auto;font:bold '+Math.max(12,fs)+'px system-ui,sans-serif;color:'+col+';background:rgba(255,255,255,.85);border:1px dashed '+col+';padding:0 2px;margin:0;resize:none;overflow:hidden;line-height:1.2;z-index:2;min-height:0;box-sizing:border-box'});
+  const c0=col,mz=document.createElement('canvas').getContext('2d'),fit=()=>{mz.font=ta.style.font;const w=Math.max(...(ta.value||'Текст…').split('\n').map(l=>mz.measureText(l).width));
+   ta.style.width=Math.max(120,Math.min(wr.width-(e.clientX-wr.left)-4,w+24))+'px';ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'};
+  txt={fin:ok=>{if(!txt||txt.ta!==ta)return;txt=null;const t=ta.value.trim();ta.remove();if(ok&&t)add({t,x:q[0],y:q[1],c:c0,w:36*U()})},ta};
+  ta.oninput=fit;ta.onkeydown=k=>{if(k.key==='Enter'&&!k.shiftKey){k.preventDefault();txt&&txt.fin(true)}else if(k.key==='Escape'){k.preventDefault();k.stopPropagation();txt&&txt.fin(false)}k.stopPropagation()};
+  ta.onblur=()=>setTimeout(()=>txt&&txt.ta===ta&&txt.fin(true),0);wrap.append(ta);fit();setTimeout(()=>ta.focus(),0)};
  cv.onpointerdown=e=>{e.preventDefault();const q=pos(e);
-  if(mode==='text'){const t=prompt('Текст пометки:');if(t&&t.trim()){S.push({t:t.trim(),x:q[0],y:q[1],c:col,w:36*U()});changed=true;draw()}return}
-  cur={p:q.slice(),c:col,w:5*U()};S.push(cur);changed=true;try{cv.setPointerCapture(e.pointerId)}catch(err){}draw()};
- cv.onpointermove=e=>{if(!cur)return;const q=pos(e);cur.p.push(q[0],q[1]);draw()};
+  if(mode==='text'){textAt(e,q);return}
+  if(txt)txt.fin(true);
+  if(mode==='ok'||mode==='bad'){const w=70*U();add({t:mode==='ok'?'✓':'✗',x:q[0]-w*.3,y:q[1]-w*.6,c:mode==='ok'?'#2e7d32':'#e53935',w});return} // штамп: галочка или крестик
+  cur={p:q.slice(),c:col,w:wd*U()};S.push(cur);R.length=0;try{cv.setPointerCapture(e.pointerId)}catch(err){}
+  const g=cv.getContext('2d');g.setTransform(K,0,0,K,0,0);drawS(g,cur)};
+ cv.onpointermove=e=>{if(!cur)return;const g=cv.getContext('2d');g.setTransform(K,0,0,K,0,0);g.strokeStyle=cur.c;g.lineWidth=cur.w;g.lineCap=g.lineJoin='round';
+  const E=e.getCoalescedEvents?e.getCoalescedEvents():[e];g.beginPath();g.moveTo(cur.p[cur.p.length-2],cur.p[cur.p.length-1]); // рисуем только новый кусочек — без перерисовки всего фото
+  (E.length?E:[e]).forEach(x=>{const q=pos(x);cur.p.push(q[0],q[1]);g.lineTo(q[0],q[1])});g.stroke()};
  cv.onpointerup=cv.onpointercancel=()=>{cur=null};
  const bt=(t,ti,f)=>el('button',{textContent:t,title:ti,onclick:f});
- const tools=el('div',{className:'row'}),mb={};
- const setMode=m=>{mode=m;for(const k in mb)mb[k].classList.toggle('pri',k===m);cv.style.cursor=m==='text'?'text':'crosshair'};
- mb.pen=bt('✏️ Перо','Рисовать пометки',()=>setMode('pen'));mb.text=bt('T Текст','Нажмите на фото и введите текст',()=>setMode('text'));
+ const tools=el('div',{className:'row',style:'gap:6px'}),mb={};
+ const setMode=m=>{mode=m;for(const k in mb)mb[k].classList.toggle('pri',k===m);mb.ok.style.color=m==='ok'?'#fff':'#2e7d32';mb.bad.style.color=m==='bad'?'#fff':'#e53935';cv.style.cursor=m==='text'?'text':m==='pen'?'crosshair':'copy'};
+ mb.pen=bt('✏️ Перо','Рисовать пометки (P)',()=>setMode('pen'));mb.text=bt('T Текст','Нажмите на фото и пишите (T)',()=>setMode('text'));
+ mb.ok=bt('✓','Поставить галочку — нажмите на фото',()=>setMode('ok'));mb.bad=bt('✗','Поставить крестик — нажмите на фото',()=>setMode('bad'));
+ mb.ok.style.fontWeight=mb.bad.style.fontWeight='700';
  const cb={};[['#e53935','Красный'],['#2e7d32','Зелёный'],['#1565c0','Синий']].forEach(([c,n])=>{cb[c]=el('button',{title:n,style:'width:28px;height:28px;border-radius:50%;padding:0;background:'+c+';border:3px solid '+(c===col?'var(--tx)':'transparent'),
-  onclick:()=>{col=c;for(const k in cb)cb[k].style.borderColor=k===col?'var(--tx)':'transparent'}})});
- tools.append(bt('⟲','Повернуть влево',()=>turn(-1)),bt('⟳','Повернуть вправо',()=>turn(1)),mb.pen,mb.text,...Object.values(cb),
-  bt('↶ Отменить','Убрать последнюю пометку',()=>{if(S.length){S.pop();draw()}}),el('span',{className:'grow'}));
- const save=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{
-  if(!changed&&!S.length){o.remove();return}
+  onclick:()=>{col=c;for(const k in cb)cb[k].style.borderColor=k===col?'var(--tx)':'transparent';if(mode!=='pen'&&mode!=='text')setMode('pen')}})});
+ const wb={};[[3,'Тонко'],[5,'Средне'],[9,'Толсто']].forEach(([w,n])=>{wb[w]=el('button',{title:n,style:'width:30px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center'},el('span',{style:'display:block;width:16px;border-radius:9px;background:currentColor;height:'+Math.round(w/1.6)+'px'}));
+  wb[w].onclick=()=>{wd=w;for(const k in wb)wb[k].classList.toggle('pri',+k===wd);if(mode!=='pen')setMode('pen')}});wb[wd].classList.add('pri');
+ tools.append(bt('⟲','Повернуть влево',()=>turn(-1)),bt('⟳','Повернуть вправо',()=>turn(1)),mb.pen,mb.text,mb.ok,mb.bad,...Object.values(cb),...Object.values(wb),
+  bt('↶','Отменить (Ctrl+Z)',undo),bt('↷','Вернуть (Ctrl+Shift+Z)',redo),el('span',{className:'grow'}));
+ const fin=()=>{document.removeEventListener('keydown',kd,true);o.remove()};
+ const close=()=>{if(txt)txt.fin(true);if((S.length||rot)&&!confirm('Закрыть без сохранения? Пометки пропадут.'))return;fin()};o._esc=close;
+ const save=el('button',{className:'pri',textContent:'Сохранить',title:'Ctrl+Enter',onclick:async()=>{
+  if(txt)txt.fin(true);if(!S.length&&!rot){fin();return}
   save.disabled=true;save.textContent='Сохраняю…';draw();let src=cv.toDataURL('image/jpeg',.88);
   for(let k=.8;src.length>2.4e6&&k>.2;k*=.8){const c2=el('canvas',{width:Math.round(cv.width*k),height:Math.round(cv.height*k)});c2.getContext('2d').drawImage(cv,0,0,c2.width,c2.height);src=c2.toDataURL('image/jpeg',.85)}
-  const r=await post({t:'photo-set',s:sid,id:h.id,name,src});if(!r){save.disabled=false;save.textContent='Сохранить';return}o.remove();done&&done()}});
- b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Фото решения — повернуть и сделать пометки'}),save,bt('Закрыть','Без сохранения',()=>{if(S.length&&!confirm('Закрыть без сохранения? Пометки пропадут.'))return;o.remove()})),
-  tools,cv,el('div',{className:'mut',textContent:'Пометки увидит ученик в своём кабинете: фото сохранится с ними (и повёрнутым).'}));
+  const r=await post({t:'photo-set',s:sid,id:h.id,name,src});if(!r){save.disabled=false;save.textContent='Сохранить';return}fin();done&&done()}});
+ // клавиши: Ctrl/⌘+Z — отменить, Ctrl/⌘+Shift+Z или Ctrl+Y — вернуть, Ctrl/⌘+Enter — сохранить, Esc — закрыть, P/T — перо/текст
+ const kd=e=>{if(!o.isConnected){document.removeEventListener('keydown',kd,true);return}if(txt&&e.target===txt.ta)return;
+  const m=e.metaKey||e.ctrlKey,k=e.code;let ok=true;
+  if(m&&k==='KeyZ'&&!e.shiftKey)undo();else if(m&&(k==='KeyY'||(k==='KeyZ'&&e.shiftKey)))redo();else if(m&&(k==='Enter'||k==='KeyS'))save.click();
+  else if(e.key==='Escape')close();else if(!m&&!e.altKey&&k==='KeyP')setMode('pen');else if(!m&&!e.altKey&&k==='KeyT')setMode('text');else ok=false;
+  if(ok){e.preventDefault();e.stopPropagation()}};
+ document.addEventListener('keydown',kd,true);
+ b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Фото решения — повернуть и сделать пометки'}),save,bt('Закрыть','Без сохранения (Esc)',close)),
+  tools,wrap,el('div',{className:'mut',textContent:'Пометки увидит ученик в своём кабинете: фото сохранится с ними (и повёрнутым). Ctrl+Z — отменить, Ctrl+Enter — сохранить, Esc — закрыть.'}));
  setMode('pen');mkBase();draw();
 }
 const plB=n=>{const m=n%10,h=n%100;return m===1&&h!==11?'балл':m>=2&&m<=4&&(h<12||h>14)?'балла':'баллов'};
