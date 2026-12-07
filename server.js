@@ -838,7 +838,76 @@ function tgTeacher(tid, text) { (TG.tsubs[tid] || []).forEach(c => tgSay(c, text
 // ---------- кнопка «📊 Нагрузка» в боте — только владельцу сайта ----------
 const LOADB = '📊 Нагрузка', TODAYB = '📈 Сегодня', ownerChats = () => (TG.tsubs && TG.tsubs.owner) || [];
 const tidOfChat = chat => Object.keys(TG.tsubs || {}).find(t => (TG.tsubs[t] || []).includes(chat)) || null; // какой репетитор подключил этот чат
-const tgKb = (chat, text) => isVk(chat) ? tgRetry(() => vkSay(chat, text, [ownerChats().includes(chat) ? [TODAYB, LOADB] : [TODAYB]]), 3) : tgRetry(() => tgCall('sendMessage', { chat_id: chat, text, disable_web_page_preview: true, reply_markup: { keyboard: [ownerChats().includes(chat) ? [{ text: TODAYB }, { text: LOADB }] : [{ text: TODAYB }]], resize_keyboard: true, is_persistent: true } }, 12000), 3);
+const tgKb = (chat, text) => isVk(chat) ? tgRetry(() => vkSay(chat, text, tgRows(chat).map(r => r.map(b => b.text))), 3) : tgRetry(() => tgCall('sendMessage', { chat_id: chat, text, disable_web_page_preview: true, reply_markup: { keyboard: tgRows(chat), resize_keyboard: true, is_persistent: true } }, 12000), 3);
+// ---------- кнопка «📚 Сборники»: наши PDF-сборники — всем репетиторам (только им: внутри ответы) ----------
+// файлы кладутся на сервер в /var/lib/board-books (не в данные доски — чтобы не раздувать ночные копии; в репозитории их нет). Telegram получает файл один раз, дальше пересылается по file_id; в ВК загружается каждый раз
+const BOOKSB = '📚 Сборники', BOOKD = process.env.BOOKS_DIR || DIR.replace(/\/+$/, '') + '-books', BOOKIDS = path.join(BOOKD, '_ids.json');
+function bookList() {
+  try { return fs.readdirSync(BOOKD).filter(n => /\.pdf$/i.test(n)).sort((a, b) => a.localeCompare(b, 'ru'))
+    .map(n => { const st = fs.statSync(path.join(BOOKD, n)); return { n, size: st.size, key: n + '|' + st.size + '|' + Math.round(st.mtimeMs) }; })
+    .filter(b => b.size < 50e6); } catch (e) { return []; } // больше 50 МБ бот отправить не может
+}
+const bookTitle = n => n.replace(/\.pdf$/i, '').replace(/^Банк ФИПИ /, '');
+const bookTag = b => crypto.createHash('sha1').update(b.n).digest('hex').slice(0, 16);
+const ALLB = '📦 Прислать все', BACKB = '⬅️ Назад', vkBook = b => ('📘 ' + bookTitle(b.n)).slice(0, 40); // в ВК кнопка присылает свою подпись текстом
+function vkBooks(chat, text) { // нажатия в ВК; true — это была кнопка сборников
+  if (text === BACKB) { tgKb(chat, 'Хорошо.'); return true; }
+  const L = bookList(), pick = text === ALLB ? L : L.filter(b => vkBook(b) === text);
+  if (!pick.length) return false;
+  tgKb(chat, 'Отправляю, это может занять минуту…'); pick.forEach(b => bookSend(chat, b)); return true;
+}
+function tgRows(chat) {
+  const row = ownerChats().includes(chat) ? [{ text: TODAYB }, { text: LOADB }] : [{ text: TODAYB }];
+  return bookList().length ? [row, [{ text: BOOKSB }]] : [row];
+}
+function booksMenu(chat) {
+  const L = bookList();
+  if (!L.length) return tgSay(chat, 'Сборников пока нет.');
+  const how = 'Какой сборник прислать?\n\nПотом откройте кабинет → панель сборников → «+ Сборник» и выберите скачанный файл.';
+  if (isVk(chat)) { const rows = L.slice(0, 8).map(b => [vkBook(b)]); if (L.length > 1) rows.push([ALLB]); rows.push([BACKB]); return tgRetry(() => vkSay(chat, how, rows), 3); }
+  const kb = L.map(b => [{ text: '📘 ' + bookTitle(b.n), callback_data: 'bk:' + bookTag(b) }]);
+  if (L.length > 1) kb.push([{ text: ALLB, callback_data: 'bk:all' }]);
+  tgRetry(() => tgCall('sendMessage', { chat_id: chat, text: how, reply_markup: { inline_keyboard: kb } }, 12000), 3);
+}
+function bookUpload(chat, name, buf) {
+  return new Promise((ok, bad) => {
+    const bd = '----b' + crypto.randomBytes(8).toString('hex');
+    const body = Buffer.concat([Buffer.from('--' + bd + '\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n' + chat + '\r\n--' + bd +
+      '\r\nContent-Disposition: form-data; name="document"; filename="' + name.replace(/["\r\n]/g, '') + '"\r\nContent-Type: application/pdf\r\n\r\n'), buf, Buffer.from('\r\n--' + bd + '--\r\n')]);
+    const rq = https.request({ host: 'api.telegram.org', path: '/bot' + TG.token + '/sendDocument', method: 'POST', headers: { 'Content-Type': 'multipart/form-data; boundary=' + bd, 'Content-Length': body.length }, timeout: 300000 }, r => {
+      let d = ''; r.on('data', c => d += c); r.on('end', () => { try { ok(JSON.parse(d)); } catch (e) { bad(e); } });
+    });
+    rq.on('timeout', () => rq.destroy(new Error('timeout'))); rq.on('error', bad); rq.end(body);
+  });
+}
+let bookQueue = Promise.resolve(); const bookWait = new Set(); // по одному файлу за раз — большие файлы не копим в памяти
+function bookSend(chat, b) {
+  const k = chat + '|' + b.n; if (bookWait.has(k)) return; bookWait.add(k); // повторные нажатия, пока файл в пути, не плодят копии
+  bookQueue = bookQueue.then(async () => {
+    let r = null;
+    if (isVk(chat)) {
+      try { r = await vkDoc(chat, await fs.promises.readFile(path.join(BOOKD, b.n)), b.n, ''); } catch (e) { console.log('vk: сборник не отправлен', b.n, e.message); }
+      if (!r || !r.ok) tgSay(chat, 'Не получилось прислать «' + bookTitle(b.n) + '». Попробуйте ещё раз чуть позже.');
+      return;
+    }
+    let ids = {}; try { ids = JSON.parse(fs.readFileSync(BOOKIDS, 'utf8')); } catch (e) {}
+    if (ids[b.key]) { try { r = await tgCall('sendDocument', { chat_id: chat, document: ids[b.key] }, 30000); } catch (e) {} }
+    if (!r || !r.ok) {
+      try { r = await bookUpload(chat, b.n, await fs.promises.readFile(path.join(BOOKD, b.n))); } catch (e) { r = null; console.log('tg: сборник не отправлен', b.n, e.message); }
+      if (r && r.ok && r.result && r.result.document) { ids[b.key] = r.result.document.file_id; try { fs.writeFileSync(BOOKIDS, JSON.stringify(ids)); } catch (e) {} }
+    }
+    if (!r || !r.ok) tgSay(chat, 'Не получилось прислать «' + bookTitle(b.n) + '». Попробуйте ещё раз чуть позже.');
+  }).catch(() => {}).then(() => { bookWait.delete(k); });
+}
+function tgOnButton(q) { // нажатие кнопки под сообщением
+  if (!q || !q.message || !q.message.chat || q.message.chat.type !== 'private') return;
+  const chat = q.message.chat.id, d = String(q.data || ''), done = text => tgCall('answerCallbackQuery', { callback_query_id: q.id, text }, 12000).catch(() => {});
+  if (!d.startsWith('bk:')) return done('');
+  if (!tidOfChat(chat)) return done('Сборники доступны только репетиторам.');
+  const L = bookList(), pick = d === 'bk:all' ? L : L.filter(b => 'bk:' + bookTag(b) === d);
+  if (!pick.length) return done('Этого сборника уже нет — нажмите «' + BOOKSB + '» ещё раз.');
+  done('Отправляю, это может занять минуту…'); pick.forEach(b => bookSend(chat, b));
+}
 async function loadReport() {
   const os = require('os'), c0 = os.cpus().map(c => c.times); await new Promise(r => setTimeout(r, 1000));
   const c1 = os.cpus().map(c => c.times); let busy = 0, all = 0;
@@ -867,6 +936,8 @@ setTimeout(() => { // после обновления — один раз пок
   if (!TG.loadKb && ownerChats().length) { TG.loadKb = 1; saveTG(); ownerChats().forEach(c => tgKb(c, 'Новая кнопка «' + LOADB + '» внизу: нажмите — пришлю, как сейчас нагружен сервер.')); }
   if (!TG.todayKb && ownerChats().length) { TG.todayKb = 1; saveTG(); // кнопку показываем владельцу; другие репетиторы увидят её при следующем подключении бота
     ownerChats().forEach(c => tgKb(c, 'Новая кнопка «' + TODAYB + '» внизу: нажмите — пришлю, сколько сегодня было уроков (с кем и сколько длились) и что с домашками.')); }
+  if (!TG.booksKb && bookList().length) { TG.booksKb = 1; saveTG(); // кнопку «Сборники» — всем репетиторам (Telegram и ВК), один раз
+    Object.values(TG.tsubs || {}).flat().filter(c => !isVk(c) || VK.token).forEach(c => tgKb(c, 'Новая кнопка «' + BOOKSB + '» внизу: нажмите — пришлю PDF-сборники задач ФИПИ, их можно добавить в кабинет.')); }
 }, 20000);
 function tgOnMessage(m) {
   if (!m || !m.chat || m.chat.type !== 'private') return;
@@ -879,6 +950,8 @@ function botMessage(chat, text, who, code) {
   if (stopT.test(text)) { tgDrop(chat); return tgSay(chat, 'Готово, больше не буду писать. Подключиться снова можно по ссылке из кабинета.'); }
   if ((text === LOADB || text === '/load') && ownerChats().includes(chat)) { loadReport().then(t => tgKb(chat, t)).catch(() => {}); return; } // только владельцу
   if (text === TODAYB || text === '/today') { const tid = tidOfChat(chat); if (tid) { tgKb(chat, todayText(tid)); return; } } // уроки и домашки за сегодня — репетитору (владельцу — по всему сайту)
+  if ((text === BOOKSB || text === '/books') && tidOfChat(chat)) { booksMenu(chat); return; } // только репетиторам
+  if (vk && tidOfChat(chat) && vkBooks(chat, text)) return;
   if (st && st[1]) {
     const c = st[1], s = index.students.find(x => x.id === c.slice(1));
     if ((c[0] === 's' || c[0] === 'p') && s) {
@@ -937,10 +1010,10 @@ async function tgPoll() {
   for (;;) {
     if (!TG.token) { await new Promise(r => setTimeout(r, 10000)); continue; }
     try {
-      const tok = TG.token, r = await tgCall('getUpdates', { offset: TG.offset, timeout: 50, allowed_updates: ['message'] }, 65000);
+      const tok = TG.token, r = await tgCall('getUpdates', { offset: TG.offset, timeout: 50, allowed_updates: ['message', 'callback_query'] }, 65000);
       if (tok !== TG.token) continue;
       if (!r.ok) { await new Promise(x => setTimeout(x, 15000)); continue; }
-      for (const u of r.result) { TG.offset = u.update_id + 1; try { tgOnMessage(u.message); } catch (e) {} }
+      for (const u of r.result) { TG.offset = u.update_id + 1; try { if (u.callback_query) tgOnButton(u.callback_query); else tgOnMessage(u.message); } catch (e) {} }
       if (r.result.length) saveTG();
     } catch (e) { await new Promise(x => setTimeout(x, 5000)); }
   }
