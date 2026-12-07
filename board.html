@@ -906,18 +906,23 @@ function redraw(lo){ // lo===true — изменились только черн
   // пока рисуем линию, уже готовые записи не перерисовываем каждый кадр, а берём их готовой картинкой (iPad не «заедает» на заполненной доске)
   const ckey=page+'|'+view.x+'|'+view.y+'|'+s+'|'+cv.width+'|'+cv.height+'|'+dark,drawing=!!(cur&&cur.pts&&cur.id);
   // то же, когда рисует другой участник: его черновик ложится поверх готовой картинки, а сотни старых линий не перерисовываются 30 раз в секунду
-  // переносят или растягивают картинку — записи те же (едущие с картинкой сбрасывают inkC в carryMove), берём их готовыми
-  if(inkC&&inkC.key===ckey&&(lo===true||(drawing&&inkC.cid===cur.id)||(cur&&cur.mv))){
+  // переносят или растягивают картинку — записи те же, берём их готовыми.
+  // Записи, которые едут вместе с картинкой (cur.os), в готовую картинку не входят (inkC.cx) и рисуются каждый кадр отдельно:
+  // раньше их перенос заставлял перерисовывать на каждом кадре все тысячи записей листа — скриншот с записями двигался рывками. Так же при переносе выделенного (gmv) и одной фигуры/линии (mvs)
+  const carry=cur&&(cur.mv||cur.gmv)&&cur.os?cur.os:cur&&cur.mvs?(cur._cx||(cur._cx={[cur.mvs]:1})):null,drawCarry=()=>{if(carry)for(const id in carry)if(ps[id])drawStroke(ps[id])};
+  if(inkC&&inkC.key===ckey&&(carry?inkC.cx===carry:!inkC.cx&&(lo===true||(drawing&&inkC.cid===cur.id)||(cur&&cur.mv)))){
    ictx.save();ictx.setTransform(1,0,0,1,0,0);ictx.drawImage(inkC.ink,0,0);ictx.restore();
    if(inkC.hl){hctx.save();hctx.setTransform(1,0,0,1,0,0);hctx.drawImage(inkC.hlc,0,0);hctx.restore();hlUsed=true}
+   drawCarry();
   }else{
-   for(const id in ps){const sk=ps[id],B=bbox(sk);if(B[2]<vx0||B[0]>vx1||B[3]<vy0||B[1]>vy1)continue;drawStroke(sk)} // за экраном не рисуем
+   for(const id in ps){if(carry&&carry[id])continue;const sk=ps[id],B=bbox(sk);if(B[2]<vx0||B[0]>vx1||B[3]<vy0||B[1]>vy1)continue;drawStroke(sk)} // за экраном не рисуем
    if(!moving()){ // запоминаем готовые записи картинкой (пока доску двигают, это бесполезно — вид меняется каждый кадр)
     const mk=w=>{const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;return c};
     inkC=inkC&&inkC.ink.width===cv.width&&inkC.ink.height===cv.height?inkC:{ink:mk(),hlc:mk()};
     const a=inkC.ink.getContext('2d'),b=inkC.hlc.getContext('2d');a.clearRect(0,0,cv.width,cv.height);a.drawImage(ink,0,0);
-    b.clearRect(0,0,cv.width,cv.height);if(hlUsed)b.drawImage(hlc,0,0);Object.assign(inkC,{key:ckey,cid:drawing?cur.id:null,hl:hlUsed});
+    b.clearRect(0,0,cv.width,cv.height);if(hlUsed)b.drawImage(hlc,0,0);Object.assign(inkC,{key:ckey,cid:drawing?cur.id:null,hl:hlUsed,cx:carry});
    }
+   drawCarry();
   }
   for(const k in live)if(live[k].page===page&&!ovLive(live[k]))drawStroke(live[k]);
   if(cur&&cur.pts){if(pfOk())penPiece(cur,0,true);else drawStroke(cur)} // линия пером в процессе — без «хвостика», дальше её дорисовывает penFast
@@ -1068,7 +1073,7 @@ const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'img
 function onOp(o){
  if(['init','stroke','erase','pageData','delPage','clear','addPage'].includes(o.t))ntUpd(); // счётчик заметок 📌
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
- if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','calc','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me))inkC.key=null; // чужая правка — картинку готовых записей пересобираем
+ if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','calc','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me)&&!(o.from===me&&(o.t==='strokeset'||o.t==='imgset')))inkC.key=null; // чужая правка — картинку готовых записей пересобираем (своё эхо переноса — нет: иначе при переносе линии весь лист перерисовывался каждый кадр)
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
  if(o.t==='rtc'){onRtc(o);return}
  if(o.t==='au'){auIn(o);return}
@@ -1825,7 +1830,7 @@ function carryStart(c){const g=(images[page]||{})[c.mv];if(!g)return;const ps=st
  if(!Object.keys(c.os).length)c.os=null}
 function carryMove(c){if(!c.os)return;const g=images[page][c.mv],dx=g.x-c.o0[0],dy=g.y-c.o0[1],ps=strokes[page]||{};
  for(const id in c.os)if(ps[id]){ps[id].pts=c.os[id].map((v,i)=>r2(v+(i%2?dy:dx)));inval(ps[id])}
- if(inkC)inkC.key=null}
+ } // готовую картинку остальных записей не сбрасываем: едущие записи рисуются поверх неё (см. carry в redraw)
 cv.addEventListener('pointerdown',()=>{const c=cur;if(!c||c._eb)return; // начало переноса/поворота/растягивания — запоминаем «как было» для Ctrl+Z
  const sid=c.mvs||c.rot||c.axres||c.orbit||c.rsz;
  if(c.mv&&!c.size)carryStart(c);
