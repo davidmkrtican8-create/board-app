@@ -69,6 +69,7 @@ body.cabside #bar .rg,body.focus #bar .rg{order:4;margin-left:0}body.cabside #ba
 #mmenu[hidden]{display:none}#mmenu hr{border:0;border-top:1px solid var(--bd);margin:5px 4px}
 #mmenu .mi,#mmenu .mz{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer}#mmenu .mi:hover{background:color-mix(in srgb,var(--ac) 9%,transparent)}
 #calcb.lock{opacity:.6}#mmenu .mi.dis{opacity:.6}#mmenu .mz{cursor:default}#mmenu small{margin-left:auto;color:var(--mut)}#mmenu .zz{margin-left:auto;display:flex;gap:4px}#mmenu .zz button{width:32px;height:30px;padding:0}
+#gfl .mi{padding:6px 10px 6px 38px}#gfl .gfd{display:inline-flex;gap:3px}#gfl .gfd i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.15)}#gfl .mi.cur{background:color-mix(in srgb,var(--ac) 14%,transparent);font-weight:600}
 #mmenu .mic{display:inline-flex;color:var(--mut)}#mmenu .mic svg{width:18px;height:18px}#mmenu .red{color:#d32f2f}#mmenu .red .mic{color:#d32f2f}
 #tip{position:absolute;z-index:20;pointer-events:none;background:#201c2b;color:#fff;font-size:12px;padding:5px 9px;border-radius:7px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 #tip kbd{background:rgba(255,255,255,.18);border-radius:4px;padding:0 5px;margin-left:6px;font:inherit}#tip[hidden]{display:none}
@@ -269,6 +270,8 @@ body.focus #main{padding:4px;gap:4px}
   <div class="mi" data-click="fs2"><span class="mic" data-i="layout-off"></span>Убрать лишние панели<button id="fs2" hidden title="Фокус: убрать панели">⛶</button></div>
   <div class="mi" data-click="snowb" id="snowmi" hidden><span class="mic" style="font-size:16px">❄️</span>Снегопад<button id="snowb" hidden></button><small id="snowst">выкл</small></div>
   <div class="mi" data-click="drb" id="drmi" hidden><span class="mic" style="font-size:16px">⛄</span>Сугробы на листах<button id="drb" hidden></button><small id="drst">выкл</small></div>
+  <div class="mi" data-sub="gfl" id="gfmi" hidden><span class="mic" style="font-size:16px">✨</span>Гирлянда вокруг листа<small id="gfst">выкл</small></div>
+  <div id="gfl" hidden></div>
   <div class="mi" data-click="garb" id="garmi" hidden><span class="mic" style="font-size:16px">🎄</span>Гирлянда<button id="garb" hidden></button><small id="garst">выкл</small></div>
   <div class="mi" data-click="gear"><span class="mic" data-i="settings"></span>Настройки<button id="gear" hidden title="Настройки">⚙</button></div>
   <hr class="tonly">
@@ -1086,12 +1089,12 @@ function onOp(o){
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;if(!initDone)hmMark('ld');initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
- if(o.t==='peers'){peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn})},400); // новый участник тоже видит снег
+ if(o.t==='peers'){peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn||gfP>=0))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP})},400); // новый участник тоже видит снег
  $('st').textContent=peersTxt='Онлайн: '+o.n+(o.who&&o.who.length?' · '+o.who.join(', '):'');if(lead)sendView(true);return}
  if(o.t==='laser'){if(o.from!==me&&Array.isArray(o.pts)){const l=(lasers[o.from]=lasers[o.from]||{page:o.page,pts:[],sp:[]}),n0=performance.now();l.page=o.page;
   if(o.ping){laserPing([+o.pts[0],+o.pts[1]],o.from);return}
   const m=o.pts.length/2;for(let i=0;i+1<o.pts.length;i+=2)l.pts.push({x:+o.pts[i],y:+o.pts[i+1],t:n0+(i/2+1)/m*50,nw:i===0&&o.nw?1:0});laserLoop()}return} // пачку из 50 мс показываем постепенно — указка ученика и преподавателя движется плавно
- if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if(o.dd)driftRx(o.dp,o.dd,o.di);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
+ if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf);if(o.dd)driftRx(o.dp,o.dd,o.di);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
  if(o.t==='calc'){calcGot(o);return}
  if(o.t==='view'){if(o.from===me)return;if(o.stop){leaderView=null;detached=false}else{leaderView={page:o.page,x:+o.x,y:+o.y,w:+o.w,h:+o.h};applyLeader()}followUI();return}
@@ -2279,7 +2282,7 @@ function snowSprites(){if(snowSpr)return snowSpr;const q=2,mkC=n=>{const c=docum
   g.lineCap='round';g.strokeStyle='rgba(80,125,205,.85)';g.lineWidth=2.8;st();g.strokeStyle='#fff';g.lineWidth=1;st();snowSpr.fl.push(c)}
  return snowSpr}
 // ---------- украшения: снег, сугробы на верхних краях листов, гирлянда. Один цикл рисования на 30 кадров в секунду ----------
-let garOn=false,drOn=false,snowWeak=false,drifts={},chunks=[],gar=null,drDirty=false,drSent=0,drRx=0;
+let gfP=-1,garOn=false,drOn=false,snowWeak=false,drifts={},chunks=[],gar=null,drDirty=false,drSent=0,drRx=0;
 const DBW=10,DNB=Math.ceil(PW/DBW),DMAX=60; // сугроб: столбики по 10 единиц листа, высота до 60 (поднимается над краем листа)
 const IMAX=40,imDr={}; // сугробы на верхних краях картинок (задачи, фото): imDr[доска][id картинки] — столбики по ~10 единиц, высота до 40
 const imDrOk=(id,g)=>g&&!isTC(id)&&g.w>=60&&g.h>=30; // прозрачную окружность №13 и крошечные картинки пропускаем
@@ -2289,7 +2292,7 @@ function imDrOf(pg,id,g,mk){const o=(imDr[pg]=imDr[pg]||{});let d=o[id];const n=
  if(!d&&mk)d=o[id]=new Float32Array(n);return d}
 const driftOf=(pg,k)=>{const d=(drifts[pg]=drifts[pg]||{});return d[k]||(d[k]=new Float32Array(DNB))};
 function decoSync(){ // включить/выключить цикл по состоянию снега и гирлянды
- const c=$('snowc'),on=(snowOn&&!snowWeak)||chunks.length>0;c.hidden=!on;
+ const c=$('snowc'),on=(snowOn&&!snowWeak)||chunks.length>0||gfP>=0;c.hidden=!on;if($('gfst'))$('gfst').textContent=gfP>=0?GFP[gfP].n:'выкл';
  if($('snowst'))$('snowst').textContent=snowOn?'вкл':'выкл';if($('garst'))$('garst').textContent=garOn?'вкл':'выкл';if($('drst'))$('drst').textContent=drOn?'вкл':'выкл';
  garShow();
  if(!on){cancelAnimationFrame(snowRaf);snowRaf=0;return}if(!snowRaf){snowT=performance.now();snowRaf=requestAnimationFrame(decoTick)}}
@@ -2301,15 +2304,18 @@ function snowSet(on,gOn,dOn){ // три отдельные кнопки: сне�
 }
 const snowMk=top=>{const SP=snowSprites(),z=Math.random(),cr=Math.random()<.55; // z — «глубина»: ближние крупнее и быстрее; падают медленно и покачиваются — как снег, а не дождь
  return{x:Math.random(),y:top?Math.random():-.06,sz:cr?10+z*13:6+z*6,v:.012+z*.022,w:Math.random()*6.28,ws:.5+Math.random()*.9,sw:.008+Math.random()*.018,rot:Math.random()*6.28,rs:(Math.random()-.5)*1.2,a:.8+z*.2,spr:cr?SP.cr[Math.floor(Math.random()*3)]:SP.fl[Math.floor(Math.random()*2)],py:null}};
-let wind=0,windT=0,slow=0;
+let wind=0,windT=0,slow=0,decoVk='';
 function decoTick(t){
  snowRaf=requestAnimationFrame(decoTick);if(document.hidden)return;
- if(t-snowT<30)return;const c=$('snowc'),g=c.getContext('2d');
+ const vk=view.x+'|'+view.y+'|'+view.s+'|'+wrap.clientWidth+'|'+wrap.clientHeight;
+ if(t-snowT<(snowOn?30:50)&&vk===decoVk)return;decoVk=vk;/* доску листают, приближают или меняют её размер — рисуем в каждом кадре, чтобы сугробы и гирлянда не отставали от листа */const c=$('snowc'),g=c.getContext('2d');
  const fr=t-snowT;if(snowOn&&!snowWeak){if(fr>80){if(++slow>20){slow=0;snowF.length=Math.floor(snowF.length*.6);if(snowF.length<12){snowWeak=true;snowF=[];$('st').textContent='Снег выключен у вас: устройство не успевает его рисовать'}}}else if(slow)slow--}
  const dt=Math.min(.05,fr/1000);snowT=t;const W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
  const q=Math.min(2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
  g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,W,H);
- const s=view.s,SX=X=>(X-view.x)*s,SY=Y=>(Y-view.y)*s;
+ // вид берём уже «упёртым» в края (как его покажет доска): иначе при отдалении и листании вбок гирлянда и сугробы гуляли
+ const lim=fitS(),s=Math.max(lim*.6,Math.min(lim*4,view.s)),vw=cw/s,vh=ch/s,vx=vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x)),vy=Math.max(-PM,Math.min(Math.max(-PM,totH+PM-vh),view.y));
+ const SX=X=>(X-vx)*s,SY=Y=>(Y-vy)*s;
  if(snowOn&&!snowWeak&&page){
   windT+=dt;wind=Math.sin(windT*.25)*.006; // лёгкий ветер то влево, то вправо
   const tops=[];if(drOn){const ims=images[page]||{};for(const id in ims){const g=ims[id];if(imDrOk(id,g)){const sy=SY(g.y);if(sy>-20&&sy<H+20&&SX(g.x+g.w)>0&&SX(g.x)<W)tops.push(g)}}}
@@ -2317,10 +2323,10 @@ function decoTick(t){
    if(f.y>1.06){Object.assign(f,snowMk(false));continue}
    const x=(f.x+Math.sin(f.w)*f.sw)*W,y=f.y*H,h=f.sz/2;
    // снежинка долетела до верхнего края листа — ложится в сугроб (примерно каждая вторая, остальные летят дальше «за листом»)
-   const BX=view.x+x/s,BY=view.y+(y+h*.6)/s,k=Math.floor(BY/PS),edge=k*PS;
+   const BX=vx+x/s,BY=vy+(y+h*.6)/s,k=Math.floor(BY/PS),edge=k*PS;
    // прошлое положение считаем при нынешнем виде: при листании край листа «проезжает» сквозь снежинки — это не падение, они летят дальше
-   if(drOn&&f.py!=null&&(k===0||!isCont())&&view.y+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
-   if(drOn&&f.py!=null&&f.land&&tops.length){const PY=view.y+f.py/s;let hit=false;for(const g of tops)if(PY<g.y&&BY>=g.y&&BX>g.x+2&&BX<g.x+g.w-2){hit=true;break}if(hit){Object.assign(f,snowMk(false));continue}} // легла на верх картинки
+   if(drOn&&f.py!=null&&(k===0||!isCont())&&vy+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
+   if(drOn&&f.py!=null&&f.land&&tops.length){const PY=vy+f.py/s;let hit=false;for(const g of tops)if(PY<g.y&&BY>=g.y&&BX>g.x+2&&BX<g.x+g.w-2){hit=true;break}if(hit){Object.assign(f,snowMk(false));continue}} // легла на верх картинки
    f.py=y+h*.6;if(f.land===undefined)f.land=Math.random()<.55;
    g.globalAlpha=f.a;g.save();g.translate(x,y);g.rotate(f.rot);g.drawImage(f.spr,-h,-h,f.sz,f.sz);g.restore()}
   g.globalAlpha=1;
@@ -2352,7 +2358,8 @@ function decoTick(t){
  for(let i=chunks.length-1;i>=0;i--){const m=chunks[i];m.vy+=900*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;m.life-=dt;if(m.life<=0){chunks.splice(i,1);continue}
   g.globalAlpha=Math.min(1,m.life*1.5);g.fillStyle='#fff';g.strokeStyle='rgba(120,155,210,.8)';g.lineWidth=1;g.beginPath();g.arc(SX(m.x),SY(m.y),m.r*s,0,6.2832);g.fill();g.stroke()}
  g.globalAlpha=1;
- if(!snowOn&&!chunks.length)decoSync();
+ if(gfP>=0&&page)gfDraw(g,s,SX,SY,W,H,t);
+ if(!snowOn&&!chunks.length&&gfP<0)decoSync();
 }
 // сугробы растут сами по времени, на всех листах одинаково быстро — не зависит от листания, масштаба и числа снежинок на экране.
 // У каждого края листа свой «рельеф»: где-то снег может лечь выше, где-то ниже (как намело ветром), к углам листа — пониже
@@ -2451,6 +2458,42 @@ function smDraw(g,s,SX,SY){const L=smen[page]||[];
   g.beginPath();g.moveTo(X2-R2*.62,hb);g.lineTo(X2+R2*.62,hb);g.lineTo(X2+R2*.45,ht);g.lineTo(X2-R2*.45,ht);g.closePath();g.fill();g.stroke();
   g.beginPath();g.moveTo(X2-R2*.62,hb+1);g.quadraticCurveTo(X2,hb-R2*.18,X2+R2*.62,hb+1);g.stroke()}
  g.globalAlpha=1;g.lineCap='butt'}
+// гирлянда вокруг листа: тонкий провод неглубокими дугами по краю каждого видимого листа, лампочки одного-двух спокойных тонов
+// медленно «дышат» волной по кругу. Расцветки: тёплый белый, золото и серебро, голубой иней, винтаж. Включает репетитор, видят все
+const GFP=[{n:'тёплый белый',w:'#5a4a3c',c:['#FFE4A8','#FFEDC4','#FFDB94']},{n:'золото и серебро',w:'#4a4640',c:['#E6C36A','#DCE1E8']},
+ {n:'голубой иней',w:'#4a5560',c:['#BCD8F2','#EEF5FC','#9FC3E6']},{n:'винтаж',w:'#4d4238',c:['#C98E80','#E2C17A','#9DB59B','#E9DCC8']},
+ {n:'разноцветная',w:'#2d4a38',c:['#F26B6B','#F5C451','#6CCB8A','#6AAEF0','#C38BE8']}];
+const gfRGB={};const gfC=(h,a)=>{let v=gfRGB[h];if(!v){const n=parseInt(h.slice(1),16);v=gfRGB[h]=(n>>16)+','+((n>>8)&255)+','+(n&255)}return'rgba('+v+','+a+')'};
+function gfList(){const l=$('gfl');if(!l)return;l.innerHTML='';
+ [[-1,'Выключить']].concat(GFP.map((p,i)=>[i,p.n[0].toUpperCase()+p.n.slice(1)])).forEach(([v,n])=>{const d=document.createElement('div');d.className='mi'+(v===gfP?' cur':'');d.dataset.gf=v;
+  const t=document.createElement('span');t.textContent=n;d.append(t);if(v>=0){const c=document.createElement('span');c.className='gfd';c.style.marginLeft='auto';GFP[v].c.forEach(x=>{const i=document.createElement('i');i.style.background=x;c.append(i)});d.append(c)}l.append(d)})}
+const gfGl={};function gfGlow(col){ // пятно света: радиальный переход от цвета лампочки к прозрачному (рисуется один раз на цвет)
+ let c=gfGl[col];if(c)return c;c=gfGl[col]=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),gr=x.createRadialGradient(64,64,0,64,64,64);
+ gr.addColorStop(0,gfC(col,1));gr.addColorStop(.3,gfC(col,.55));gr.addColorStop(.65,gfC(col,.18));gr.addColorStop(1,gfC(col,0));x.fillStyle=gr;x.fillRect(0,0,128,128);return c}
+function gfSet(v){v=Number.isInteger(v)&&v>=0&&v<GFP.length?v:-1;if(v===gfP)return;gfP=v;gfList();decoSync();if(!snowRaf&&gfP>=0){snowT=performance.now();snowRaf=requestAnimationFrame(decoTick)}}
+function gfDraw(g,s,SX,SY,W,H,t){
+ const P=GFP[gfP],SEG=44,OUT=6,T=t/1000,k=Math.max(.55,Math.min(1.6,s)),x0=SX(0),x1=SX(PW);
+ if(x1<-20||x0>W+20)return;
+ for(const [top,h] of paperSegs()){const y0=SY(top),y1=SY(top+h);if(y1<-30||y0>H+30)continue;
+  // четыре стороны по часовой: верх, право, низ, лево; на каждой — целое число дуг
+  const sides=[[x0,y0,x1,y0,0,-1],[x1,y0,x1,y1,1,0],[x1,y1,x0,y1,0,1],[x0,y1,x0,y0,-1,0]];let i0=Math.round(top/SEG)*7;
+  g.strokeStyle=P.w;g.lineWidth=Math.max(.8,1.1*k);g.beginPath();const B=[];
+  for(const [ax,ay,bx,by,nx,ny] of sides){const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.round(L/(SEG*s))),dx=(bx-ax)/n,dy=(by-ay)/n,o=OUT*2*s;
+   for(let j=0;j<n;j++,i0++){const px=ax+dx*j,py=ay+dy*j,qx=px+dx,qy=py+dy;
+    const mnx=Math.min(px,qx)-30,mxx=Math.max(px,qx)+30,mny=Math.min(py,qy)-30,mxy=Math.max(py,qy)+30;if(mxx<0||mnx>W||mxy<0||mny>H)continue;
+    g.moveTo(px,py);g.quadraticCurveTo((px+qx)/2+nx*o,(py+qy)/2+ny*o,qx,qy);B.push([(px+qx)/2+nx*OUT*s,(py+qy)/2+ny*OUT*s,nx,ny,i0])}}
+  g.stroke();
+  // свет от лампочек: мягкие пятна цвета лампочки снаружи вокруг листа (рисуются под лампочками)
+  const R=Math.max(26,Math.min(90,60*s));g.save();g.beginPath();g.rect(x0-R,y0-R,x1-x0+2*R,y1-y0+2*R);g.rect(x0,y0,x1-x0,y1-y0);g.clip('evenodd'); // светится только снаружи листа, сам лист не подсвечивается
+  for(const [bx,by,nx,ny,i] of B){const col=P.c[((i%P.c.length)+P.c.length)%P.c.length],b=.55+.45*(.5+.5*Math.sin(T*1.1-i*.35));
+   g.globalAlpha=(dark?.5:.42)*b;g.drawImage(gfGlow(col),bx+nx*R*.15-R,by+ny*R*.15-R,2*R,2*R)}
+  g.globalAlpha=1;g.restore();
+  for(const [bx,by,nx,ny,i] of B){const col=P.c[((i%P.c.length)+P.c.length)%P.c.length],b=.55+.45*(.5+.5*Math.sin(T*1.1-i*.35));
+   g.save();g.translate(bx,by);g.rotate(Math.atan2(ny,nx)-Math.PI/2);g.scale(k,k);
+   g.fillStyle=gfC(col,.16*b);g.beginPath();g.arc(0,8,11,0,6.2832);g.fill();
+   g.fillStyle='#6b625a';g.fillRect(-2.2,0,4.4,3.5);
+   g.fillStyle=gfC(col,.55+.45*b);g.beginPath();g.ellipse(0,8,3.6,5.6,0,0,6.2832);g.fill();
+   g.fillStyle='rgba(255,255,255,'+(.5*b)+')';g.beginPath();g.ellipse(-1.1,6.5,1,1.8,0,0,6.2832);g.fill();g.restore()}}}
 // аккуратная гирлянда: тонкий провод неглубокими дугами, маленькие лампочки, каждая мерцает в своём ритме (одинаковый код в доске и кабинете)
 function garDraw(c,t){
  const W=c.clientWidth,H=20,q=Math.min(2,window.devicePixelRatio||1);if(!W)return;
@@ -2518,8 +2561,10 @@ function contUI(){const st=$('contst');if(st)st.textContent=isCont()?'вкл':'�
 if(isTeacher)$('contmi').hidden=false;
 $('contb').onclick=()=>{if(!page||viewOnly)return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;
  send({t:'pageCont',id:page,on:on?1:0});contUI();if(inkC)inkC.key=null;redraw();$('st').textContent=on?'Сплошной лист: доска растёт вниз по мере записей':'Снова листы А4';setTimeout(()=>{$('st').textContent=peersTxt},2500)};
-if(snowOwner){$('snowmi').hidden=false;$('garmi').hidden=false;$('drmi').hidden=false; // кнопки — в меню «⋯» (Ещё); видят все на доске
- const ds=()=>send({t:'snow',on:snowOn,gar:garOn,dr:drOn});
+if(snowOwner){$('snowmi').hidden=false;$('garmi').hidden=false;$('drmi').hidden=false;$('gfmi').hidden=false; // кнопки — в меню «⋯» (Ещё); видят все на доске
+ const ds=()=>send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP});
+ window.gfPick=v=>{gfSet(v);ds()}; // выбор расцветки из списка в «⋯»
+ gfList()
  $('snowb').onclick=()=>{snowSet(!snowOn);ds()};
  $('drb').onclick=()=>{snowSet(drOn?snowOn:true,garOn,!drOn);ds()}; // сугробы без снега не растут — включаем и снег
  $('garb').onclick=()=>{snowSet(snowOn,!garOn);ds()}}
@@ -3677,9 +3722,11 @@ function mmenuPos(){const m=$('mmenu'),b=$('more');m.style.top=(b.getBoundingCli
  m.style.left=Math.max(8,Math.min(b.getBoundingClientRect().left-$('main').getBoundingClientRect().left-m.offsetWidth+40,$('main').clientWidth-m.offsetWidth-8))+'px'}
 $('more').onclick=()=>{const m=$('mmenu');if(!m.hidden){m.hidden=true;$('more').classList.remove('on');return}
  m.querySelectorAll('[data-fm]').forEach(e=>{e.hidden=!$('fm').querySelector('[value='+e.dataset.fm+']')});m.querySelector('hr.tonly').hidden=!$('fm').querySelector('[value=clr]');m.querySelector('[data-click=fs2]').hidden=isTeacher;
- m.hidden=false;$('more').classList.add('on');mmenuPos()};
+ m.hidden=false;$('more').classList.add('on');if($('gfl'))$('gfl').hidden=true;mmenuPos()};
 $('mmenu').addEventListener('click',e=>{const it=e.target.closest('.mi');if(!it||e.target.closest('.zz'))return;
+ if(it.dataset.sub){const l=$(it.dataset.sub);l.hidden=!l.hidden;return} // пункт со списком: раскрыть/свернуть, меню не закрываем
  $('mmenu').hidden=true;$('more').classList.remove('on');
+ if(it.dataset.gf!=null){gfPick(+it.dataset.gf);return}
  if(it.dataset.fm){$('fm').value=it.dataset.fm;$('fm').dispatchEvent(new Event('change'))}else if(it.dataset.click)$(it.dataset.click).click()});
 document.addEventListener('pointerdown',e=>{const m=$('mmenu');if(!m.hidden&&!m.contains(e.target)&&!$('more').contains(e.target)){m.hidden=true;$('more').classList.remove('on')}},true);
 // подсказка при наведении мышью: название и клавиша, без задержки
