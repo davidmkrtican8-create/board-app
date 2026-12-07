@@ -1127,7 +1127,7 @@ let esBad=0,es=null,esHi=false,noGz=(()=>{try{return Date.now()-(+localStorage.g
 function connectES(){
  if(es)try{es.close()}catch(e){}
  es=new EventSource('/api/'+room+'/events?c='+me+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
- esHi=false;es.addEventListener('hi',e=>{esHi=true;verGot(e.data)});
+ esHi=false;es.addEventListener('hi',()=>{esHi=true});
  es.onmessage=e=>{esHi=true;let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
   if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}onOp(o)};
  es.onerror=()=>{$('st').textContent='Переподключение…'};
@@ -2548,15 +2548,6 @@ function talkTick(){
 function talkSet(id,on){const t=document.getElementById(id);if(!t)return;const n=performance.now();if(on)t._tk=n;t.classList.toggle('talk',!!t._tk&&n-t._tk<350)} // держим рамку 0,35 с — не мигает между словами
 setInterval(talkTick,120);
 const call={on:false,stream:null,ice:null,peers:new Map(),others:new Map(),mic:true,cam:false};
-// обновление сайта: сервер в первом событии потока сообщает версию доски; пришла другая (после перезапуска сервера) — перезагружаемся сами,
-// но не посреди звонка, письма, правки текста и не пока что-то не отправлено: страница скрыта — сразу, на виду — после 3 мин без действий
-let myVer=null,verT=0,verAct=Date.now();
-['pointerdown','keydown','wheel'].forEach(ev=>addEventListener(ev,()=>{verAct=Date.now()},true));
-const boardBusy=()=>!!(call.on||cur||tbox||outQ.length||outBusy);window.boardBusy=boardBusy; // кабинет спрашивает перед своей перезагрузкой
-function verGot(v){if(!v||v.length<6)return;if(!myVer){myVer=v;return}if(v!==myVer&&!verT)verT=setInterval(verTry,3000)}
-function verTry(){if(boardBusy()||(!document.hidden&&Date.now()-verAct<180000))return;clearInterval(verT);verT=-1;
- if(document.hidden){location.reload();return}
- note('Доска обновилась — открываю новую версию…','info',3000,'ver');setTimeout(()=>{if(boardBusy())verT=setInterval(verTry,3000);else location.reload()},1200)}
 const myLabel=()=>isTeacher?'Преподаватель':(myName||'Ученик');
 const sig=(to,kind,data)=>send({t:'rtc',kind:kind,to:to,data:data});
 function callUI(){

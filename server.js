@@ -484,9 +484,6 @@ function sendFile(req, res, f, type, cc) {
   h['Content-Length'] = body.length; res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : body);
 }
 const PAGE = f => (req, res) => sendFile(req, res, path.join(__dirname, f), 'text/html; charset=utf-8');
-// версия страниц: открытые доски и кабинеты сравнивают её со своей и после загрузки обновления сами перезагружаются, когда ими не пользуются
-const PVC = {};
-function pver(f) { const p = path.join(__dirname, f); try { const st = fs.statSync(p), c = PVC[f]; if (c && c.m === st.mtimeMs) return c.v; const v = crypto.createHash('sha1').update(fs.readFileSync(p)).digest('base64url').slice(0, 10); PVC[f] = { m: st.mtimeMs, v }; return v; } catch (e) { return ''; } }
 
 // ---------- справочные материалы: PDF и картинки репетитора (формулы, таблицы); видят все его ученики ----------
 // список — _ref.json {id репетитора: [{id, name, ext, size, t}]}, файлы — ref/<id>.<ext> (id случайный, 16 знаков)
@@ -2008,7 +2005,7 @@ http.createServer((req, res) => {
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
       const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
-      cl.write('event: hi\ndata: ' + (pver('board.html') || 1) + '\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
+      cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
       cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       cl.cid = cid; r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
@@ -2041,7 +2038,6 @@ http.createServer((req, res) => {
       res.writeHead(204); res.end();
     });
   }
-  if (u.pathname === '/api/ver') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ b: pver('board.html'), a: pver('admin.html'), s: pver('student.html') })); }
   if (u.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); } // для сервиса, который не даёт сайту «засыпать»
   const lm = u.pathname.match(/^\/(land-[a-z]+\.jpg)$/); // скриншоты для главной страницы
   if (lm) return sendFile(req, res, path.join(__dirname, lm[1]), 'image/jpeg', 'public, max-age=86400');
