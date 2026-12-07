@@ -2010,11 +2010,14 @@ http.createServer((req, res) => {
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
       cl.write('event: hi\ndata: ' + (pver('board.html') || 1) + '\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
       cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0 }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
-      r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
+      cl.cid = cid; r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);
       req.on('close', () => {
         clearInterval(ping); r.clients.delete(cl); r.last = Date.now(); if (gz) cl.end(); bcast(r, peers());
+        // доска переподключилась: новое подключение уже открыто, а старое сервер замечает закрытым позже (до 20–40 с).
+        // Раньше это закрытие вычёркивало человека из звонка и рассылало «bye» — у собеседника рвался звук, статистика не видела звонка
+        if (RID.test(cid) && [...r.clients].some(c => c.cid === cid)) return;
         if (RID.test(cid) && r.call.delete(cid)) bcast(r, { t: 'rtc', kind: 'bye', from: cid });
         if (r.cidT) delete r.cidT[cid];
       });
