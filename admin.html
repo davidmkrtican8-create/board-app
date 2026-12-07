@@ -796,26 +796,27 @@ async function lessonsDlg(){
  const sel=el('select',{style:'padding:6px;font-size:14px;border-radius:8px'}),sum=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px'}),byT=el('div'),list=el('div'),st=el('p',{className:'mut',textContent:'Загружаю…'});
  const card=(ic,big,title,sub)=>el('div',{style:'background:var(--bg,#f4f1fa);border:1px solid var(--bd);border-radius:12px;padding:10px 12px'},
   el('div',{style:'font-size:22px;font-weight:800',textContent:ic+' '+big}),el('div',{style:'font-size:13.5px;font-weight:600',textContent:title}),sub?el('div',{className:'mut',style:'font-size:12px;margin-top:2px',textContent:sub}):'');
- const KIND={call:['📞','со звонком на доске','#2a7fd4'],board:['🖊','без звонка на доске (вдвоём на доске)','#2e9e6b'],alone:['✍️','ученика не было (писал(а) один)','#9a8fb0'],old:['🎓','урок (подробностей нет — до замеров)','#9a8fb0']};
- const real=x=>!x.short&&(x.kind==='call'||x.kind==='board'||x.kind==='old');
+ const KIND={call:['📞','со звонком на доске','#2a7fd4'],board:['🖊','без звонка на доске (вдвоём на доске)','#2e9e6b'],remote:['🖥','ученика не было на доске (урок в Телемосте или другом звонке)','#c07a2a'],alone:['✍️','ученика не было (писал(а) один)','#9a8fb0'],old:['🎓','урок (подробностей нет — до замеров)','#9a8fb0']};
+ const real=x=>!x.short&&(x.kind==='call'||x.kind==='board'||x.kind==='remote'||x.kind==='old');
  const draw=()=>{
   top.replaceChildren(...PR.map(([t,a,b])=>pill(t,from===a&&to===b,()=>{from=a;to=b;load()})));
   fI.value=from;tI.value=to;
   if(!R){return}
   const all=[];R.days.forEach(D=>D.lessons.forEach(x=>all.push(Object.assign({day:D.day},x))));
-  const L=all.filter(real),C=L.filter(x=>x.kind==='call'),B=L.filter(x=>x.kind==='board'),sm=(A,k)=>A.reduce((a,x)=>a+(x[k]||0),0);
+  const L=all.filter(real),C=L.filter(x=>x.kind==='call'),B=L.filter(x=>x.kind==='board'),M=L.filter(x=>x.kind==='remote'),sm=(A,k)=>A.reduce((a,x)=>a+(x[k]||0),0);
   const studs=new Set(L.map(x=>x.sid)),nd=new Set(L.map(x=>x.day)).size,alone=all.filter(x=>x.kind==='alone').length,shorts=all.filter(x=>x.short).length;
   sum.replaceChildren(card('🎓',String(L.length),'уроков',nd>1?'дней с уроками: '+nd+' · учеников: '+studs.size:'учеников: '+studs.size),
    card('⏱',hm(sm(L,'min')),'всего времени',L.length?'в среднем '+hm(sm(L,'min')/L.length):''),
    card('📞',String(C.length),'со звонком на доске',C.length?hm(sm(C,'min'))+' · в звонке '+hm(sm(C,'callMin')):''),
-   card('🖊',String(B.length),'без звонка на доске',B.length?hm(sm(B,'min'))+' (звонили в другом месте или молча)':''));
+   card('🖊',String(B.length),'без звонка на доске',B.length?hm(sm(B,'min'))+' (звонили в другом месте или молча)':''),
+   M.length?card('🖥',String(M.length),'без ученика на доске',hm(sm(M,'min'))+' (Телемост, показ экрана)'):'');
   // по репетиторам — только владельцу при «Все репетиторы»
   byT.replaceChildren();
-  if(own&&tid==='all'){const by={};L.forEach(x=>{const o=by[x.tid]||(by[x.tid]={n:x.teacher,l:0,m:0,c:0,b:0,s:new Set()});o.l++;o.m+=x.min;o.s.add(x.sid);x.kind==='call'?o.c++:x.kind==='board'?o.b++:0});
+  if(own&&tid==='all'){const by={};L.forEach(x=>{const o=by[x.tid]||(by[x.tid]={n:x.teacher,l:0,m:0,c:0,b:0,r:0,s:new Set()});o.l++;o.m+=x.min;o.s.add(x.sid);x.kind==='call'?o.c++:x.kind==='board'?o.b++:x.kind==='remote'?o.r++:0});
    const K=Object.keys(by).sort((a,b)=>by[b].l-by[a].l);
    if(K.length){const tb=el('table',{style:'width:100%;border-collapse:collapse;font-size:13.5px'}),th=el('tr');
-    ['Репетитор','Уроков','Время','📞 со звонком','🖊 без звонка','Учеников'].forEach((h,i)=>th.append(el('th',{textContent:h,style:'text-align:'+(i?'right':'left')+';padding:6px 8px;border-bottom:2px solid var(--bd);color:var(--mut);font-size:12.5px;font-weight:600'})));tb.append(th);
-    K.forEach(k=>{const o=by[k],tr=el('tr');[o.n,o.l,hm(o.m),o.c||'—',o.b||'—',o.s.size].forEach((v,i)=>tr.append(el('td',{textContent:String(v),style:'padding:6px 8px;border-bottom:1px solid var(--bd);text-align:'+(i?'right':'left')+(i?';font-variant-numeric:tabular-nums':';font-weight:600')})));
+    ['Репетитор','Уроков','Время','📞 со звонком','🖊 без звонка','🖥 без ученика','Учеников'].forEach((h,i)=>th.append(el('th',{textContent:h,style:'text-align:'+(i?'right':'left')+';padding:6px 8px;border-bottom:2px solid var(--bd);color:var(--mut);font-size:12.5px;font-weight:600'})));tb.append(th);
+    K.forEach(k=>{const o=by[k],tr=el('tr');[o.n,o.l,hm(o.m),o.c||'—',o.b||'—',o.r||'—',o.s.size].forEach((v,i)=>tr.append(el('td',{textContent:String(v),style:'padding:6px 8px;border-bottom:1px solid var(--bd);text-align:'+(i?'right':'left')+(i?';font-variant-numeric:tabular-nums':';font-weight:600')})));
      tr.style.cursor='pointer';tr.title='Показать только этого репетитора';tr.onclick=()=>{tid=k;sel.value=k;load()};tb.append(tr)});
     byT.append(el('div',{style:'font-weight:700;font-size:15px;margin:6px 0 2px',textContent:'По репетиторам'}),el('div',{style:'overflow:auto'},tb))}}
   // по дням
@@ -827,7 +828,7 @@ async function lessonsDlg(){
    list.append(el('div',{style:'font-weight:700;font-size:15px;margin:12px 0 4px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap'},el('span',{textContent:dayT(D.day)}),
     el('span',{className:'mut',style:'font-weight:400;font-size:13px',textContent:DL.length+' '+(DL.length%10===1&&DL.length%100!==11?'урок':[2,3,4].includes(DL.length%10)&&![12,13,14].includes(DL.length%100)?'урока':'уроков')+(DL.reduce((a,x)=>a+x.min,0)?' · '+hm(DL.reduce((a,x)=>a+x.min,0)):'')+(D.exact?'':' · время начала записывается со 2 декабря 2026')})));
    V.forEach(x=>{const k=KIND[x.kind],dim=!real(x);
-    const det=x.kind==='call'?'звонок '+hm(x.callMin)+(x.togMin?' · вдвоём на доске '+hm(x.togMin):''):x.kind==='board'?'вдвоём на доске '+hm(x.togMin)+', звонка на доске не было':x.kind==='alone'?'записей на доске: '+x.writes:'';
+    const det=x.kind==='call'?'звонок '+hm(x.callMin)+(x.togMin?' · вдвоём на доске '+hm(x.togMin):''):x.kind==='board'?'вдвоём на доске '+hm(x.togMin)+', звонка на доске не было':x.kind==='remote'?'на доске писал(а) репетитор '+hm(x.soloMin)+', записей за день: '+x.writes:x.kind==='alone'?'записей на доске: '+x.writes:'';
     list.append(el('div',{style:'display:flex;gap:10px;align-items:center;padding:7px 10px;border:1px solid var(--bd);border-left:4px solid '+k[2]+';border-radius:10px;margin:4px 0;font-size:14px;'+(dim?'opacity:.55':'')},
      el('div',{style:'min-width:92px;font-variant-numeric:tabular-nums;font-weight:700',textContent:x.from!=null?clk(x.from)+'–'+clk(x.to):'—'}),
      el('div',{style:'flex:1;min-width:0'},el('div',{style:'font-weight:600',textContent:x.name+(own&&tid==='all'&&R.teachers.length>1?' · '+x.teacher:'')}),
@@ -837,7 +838,7 @@ async function lessonsDlg(){
    'Показать и то, что в уроки не вошло: '+[alone?'доски без ученика — '+alone:'',shorts?'короткие подключения — '+shorts:''].filter(Boolean).join(', ')));
  };
  const csv=()=>{if(!R)return;const q=v=>'"'+String(v).replace(/"/g,'""')+'"',rows=[['Дата','Начало','Конец','Ученик','Репетитор','Минут','Звонок на доске','Минут в звонке','Минут вдвоём на доске']];
-  R.days.forEach(D=>D.lessons.filter(real).forEach(x=>rows.push([fmtY(D.day),x.from!=null?clk(x.from):'',x.from!=null?clk(x.to):'',x.name,x.teacher,x.min,x.kind==='call'?'да':x.kind==='board'?'нет':'',x.callMin,x.togMin])));
+  R.days.forEach(D=>D.lessons.filter(real).forEach(x=>rows.push([fmtY(D.day),x.from!=null?clk(x.from):'',x.from!=null?clk(x.to):'',x.name,x.teacher,x.min,x.kind==='call'?'да':x.kind==='board'?'нет':x.kind==='remote'?'нет (ученика не было на доске)':'',x.callMin,x.togMin])));
   const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv'})),download:'Уроки '+fmtY(from)+(to!==from?' – '+fmtY(to):'')+'.csv'});document.body.append(a);a.click();a.remove()};
  const load=async()=>{if(from>to){const t=from;from=to;to=t}draw();st.hidden=false;st.textContent='Загружаю…';
   const r=await api('/api/admin/lessons?from='+from+'&to='+to+'&tid='+encodeURIComponent(tid));if(!r.ok){st.textContent='Не получилось загрузить';return}
@@ -846,7 +847,7 @@ async function lessonsDlg(){
   draw()};
  fI.onchange=()=>{if(fI.value){from=fI.value;load()}};tI.onchange=()=>{if(tI.value){to=tI.value;load()}};sel.onchange=()=>{tid=sel.value;load()};
  cust.append('Свой период: с',fI,'по',tI,own?sel:'',el('button',{textContent:'⬇️ Скачать (Excel)',title:'Таблица уроков за выбранный период — откроется в Excel или Numbers',onclick:csv}));
- d.b.append(top,cust,st,sum,byT,list,el('p',{className:'mut',style:'font-size:12px;margin:6px 0 0',textContent:'📞 — на доске шёл звонок, 🖊 — ученик и вы были на доске вместе, но звонка на доске не было (например, созванивались в другом приложении). Время урока — пока на доске были двое или шёл звонок; перерыв дольше 10 минут — уже следующий урок. Подключения короче 3 минут и доски, где вы писали без ученика, в уроки не входят.'}),
+ d.b.append(top,cust,st,sum,byT,list,el('p',{className:'mut',style:'font-size:12px;margin:6px 0 0',textContent:'📞 — на доске шёл звонок, 🖊 — ученик и вы были на доске вместе, но звонка на доске не было (например, созванивались в другом приложении), 🖥 — ученика на доске не было, а вы писали на его доске не меньше 20 минут (урок в Телемосте с показом экрана; считается с 7 декабря 2026). Время урока — пока на доске были двое или шёл звонок; перерыв дольше 10 минут — уже следующий урок. Подключения короче 3 минут и короткие записи без ученика (подготовка) в уроки не входят.'}),
   el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:d.close})));
  load()}
 // ---------- копия доски другому ученику (кнопка «⧉ Копировать доску» под списком досок) ----------

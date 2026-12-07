@@ -680,9 +680,15 @@ const dayKey = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(
 const stDay = () => { const k = dayKey(); return STATS[k] || (STATS[k] = { seen: {}, brd: {}, call: {}, v2: 1 }); };
 // с 04.12.2026 (v2): урок — когда на доске одновременно репетитор и ученик (а не два окна одного человека) и идёт звонок,
 // или на доске что-то делают (последнее действие не раньше 10 мин назад); короче 5 минут — не урок
-const lesMin = (d, r) => Math.max((d.cm || {})[r] || 0, (d.om || {})[r] || 0);
+// с 07.12.2026: урок через Телемост и т. п. (ученик смотрит показ экрана, на доску не заходит) — репетитор один пишет на доске ученика
+// не меньше 20 минут (минуты с действием за последние 3 мин, d.sm) и сделал на ней не меньше 100 действий за день
+const SOLO_MIN = 20, SOLO_OPS = 100;
+const soloOk = (d, r) => ((d.sm || {})[r] || 0) >= SOLO_MIN && ((d.brd || {})[r] || 0) >= SOLO_OPS;
+const lesMin0 = (d, r) => Math.max((d.cm || {})[r] || 0, (d.om || {})[r] || 0);
+const lesMin = (d, r) => { const m = lesMin0(d, r); return m >= 5 || !soloOk(d, r) ? m : d.sm[r]; };
+const remote = (d, r) => lesMin0(d, r) < 5 && soloOk(d, r); // урок целиком без ученика на доске
 function lesIds(d) {
-  if (d.v2) return new Set([...Object.keys(d.cm || {}), ...Object.keys(d.om || {})].filter(r => lesMin(d, r) >= 5));
+  if (d.v2) return new Set([...Object.keys(d.cm || {}), ...Object.keys(d.om || {}), ...Object.keys(d.sm || {})].filter(r => lesMin0(d, r) >= 5 || soloOk(d, r)));
   return new Set([...Object.keys(d.brd || {}).filter(r => d.brd[r] >= 20), ...Object.keys(d.call || {})]); // прежние дни: на доске заметно писали или был звонок
 }
 const hadCall = (d, r) => d.v2 ? ((d.cm || {})[r] || 0) > 0 : !!(d.call || {})[r];
@@ -690,7 +696,8 @@ function roomNow(r) { // идёт ли сейчас урок на этой до�
   const T = r.cidT || {}, cs = [...r.clients], call = [...r.call];
   const c = call.some(id => T[id] === true) && call.some(id => T[id] === false);
   const o = cs.some(x => x.tch) && cs.some(x => !x.tch) && Date.now() - (r.act || 0) < 10 * 60e3;
-  return { c, o };
+  const s = !c && !o && cs.some(x => x.tch) && Date.now() - (r.act || 0) < 3 * 60e3; // репетитор на доске один и пишет (урок в другом звонке?)
+  return { c, o, s };
 }
 function statSeen(tid) { const d = stDay(); if (!d.seen[tid]) { d.seen[tid] = 1; stSave(); } }
 function statOp(rid, op) {
@@ -702,15 +709,16 @@ function statOp(rid, op) {
 setInterval(() => {
   let d = stDay(), ch = !d.tm; d.tm = 1; // tm — в этот день минуты уже считаются
   for (const id in rooms) {
-    const r = rooms[id], { c, o } = roomNow(r);
-    if (!c && !o) { delete r.lesSince; continue; }
-    if (!r.lesSince) r.lesSince = Date.now() - 60e3; // урок идёт с… (для «Сейчас ведут урок»)
-    d.cm = d.cm || {}; d.om = d.om || {}; ch = true;
+    const r = rooms[id], { c, o, s } = roomNow(r);
+    if (!c && !o && !s) { delete r.lesSince; continue; }
+    if (!r.lesSince && (c || o)) r.lesSince = Date.now() - 60e3; // урок идёт с… (для «Сейчас ведут урок»)
+    d.cm = d.cm || {}; d.om = d.om || {}; d.sm = d.sm || {}; ch = true;
     if (c) d.cm[id] = (d.cm[id] || 0) + 1;
     if (o) d.om[id] = (d.om[id] || 0) + 1;
-    // отрезки занятий за день: [начало, конец (минуты от полуночи МСК), минут в звонке, минут вместе на доске]; перерыв больше 10 мин — новый урок
+    if (s) d.sm[id] = (d.sm[id] || 0) + 1;
+    // отрезки занятий за день: [начало, конец (минуты от полуночи МСК), минут в звонке, минут вместе на доске, минут репетитор один]; перерыв больше 10 мин — новый урок
     const mn = Math.floor(((Date.now() + 3 * 3600e3) % 864e5) / 60e3), sg = (d.sg = d.sg || {})[id] || (d.sg[id] = []), L = sg[sg.length - 1];
-    if (L && mn - L[1] <= 10 && mn >= L[1]) { L[1] = mn; if (c) L[2]++; if (o) L[3]++; } else if (sg.length < 30) sg.push([Math.max(0, mn - 1), mn, c ? 1 : 0, o ? 1 : 0]);
+    if (L && mn - L[1] <= 10 && mn >= L[1]) { L[1] = mn; if (c) L[2]++; if (o) L[3]++; if (s) L[4] = (L[4] || 0) + 1; } else if (sg.length < 30) sg.push([Math.max(0, mn - 1), mn, c ? 1 : 0, o ? 1 : 0, s ? 1 : 0]);
   }
   if (ch) stSave();
 }, 60e3);
@@ -1520,7 +1528,7 @@ function todayData(tid) {
   for (const r of les) {
     const s = index.students.find(x => x.id === r); if (!s || (tid && s.owner !== tid)) continue;
     const t = s.owner === 'owner' ? owner() : teachersOnly().find(x => x.id === s.owner);
-    L.push({ name: s.name + (s.type === 'group' ? ' (группа)' : ''), teacher: t ? t.name : '', owner: s.owner, min: Math.max(cm[r] || 0, om[r] || 0), call: hadCall(d, r) });
+    L.push({ name: s.name + (s.type === 'group' ? ' (группа)' : ''), teacher: t ? t.name : '', owner: s.owner, min: lesMin(d, r), call: hadCall(d, r), remote: remote(d, r) });
   }
   L.sort((a, b) => b.min - a.min || a.name.localeCompare(b.name));
   const hw = { given: 0, sent: 0, checked: 0, pending: 0 };
@@ -1538,7 +1546,7 @@ function todayText(tid) { // отчёт «📈 Сегодня» для Telegram:
   const nw = n => n % 10 === 1 && n % 100 !== 11 ? 'урок' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'урока' : 'уроков';
   const n = D.lessons.length;
   let t = '📈 Сегодня, ' + dmy(Date.now()) + '\n\n🎓 ' + (n ? n + ' ' + nw(n) + (D.min ? ' · ⏱ ' + hm(D.min) : '') : 'Уроков пока не было') + '\n';
-  D.lessons.slice(0, 40).forEach(x => { t += '• ' + x.name + ' — ' + (x.min ? hm(x.min) : 'меньше минуты') + (x.call ? ' 📞' : '') + '\n'; });
+  D.lessons.slice(0, 40).forEach(x => { t += '• ' + x.name + ' — ' + (x.min ? hm(x.min) : 'меньше минуты') + (x.call ? ' 📞' : x.remote ? ' 🖥' : '') + '\n'; });
   if (n > 40) t += '… и ещё ' + (n - 40) + '\n';
   const h = D.hw;
   t += '\n📚 Домашки сегодня: задано ' + h.given + ' · сдано ' + h.sent + ' · проверено ' + h.checked + (h.pending ? '\n⏳ Ждут проверки: ' + h.pending : '');
@@ -1573,12 +1581,12 @@ function siteStats() { // статистика сайта для владель�
     const d = STATS[k], i = at[k], les = lesIds(d);
     for (const tid in d.seen) if (byId[tid]) byId[tid].last = k;
     const cm = d.cm || {}, om = d.om || {}, ps = per(k);
-    les.forEach(r => { const t = byId[ownerOf[r]]; if (!t) return; const m = Math.max(cm[r] || 0, om[r] || 0); ps.forEach(q => { const x = t.p[q]; x.lessons++; x.lesMin += m; if (m) x.timed++; }); });
+    les.forEach(r => { const t = byId[ownerOf[r]]; if (!t) return; const m = lesMin(d, r); ps.forEach(q => { const x = t.p[q]; x.lessons++; x.lesMin += m; if (m) x.timed++; }); });
     for (const r in cm) { const t = byId[ownerOf[r]]; if (t) ps.forEach(q => { t.p[q].callMin += cm[r]; }); }
     if (i !== undefined) {
       const x = days[i]; x.teachers = Object.keys(d.seen).length; x.lessons = les.size; x.calls = d.v2 ? Object.keys(d.cm || {}).filter(r => les.has(r)).length : Object.keys(d.call).length;
       for (const r in cm) x.callMin += cm[r]; for (const r in om) x.togMin += om[r];
-      les.forEach(r => { const m = Math.max(cm[r] || 0, om[r] || 0); if (m) { x.lesMin += m; x.timedLessons++; } }); // длина урока: дольше из звонка и «вместе на доске»
+      les.forEach(r => { const m = lesMin(d, r); if (m) { x.lesMin += m; x.timedLessons++; } }); // длина урока: дольше из звонка и «вместе на доске»
     }
   }
   for (const s of sts) {
@@ -1663,8 +1671,12 @@ function lessonsReport(from, to, tid) {
       if (!ownerOf[r] || (tid && ownerOf[r] !== tid)) continue;
       const base = { sid: r, name: nameOf[r], tid: ownerOf[r], teacher: tn[ownerOf[r]] || '', writes: brd[r] || 0 };
       if (sg[r] && sg[r].length) { // есть точное время по отрезкам
-        sg[r].forEach(x => { const min = Math.max(x[2], x[3]); L.push(Object.assign({}, base, { from: x[0], to: x[1], min, callMin: x[2], togMin: x[3], kind: x[2] ? 'call' : 'board', short: min < 3 })); });
-        const rest = Math.max(cm[r] || 0, om[r] || 0) - sg[r].reduce((a, x) => a + Math.max(x[2], x[3]), 0);
+        const rm = remote(d, r);
+        sg[r].forEach(x => {
+          if (!x[2] && !x[3]) { if (x[4]) L.push(Object.assign({}, base, { from: x[0], to: x[1], min: x[4], callMin: 0, togMin: 0, soloMin: x[4], kind: rm ? 'remote' : 'alone', short: rm && x[4] < 10 })); return; } // репетитор писал один
+          const min = Math.max(x[2], x[3]); L.push(Object.assign({}, base, { from: x[0], to: x[1], min, callMin: x[2], togMin: x[3], kind: x[2] ? 'call' : 'board', short: min < 3 }));
+        });
+        const rest = rm ? 0 : Math.max(cm[r] || 0, om[r] || 0) - sg[r].reduce((a, x) => a + Math.max(x[2], x[3]), 0);
         if (rest > 2) L.push(Object.assign({}, base, { from: null, to: null, min: rest, callMin: Math.max(0, (cm[r] || 0) - sg[r].reduce((a, x) => a + x[2], 0)), togMin: 0, kind: (cm[r] || 0) > sg[r].reduce((a, x) => a + x[2], 0) ? 'call' : 'board', short: false }));
       } else if (cm[r] || om[r]) L.push(Object.assign({}, base, { from: null, to: null, min: Math.max(cm[r] || 0, om[r] || 0), callMin: cm[r] || 0, togMin: om[r] || 0, kind: cm[r] ? 'call' : 'board', short: Math.max(cm[r] || 0, om[r] || 0) < 3 }));
       else L.push(Object.assign({}, base, { from: null, to: null, min: 0, callMin: 0, togMin: 0, kind: d.tm ? 'alone' : (call[r] ? 'call' : 'old'), short: false }));
