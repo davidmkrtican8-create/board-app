@@ -98,6 +98,7 @@ body.nosidebar #side{display:none}
 #hwk{background:var(--ac);color:var(--panel);border:1px solid var(--ac);font-weight:700}#hwk:hover{background:color-mix(in srgb,var(--ac) 88%,var(--tx))}
 #hwkn:not(:empty){background:var(--panel);color:var(--ac);border-radius:10px;font-size:11px;font-weight:800;padding:1px 6px;margin-left:6px}
 .dlg>div.wide{max-width:920px}
+.dlg.zpic{background:rgba(10,8,20,.82);z-index:80;cursor:zoom-out;flex-direction:column;gap:8px}.dlg.zpic img{width:96vw;height:calc(100vh - 60px);object-fit:contain;border-radius:8px}.dlg.zpic span{color:#ddd;font-size:13px}
 .hwplus{width:auto;padding:0 8px;font-size:12px;border-radius:15px;background:var(--ac);border-color:var(--ac)}
 #hwtray{border-top:2px solid var(--ac);background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-height:46%;min-height:0}
 #hwtray[hidden]{display:none}
@@ -1576,6 +1577,9 @@ window.addEventListener('keydown',e=>{
  e.preventDefault();f.contentWindow.postMessage({t:'key',a:(e.code==='KeyY'||e.shiftKey)?'redo':'undo'},location.origin);
 },true);
 
+// картинка задачи крупно поверх всего (вместо новой вкладки): щелчок где угодно или Esc — закрыть
+function zoomPic(src){const o=document.createElement('div');o.className='dlg zpic';const im=document.createElement('img');im.src=src;im.alt='';
+ const t=document.createElement('span');t.textContent='Esc или щелчок — закрыть';o.append(im,t);o.onclick=()=>o.remove();document.body.append(o)}
 // Esc закрывает верхнее окно кабинета. Если курсор в поле ввода — первый Esc только убирает курсор (чтобы не потерять написанное), второй закрывает.
 // Окно может задать свой o._esc (например, фото с несохранёнными пометками спросит подтверждение).
 document.addEventListener('keydown',e=>{
@@ -1767,7 +1771,7 @@ function repRow(){
  else{row.append(el('span',{className:'hint',textContent:keep.length?'+ '+keep.length+' '+(keep.length===1?'задача':'задачи')+' на повторение добавятся в конец:':'задачи на повторение убраны'}));
   R.due.forEach(x=>{const on=draft.rep.includes(x.id);
    const b=el('span',{className:'chip',title:x.text||'',style:'display:inline-flex;gap:4px;align-items:center;padding:2px 4px 2px 6px;border:1px solid var(--bd);border-radius:8px;font-size:12px;opacity:'+(on?1:.45)});
-   if(x.img){const im=el('img',{src:'/hwimg/'+draft.sid+'/'+x.img,style:'height:28px;max-width:90px;object-fit:contain;background:#fff;border-radius:4px;cursor:zoom-in'});im.onclick=()=>window.open(im.src);b.append(im)}
+   if(x.img){const im=el('img',{src:'/hwimg/'+draft.sid+'/'+x.img,style:'height:28px;max-width:90px;object-fit:contain;background:#fff;border-radius:4px;cursor:zoom-in'});im.onclick=()=>zoomPic(im.src);b.append(im)}
    b.append(el('span',{textContent:(x.num?'№'+x.num:'задача')+(x.n>1?' (ошибка ×'+x.n+')':'')}));
    b.append(el('button',{textContent:on?'✕':'↺',title:on?'Не добавлять в эту домашку':'Вернуть',style:'padding:0 6px;line-height:18px',onclick:()=>{draft.rep=on?draft.rep.filter(y=>y!==x.id):draft.rep.concat(x.id);tray()}}));
    row.append(b)})}
@@ -2119,8 +2123,8 @@ async function openOne(d,sid,id){
   const c=el('div',{className:'ct'});
   c.append(el('div',{className:'r'},el('b',{textContent:'Задача '+(i+1)}),t.num?el('span',{className:'chip',textContent:'№'+t.num}):null,t.rep?el('span',{className:'chip',textContent:'🔁 работа над ошибками'}):null));
   if(t.text)c.append(el('div',{textContent:t.text,style:'white-space:pre-wrap'}));
-  if(t.img){const im=el('img',{src:imgU(sid,t.img),loading:'lazy'});im.onclick=()=>window.open(im.src);c.append(im)}
-  if(t.sol){const sb=el('div',{hidden:true}),si=el('img',{loading:'lazy',style:'max-height:none;width:100%'});sb.append(si);si.onclick=()=>window.open(si.src); // решение из PDF — открывается под задачей
+  if(t.img){const im=el('img',{src:imgU(sid,t.img),loading:'lazy'});im.onclick=()=>zoomPic(im.src);c.append(im)}
+  if(t.sol){const sb=el('div',{hidden:true}),si=el('img',{loading:'lazy',style:'max-height:none;width:100%'});sb.append(si);si.onclick=()=>zoomPic(si.src); // решение из PDF — открывается под задачей
    c.append(el('div',{className:'r'},el('button',{textContent:'📖 Решение из файла',title:'Видите только вы',onclick:e=>{sb.hidden=!sb.hidden;if(!si.src)si.src=imgU(sid,t.sol);e.target.textContent=sb.hidden?'📖 Решение из файла':'📖 Скрыть решение'}})),sb)}
   const r=el('div',{className:'r'});
   if(t.ans){const a=h.answers[t.id];r.append(el('span',{textContent:'Ответ ученика: '}),el('b',{textContent:a||'—'}),el('span',{className:'mut',textContent:'(правильный: '+t.ans+')'}));
