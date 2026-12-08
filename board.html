@@ -44,25 +44,25 @@ body.compact #main{padding:6px;gap:6px}
 #title{flex:1;min-width:120px;font-weight:600}
 /* панель: один ряд значков, подписи и клавиши — во всплывающей подсказке */
 #bar{gap:6px 6px;flex-wrap:wrap;align-items:center}
-#bar #title{flex:0 1 220px;min-width:90px;border-color:transparent;background:transparent;padding:6px 6px;font-size:15px}#bar #title:hover,#bar #title:focus{border-color:var(--bd);background:var(--panel)}
-#bar .tg,#bar .rg{display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:4px;box-shadow:0 2px 10px rgba(60,40,140,.06);flex-wrap:wrap}
-#bar .rg{order:1;margin-left:auto}#bar .br{order:2;flex-basis:100%;height:0}#bar .tg{order:3;margin:0 auto}#bar .rg{border-color:transparent;background:transparent;box-shadow:none;padding:0;gap:6px}
-#bar .ib,#bar .chev{width:36px;height:36px;padding:0;border:0;background:transparent;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;color:var(--tx);position:relative}
-#bar .chev{width:16px;margin-left:-3px;color:var(--mut)}#bar .chev svg{width:14px;height:14px}
-#bar .ib:hover,#bar .chev:hover{background:color-mix(in srgb,var(--ac) 9%,transparent)}
-#bar .ib svg{width:21px;height:21px;stroke-width:1.8}
-#bar .tb.on,#bar .ib.on{background:var(--ac);color:#fff;border:0}
-#bar [hidden]{display:none!important}
-#bar .ib[data-k]::after{content:attr(data-k);position:absolute;right:3px;bottom:2px;font-size:10px;font-weight:600;line-height:1;opacity:.55}#bar .ib.on[data-k]::after{opacity:.85}
+:is(#bar,#tbx) #title{flex:0 1 220px;min-width:90px;border-color:transparent;background:transparent;padding:6px 6px;font-size:15px}:is(#bar,#tbx) #title:hover,:is(#bar,#tbx) #title:focus{border-color:var(--bd);background:var(--panel)}
+:is(#bar,#tbx) .tg,:is(#bar,#tbx) .rg{display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:4px;box-shadow:0 2px 10px rgba(60,40,140,.06);flex-wrap:wrap}
+:is(#bar,#tbx) .rg{order:1;margin-left:auto}:is(#bar,#tbx) .br{order:2;flex-basis:100%;height:0}:is(#bar,#tbx) .tg{order:3;margin:0 auto}:is(#bar,#tbx) .rg{border-color:transparent;background:transparent;box-shadow:none;padding:0;gap:6px}
+:is(#bar,#tbx) .ib,:is(#bar,#tbx) .chev{width:36px;height:36px;padding:0;border:0;background:transparent;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;color:var(--tx);position:relative}
+:is(#bar,#tbx) .chev{width:16px;margin-left:-3px;color:var(--mut)}:is(#bar,#tbx) .chev svg{width:14px;height:14px}
+:is(#bar,#tbx) .ib:hover,:is(#bar,#tbx) .chev:hover{background:color-mix(in srgb,var(--ac) 9%,transparent)}
+:is(#bar,#tbx) .ib svg{width:21px;height:21px;stroke-width:1.8}
+:is(#bar,#tbx) .tb.on,:is(#bar,#tbx) .ib.on{background:var(--ac);color:#fff;border:0}
+:is(#bar,#tbx) [hidden]{display:none!important}
+:is(#bar,#tbx) .ib[data-k]::after{content:attr(data-k);position:absolute;right:3px;bottom:2px;font-size:10px;font-weight:600;line-height:1;opacity:.55}:is(#bar,#tbx) .ib.on[data-k]::after{opacity:.85}
 /* полный экран: одна строка — инструменты по центру, звонок справа (название доски прячем) */
-body.cabside #bar #title,body.cabside #bar #st,body.focus #bar #title,body.focus #bar #st,body.cabside #bar .br,body.focus #bar .br{display:none!important}
-body.cabside #bar .rg,body.focus #bar .rg{order:4;margin-left:0}body.cabside #bar .tg,body.focus #bar .tg{margin:0 auto}
-#bar .sep{width:1px;height:22px;background:var(--bd);margin:0 5px}
-#bar .rg .ib{background:var(--panel);border:1px solid var(--bd)}
+body.cabside :is(#bar,#tbx) #title,body.cabside :is(#bar,#tbx) #st,body.focus :is(#bar,#tbx) #title,body.focus :is(#bar,#tbx) #st,body.cabside :is(#bar,#tbx) .br,body.focus :is(#bar,#tbx) .br{display:none!important}
+body.cabside :is(#bar,#tbx) .rg,body.focus :is(#bar,#tbx) .rg{order:4;margin-left:0}body.cabside :is(#bar,#tbx) .tg,body.focus :is(#bar,#tbx) .tg{margin:0 auto}
+:is(#bar,#tbx) .sep{width:1px;height:22px;background:var(--bd);margin:0 5px}
+:is(#bar,#tbx) .rg .ib{background:var(--panel);border:1px solid var(--bd)}
 #thl .hm{position:absolute;left:9px;right:9px;bottom:6px;height:3px;border-radius:2px}
 #tlaser svg{color:#e53935}#tlaser.on svg{color:#fff}
 #callb{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:10px;background:#2e7d32;border-color:#2e7d32;color:#fff;font-weight:600}#callb svg{width:18px;height:18px}
-#bar .sw{width:20px;height:20px;margin:0 2px;border-width:2px}#bar .sw.pal{font-size:12px}
+:is(#bar,#tbx) .sw{width:20px;height:20px;margin:0 2px;border-width:2px}:is(#bar,#tbx) .sw.pal{font-size:12px}
 
 #more.on{background:color-mix(in srgb,var(--ac) 16%,transparent)}
 #mmenu{position:absolute;z-index:11;background:var(--panel);border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px rgba(40,30,90,.18);padding:6px;width:270px;font-size:14px}
@@ -73,7 +73,7 @@ body.cabside #bar .rg,body.focus #bar .rg{order:4;margin-left:0}body.cabside #ba
 #mmenu .mic{display:inline-flex;color:var(--mut)}#mmenu .mic svg{width:18px;height:18px}#mmenu .red{color:#d32f2f}#mmenu .red .mic{color:#d32f2f}
 #tip{position:absolute;z-index:20;pointer-events:none;background:#201c2b;color:#fff;font-size:12px;padding:5px 9px;border-radius:7px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
 #tip kbd{background:rgba(255,255,255,.18);border-radius:4px;padding:0 5px;margin-left:6px;font:inherit}#tip[hidden]{display:none}
-body.compact #bar .ib{width:42px;height:42px}body.compact #bar .chev{height:42px;width:18px}body.compact #bar .sw{width:26px;height:26px}body.compact #callb{height:42px}
+body.compact :is(#bar,#tbx) .ib{width:42px;height:42px}body.compact :is(#bar,#tbx) .chev{height:42px;width:18px}body.compact :is(#bar,#tbx) .sw{width:26px;height:26px}body.compact #callb{height:42px}
 .sw{width:26px;height:26px;border-radius:50%;padding:0;border:2px solid var(--bd)}.sw.on{outline:2px solid var(--ac)}
 #wrap{flex:1;min-height:0;position:relative;overflow:hidden;border:1px solid var(--bd);border-radius:10px;background:var(--sur)}
 canvas{display:block;width:100%;height:100%;touch-action:none}
@@ -216,8 +216,43 @@ body.focus #main{padding:4px;gap:4px}
 .nv .pg.on{background:color-mix(in srgb,var(--ac) 12%,transparent);box-shadow:inset 3px 0 0 var(--ac);font-weight:600}
 .nv #side>button{border:0;background:transparent;text-align:left;color:var(--mut);font-size:13.5px;padding:7px 10px}
 .nv #side>button:hover{background:color-mix(in srgb,var(--ac) 7%,transparent);color:var(--tx)}
-.nv #bar .tg{border:0;border-radius:16px;box-shadow:0 1px 2px rgba(30,20,60,.06),0 6px 20px rgba(60,40,140,.08)}
-.nv #bar .rg .ib{border:0;box-shadow:0 1px 2px rgba(30,20,60,.08)}
+.nv :is(#bar,#tbx) .tg{border:0;border-radius:16px;box-shadow:0 1px 2px rgba(30,20,60,.06),0 6px 20px rgba(60,40,140,.08)}
+.nv :is(#bar,#tbx) .rg .ib{border:0;box-shadow:0 1px 2px rgba(30,20,60,.08)}
+
+/* панель инструментов слева / справа / снизу (выбор в «⋯ → Панель»): сама «таблетка» .tg переезжает в #tbx */
+#wbox{flex:1;min-height:0;display:flex;gap:8px}#wbox>#wrap{flex:1;min-width:0}
+#tbx{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+#tbx .tg{display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:4px;box-shadow:0 2px 10px rgba(60,40,140,.06);flex-wrap:wrap;justify-content:center}
+.nv #tbx .tg{border:0;border-radius:16px;box-shadow:0 1px 2px rgba(30,20,60,.06),0 6px 20px rgba(60,40,140,.08)}
+body.tbl #tbx,body.tbr #tbx{flex:none;align-self:stretch;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+body.tbl #tbx::-webkit-scrollbar,body.tbr #tbx::-webkit-scrollbar{display:none}
+body.tbl #tbx .tg,body.tbr #tbx .tg{flex-direction:column;flex-wrap:nowrap;margin:auto 0}
+body.tbl #tbx #cols,body.tbr #tbx #cols{display:flex;flex-direction:column;align-items:center}
+body.tbl #tbx .sep,body.tbr #tbx .sep{width:22px;height:1px;margin:4px 0}
+body.tbl #tbx .chev,body.tbr #tbx .chev{width:36px;height:14px;margin:-4px 0 0 0}
+body.tbl #tbx .chev svg,body.tbr #tbx .chev svg{transform:rotate(-90deg)}body.tbr #tbx .chev svg{transform:rotate(90deg)}
+body.compact.tbl #tbx .chev,body.compact.tbr #tbx .chev{width:42px;height:16px}
+body.tbb #tbx{flex:none}
+/* панель сбоку не помещается по высоте — в два столбика */
+body.tbl #tbx.tw .tg,body.tbr #tbx.tw .tg{display:grid;grid-template-columns:repeat(2,auto);justify-items:center;align-items:center;gap:2px}
+#tbx.tw .sep,#tbx.tw #cols,#tbx.tw #wdw{grid-column:1/-1}
+body.tbl #tbx.tw #cols,body.tbr #tbx.tw #cols{display:grid;grid-template-columns:repeat(2,auto);justify-items:center;gap:2px}
+body.tbl #tbx.tw .chev,body.tbr #tbx.tw .chev{width:16px;height:36px;margin:0}
+body.tbl #tbx.tw .chev svg,body.tbr #tbx.tw .chev svg{transform:none}
+#mmenu #tbpz button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+/* таймер на доске */
+#tmrc[hidden],#tmrp[hidden]{display:none!important}
+#tmrc{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:9;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:5px 8px 5px 12px;box-shadow:0 4px 18px rgba(0,0,0,.18);font:600 22px/1 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--tx);user-select:none;touch-action:none}
+#tmrc .tt{min-width:64px;text-align:center}#tmrc .ti{font-size:18px}
+#tmrc button{width:32px;height:32px;padding:0;border:0;border-radius:9px;background:transparent;font-size:16px;color:var(--tx);display:inline-flex;align-items:center;justify-content:center}
+#tmrc button:hover{background:color-mix(in srgb,var(--ac) 10%,transparent)}
+#tmrc.low{color:#d97706}#tmrc.done{background:#dc2626;color:#fff;border-color:#dc2626;animation:tmrb 1s ease-in-out infinite}#tmrc.done button{color:#fff}
+#tmrc.pz .tt{opacity:.55}
+@keyframes tmrb{50%{transform:translateX(-50%) scale(1.06)}}
+#tmrp{position:absolute;z-index:11;background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);width:290px}
+#tmrp h4{margin:0 0 8px;font-size:14px}#tmrp .g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#tmrp .g button{padding:8px 0}#tmrp .r{display:flex;gap:6px;margin-top:8px;align-items:center}#tmrp .r input{width:70px;padding:7px}
+#tmrp .r button{flex:1;padding:8px 4px}
 </style>
 </head>
 <body>
@@ -273,6 +308,8 @@ body.focus #main{padding:4px;gap:4px}
   <div class="mi" data-sub="gfl" id="gfmi" hidden><span class="mic" style="font-size:16px">✨</span>Гирлянда вокруг листа<small id="gfst">выкл</small></div>
   <div id="gfl" hidden></div>
   <div class="mi" data-click="garb" id="garmi" hidden><span class="mic" style="font-size:16px">🎄</span>Гирлянда<button id="garb" hidden></button><small id="garst">выкл</small></div>
+  <div class="mi" data-click="tmrb" id="tmrmi" hidden><span class="mic" style="font-size:16px">⏱</span>Таймер<button id="tmrb" hidden></button><small id="tmrst"></small></div>
+  <div class="mz" id="tbpmi"><span class="mic" style="font-size:16px">🧰</span>Панель<span class="zz" id="tbpz"><button data-p="left" title="Слева">⬅</button><button data-p="top" title="Сверху">⬆</button><button data-p="bottom" title="Снизу">⬇</button><button data-p="right" title="Справа">➡</button></span></div>
   <div class="mi" data-click="gear"><span class="mic" data-i="settings"></span>Настройки<button id="gear" hidden title="Настройки">⚙</button></div>
   <hr class="tonly">
   <div class="mi red" data-fm="clr"><span class="mic" data-i="eraser-off"></span>Очистить доску…</div>
@@ -280,6 +317,7 @@ body.focus #main{padding:4px;gap:4px}
   <select id="fm" hidden><option value="">Файл…</option><option value="img">Вставить картинку…</option><option value="pdf1">Скачать PDF: эта доска</option><option value="pdfa">Скачать PDF: все доски</option><option value="clr">Очистить доску…</option><option value="delp">Удалить эту доску…</option></select>
  </div>
  <div id="tip" hidden></div>
+ <div id="tmrp" hidden></div>
  <div id="shp" hidden></div>
  <div id="ersp" hidden></div><div id="lzp" hidden></div>
  <div id="hlp" hidden></div>
@@ -331,7 +369,7 @@ const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pag
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b})};
 // Изменения доски (линии, стирание, картинки…) уходят на сервер по очереди. Если связь пропала, они ждут в очереди
 // и досылаются, когда связь вернётся, — линия не исчезает. Пролетающие сообщения (живая линия, курсор, лазер) не копим.
-const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc'],outQ=[];let outBusy=false,outT=0,outBad=false;
+const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc','timer'],outQ=[];let outBusy=false,outT=0,outBad=false;
 const send=op=>{op.from=me;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
@@ -1090,11 +1128,13 @@ function onOp(o){
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;if(!initDone)hmMark('ld');initDone=true; // ссылка на конкретную доску (из кабинета ученика)
  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
- if(o.t==='peers'){peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn||gfP>=0))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP})},400); // новый участник тоже видит снег
+ if(o.t==='peers'){if(TM.m&&TM.mine)setTimeout(tmrSend,500); // новый участник тоже видит таймер
+  peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn||gfP>=0))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP})},400); // новый участник тоже видит снег
  $('st').textContent=peersTxt='Онлайн: '+o.n+(o.who&&o.who.length?' · '+o.who.join(', '):'');if(lead)sendView(true);return}
  if(o.t==='laser'){if(o.from!==me&&Array.isArray(o.pts)){const l=(lasers[o.from]=lasers[o.from]||{page:o.page,pts:[],sp:[]}),n0=performance.now();l.page=o.page;l.st=LZ[o.st]?o.st:'comet';
   if(o.ping){laserPing([+o.pts[0],+o.pts[1]],o.from);return}
   const m=o.pts.length/2;for(let i=0;i+1<o.pts.length;i+=2)l.pts.push({x:+o.pts[i],y:+o.pts[i+1],t:n0+(i/2+1)/m*50,nw:i===0&&o.nw?1:0});laserLoop()}return} // пачку из 50 мс показываем постепенно — указка ученика и преподавателя движется плавно
+ if(o.t==='timer'){if(o.from!==me)tmrRx(o);return}
  if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf);if(o.dd)driftRx(o.dp,o.dd,o.di);if(Array.isArray(o.sws))for(const w of o.sws.slice(0,60))snowSwRx(w);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
  if(o.t==='calc'){calcGot(o);return}
@@ -3119,7 +3159,7 @@ $('lzb').onclick=()=>{const m=$('lzp');if(!m.hidden){m.hidden=true;return}
  m.innerHTML='<h4>Указка</h4>';
  for(const k in LZ){const b=document.createElement('button');b.className=k===lzSt?'on':'';const i=document.createElement('span');i.className='dot';i.textContent=LZI[k];i.style.fontSize='17px';
   const t=document.createElement('span');t.textContent=LZ[k];b.append(i,t);b.onclick=()=>{m.hidden=true;lzPick(k)};m.append(b)}
- m.hidden=false;const b=$('tlaser');m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'};
+ m.hidden=false;const b=$('tlaser');m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)};
 function lzPick(k){if(!LZ[k])return;lzSt=k;try{localStorage.setItem('lzst',k)}catch(e){}lzList();if(lasers[me])lasers[me].st=k;if(tool()!=='laser')setTool('laser');$('st').textContent='Указка: '+LZ[k]+' — водите по доске';setTimeout(()=>{$('st').textContent=peersTxt},2500)}
 lzList();
 const lzR=(a,b)=>a+Math.random()*(b-a);
@@ -3603,7 +3643,7 @@ $('ersb').onclick=()=>{const m=$('ersp');if(!m.hidden){m.hidden=true;return}
   const s=document.createElement('span');s.textContent=label;b.append(dot,s);
   b.onclick=()=>{S.ers=v;saveS();m.hidden=true;setTool(ersTool())};m.appendChild(b)});
  m.hidden=false;const b=$('pe');
- m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'};
+ m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)};
 function hlMenu(){const m=$('hlp');m.innerHTML='<h4>Маркер</h4>';
  const r1=document.createElement('div');r1.className='row';
  HLC.forEach(([c,n])=>{const b=document.createElement('button');b.className='hc'+(c===hlC()?' on':'');b.style.background=c;b.title=n;
@@ -3612,12 +3652,12 @@ function hlMenu(){const m=$('hlp');m.innerHTML='<h4>Маркер</h4>';
  Object.entries(HLW).forEach(([k,[w,n]])=>{const b=document.createElement('button');b.className='hw'+(w===hlW()?' on':'');b.textContent=n;
   b.onclick=()=>{S.hlw=k;saveS();hlMenu();setTool('hl')};r2.appendChild(b)});
  m.append(r1,r2);m.hidden=false;const b=$('thl');
- m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'}
+ m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)}
 $('thl').onclick=()=>{if(viewOnly)return;if(!$('hlp').hidden){$('hlp').hidden=true;return}setTool('hl');hlMenu()};
 $('ttext').onclick=()=>setTool('text');$('tlaser').onclick=()=>setTool(tool()==='laser'?'pen':'laser');$('tmv').onclick=()=>setTool('mv');$('thand').onclick=()=>setTool('hand');
 $('tshape').onclick=()=>{const m=$('shp');if(!m.hidden){m.hidden=true;return}
  buildShapeMenu();m.hidden=false;const b=$('tshape');
- m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'};
+ m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)};
 // толщина пера: кнопка с кружком (размер и цвет как у пера) → список толщин линиями; [ и ] — тоньше/толще
 const WDL=[[1,'Очень тонкое'],[2,'Тонкое'],[3,'Тоньше обычного'],[4,'Обычное'],[5,'Чуть толще'],[6,'Толстое'],[8,'Очень толстое'],[10,'Самое толстое']];
 function showW(){const i=$('wdi'),d=Math.max(3,Math.min(18,PENW[lvl()]*1.15+2));i.style.width=i.style.height=d+'px';i.style.color=color;$('wdb').title='Толщина пера: '+(lvl()+1)*10+'% ( [ — тоньше, ] — толще )'}
@@ -3629,7 +3669,7 @@ $('wdb').onclick=()=>{const m=$('wdp');if(!m.hidden){m.hidden=true;return}
   b.innerHTML=sv;const t=document.createElement('span');t.textContent=label;b.appendChild(t);
   b.onclick=()=>{setWl(v);m.hidden=true};m.appendChild(b)});
  m.hidden=false;const b=$('wdb');
- m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px'};
+ m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)};
 showW();
 $('redo').onclick=()=>{if(!viewOnly)redoAct()};
 $('undo').onclick=()=>{if(!viewOnly)undo()};
@@ -3713,7 +3753,7 @@ function setColor(c){ // выбрать цвет пера (из быстрых �
   const own=document.createElement('label');own.className='own';const inp=document.createElement('input');inp.type='color';inp.value=/^#[0-9a-f]{6}$/i.test(color)?color:'#1a1a1a';
   inp.oninput=()=>setColor(inp.value.toLowerCase());own.append(inp,document.createTextNode(' Свой цвет…'));
   m.append(g,own);m.hidden=false;
-  m.style.top=(pb.offsetTop+pb.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(pb.offsetLeft-100,$('main').clientWidth-m.offsetWidth-10))+'px'};
+  m.style.top=(pb.offsetTop+pb.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(pb.offsetLeft-100,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,pb)};
  document.addEventListener('pointerdown',e=>{const m=$('palp');if(!m.hidden&&!m.contains(e.target)&&e.target!==pb)m.hidden=true},true)}
 $('erot').onclick=()=>rotImg();
 $('edone').onclick=()=>{editImg=null;editStroke=null;msel=null;redraw()};
@@ -3808,8 +3848,69 @@ function applyCompact(){document.body.classList.toggle('compact',!!(coarse&&coar
 if(coarse){applyCompact();if(coarse.addEventListener)coarse.addEventListener('change',applyCompact);
  if(coarse.matches&&localStorage.getItem('noside')===null)document.body.classList.add('noside')}
 // меню «⋯»: редкие действия; пункты «Файл…» берутся из списка #fm (ученик не видит «Очистить» и «Удалить»)
+// ---------- где панель инструментов: сверху (как было), слева, справа или снизу — выбор на этом устройстве («⋯ → Панель») ----------
+(function(){const w=$('wrap'),bx=document.createElement('div');bx.id='wbox';w.parentNode.insertBefore(bx,w);bx.append(w);
+ const t=document.createElement('div');t.id='tbx';t.hidden=true;bx.append(t)})();
+const tbPos=()=>document.body.classList.contains('tbl')?'left':document.body.classList.contains('tbr')?'right':document.body.classList.contains('tbb')?'bottom':'top';
+function tbSet(p,save){if(!['top','left','right','bottom'].includes(p))p='top';
+ const tg=document.querySelector('.tg'),bar=$('bar'),tbx=$('tbx'),bx=$('wbox');if(!tg)return;
+ document.body.classList.remove('tbl','tbr','tbb');
+ if(p==='top'){bar.insertBefore(tg,bar.querySelector('.rg'));tbx.hidden=true}
+ else{document.body.classList.add(p==='left'?'tbl':p==='right'?'tbr':'tbb');tbx.append(tg);tbx.hidden=false;
+  if(p==='left')bx.insertBefore(tbx,$('wrap'));else if(p==='right')bx.append(tbx);else bx.after(tbx)}
+ if(save)try{localStorage.setItem('tbPos',p)}catch(e){}
+ document.querySelectorAll('#tbpz button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+ ['ersp','lzp','hlp','wdp','palp','shp'].forEach(i=>{const m=$(i);if(m)m.hidden=true});setTimeout(()=>{resize();tbFit()},30)}
+// всплывающие меню инструментов: при панели сбоку/снизу — рядом с кнопкой, а не под ней
+function tbFit(){const t=$('tbx');if(!t||t.hidden||tbPos()==='bottom'){if(t)t.classList.remove('tw');return}
+ t.classList.remove('tw');const g=t.querySelector('.tg');if(g&&g.scrollHeight>t.clientHeight+2)t.classList.add('tw')}
+addEventListener('resize',()=>setTimeout(tbFit,60));
+function popFix(m,b){const P=tbPos();if(P==='top'||!b||!$('tbx').contains(b))return;
+ const M=$('main').getBoundingClientRect(),r=b.getBoundingClientRect(),W=m.offsetWidth,H=m.offsetHeight,mw=$('main').clientWidth,mh=$('main').clientHeight;
+ let x,y;if(P==='bottom'){x=r.left-M.left+r.width/2-W/2;y=r.top-M.top-H-6}else{y=r.top-M.top+r.height/2-Math.min(H/2,30);x=P==='left'?r.right-M.left+8:r.left-M.left-W-8}
+ m.style.left=Math.max(6,Math.min(x,mw-W-6))+'px';m.style.top=Math.max(6,Math.min(y,mh-H-6))+'px'}
+document.querySelectorAll('#tbpz button').forEach(b=>b.onclick=e=>{e.stopPropagation();tbSet(b.dataset.p,true);setTimeout(mmenuPos,40)});
+try{tbSet(localStorage.getItem('tbPos')||'top',false)}catch(e){}
+// ---------- таймер на доске: включает репетитор, видят все (op timer, не сохраняется; кто включил — досылает каждые 5 с) ----------
+const TM={m:null,i:'',end:0,start:0,ms:0,p:false,mine:false,rang:'',iv:0,hideT:0};
+const tmrFmt=(ms,up)=>{const t=Math.max(0,up?Math.floor(ms/1000):Math.ceil(ms/1000)),h=Math.floor(t/3600),m=Math.floor(t/60)%60,sc=t%60,z=n=>String(n).padStart(2,'0');return h?h+':'+z(m)+':'+z(sc):z(m)+':'+z(sc)};
+function tmrNow(){if(!TM.m)return 0;if(TM.p)return TM.ms;return TM.m==='down'?Math.max(0,TM.end-Date.now()):Date.now()-TM.start}
+function tmrSend(){if(!TM.mine)return;send(TM.m?{t:'timer',k:'set',m:TM.m,ms:Math.round(tmrNow()),p:TM.p?1:0,i:TM.i}:{t:'timer',k:'off',i:TM.i})}
+function tmrApply(m,ms,p,i){TM.m=m;TM.i=i;TM.p=!!p;TM.ms=ms;if(m==='down')TM.end=Date.now()+ms;else TM.start=Date.now()-ms;tmrUI()}
+function tmrOff(){TM.m=null;TM.p=false;clearInterval(TM.iv);TM.iv=0;tmrUI()}
+function tmrRx(o){if(o.k==='off'){if(!o.i||o.i===TM.i)tmrOff();return}
+ if(!['down','up'].includes(o.m)||!Number.isFinite(+o.ms))return;TM.mine=false;
+ if(TM.m===o.m&&TM.i===o.i&&!TM.p&&!o.p&&Math.abs(tmrNow()-o.ms)<1500)return; // уже идёт так же — не дёргаем
+ tmrApply(o.m,+o.ms,+o.p,String(o.i||''))}
+function tmrBeep(){try{const AC=window.AudioContext||window.webkitAudioContext,ac=AU.ctx||(AU.ctx=new AC());if(ac.state!=='running')ac.resume().catch(()=>{});
+ for(let k=0;k<3;k++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+.05+k*.32;o.frequency.value=880;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.25,t+.02);g.gain.linearRampToValueAtTime(0,t+.22);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+.25)}}catch(e){}}
+function tmrTick(){const c=$('tmrc');if(!TM.m||!c)return;const v=tmrNow(),done=TM.m==='down'&&v<=0;
+ c.querySelector('.tt').textContent=done?'Время!':tmrFmt(v,TM.m==='up');
+ c.classList.toggle('low',TM.m==='down'&&!done&&v<=10000);c.classList.toggle('done',done);c.classList.toggle('pz',TM.p);
+ if(done&&TM.rang!==TM.i){TM.rang=TM.i;tmrBeep();if(TM.mine){clearTimeout(TM.hideT);TM.hideT=setTimeout(()=>{if(TM.m==='down'&&tmrNow()<=0){tmrOff();tmrSend()}},60000)}}
+ $('tmrst').textContent=TM.m?(TM.m==='down'?'⏳ ':'⏱ ')+(done?'вышло':tmrFmt(v,TM.m==='up')):''}
+function tmrUI(){let c=$('tmrc');
+ if(!c){c=document.createElement('div');c.id='tmrc';c.hidden=true;$('wrap').append(c);
+  c.innerHTML='<span class="ti">⏱</span><span class="tt"></span><button class="tp" title="Пауза / продолжить">⏸</button><button class="ta" title="Ещё минута">+1</button><button class="tx" title="Убрать таймер">✕</button>';
+  c.querySelector('.tp').onclick=()=>{if(!TM.m)return;const v=tmrNow();TM.p=!TM.p;TM.ms=v;if(!TM.p){if(TM.m==='down')TM.end=Date.now()+v;else TM.start=Date.now()-v}TM.mine=true;tmrUI();tmrSend()};
+  c.querySelector('.ta').onclick=()=>{if(TM.m!=='down')return;const v=tmrNow()+60000;TM.i=Math.random().toString(36).slice(2,8);tmrApply('down',v,TM.p,TM.i);TM.mine=true;tmrSend()};
+  c.querySelector('.tx').onclick=()=>{TM.mine=true;tmrOff();tmrSend()}}
+ c.hidden=!TM.m;c.querySelectorAll('button').forEach(b=>b.hidden=!isTeacher);c.querySelector('.ta').hidden=!isTeacher||TM.m!=='down';
+ c.querySelector('.tp').textContent=TM.p?'▶':'⏸';c.querySelector('.ti').textContent=TM.m==='up'?'⏱':'⏳';
+ if(TM.m&&!TM.iv)TM.iv=setInterval(()=>{tmrTick();if(TM.mine&&Date.now()-(TM.sent||0)>5000){TM.sent=Date.now();tmrSend()}},250);
+ if(!TM.m){clearInterval(TM.iv);TM.iv=0;$('tmrst').textContent=''}tmrTick()}
+function tmrStart(m,ms){TM.i=Math.random().toString(36).slice(2,8);TM.mine=true;TM.rang='';TM.sent=Date.now();tmrApply(m,ms,false,TM.i);tmrSend();$('tmrp').hidden=true}
+$('tmrb').onclick=()=>{const p=$('tmrp');if(!p.hidden){p.hidden=true;return}
+ p.innerHTML='<h4>⏳ Таймер — видят все на доске</h4><div class="g"></div><div class="r"><input type="text" inputmode="decimal" placeholder="мин" id="tmri"><button id="tmrgo">Запустить</button></div><div class="r"><button id="tmrup">⏱ Секундомер</button>'+(TM.m?'<button id="tmroff">✕ Убрать</button>':'')+'</div>';
+ const g=p.querySelector('.g');[1,2,3,5,10,15,20,30].forEach(n=>{const b=document.createElement('button');b.textContent=n+' мин';b.onclick=()=>tmrStart('down',n*60000);g.append(b)});
+ const go=()=>{const n=parseFloat(String($('tmri').value).replace(',','.'));if(n>0&&n<=600)tmrStart('down',Math.round(n*60000))};
+ $('tmrgo').onclick=go;$('tmri').onkeydown=e=>{if(e.key==='Enter')go();if(e.key==='Escape')p.hidden=true};$('tmrup').onclick=()=>tmrStart('up',0);
+ if($('tmroff'))$('tmroff').onclick=()=>{TM.mine=true;tmrOff();tmrSend();p.hidden=true};
+ p.hidden=false;const M=$('main').getBoundingClientRect(),W=$('wrap').getBoundingClientRect();p.style.left=Math.max(6,W.left-M.left+W.width/2-p.offsetWidth/2)+'px';p.style.top=(W.top-M.top+56)+'px'};
+document.addEventListener('pointerdown',e=>{const p=$('tmrp');if(!p.hidden&&!p.contains(e.target)&&!$('mmenu').contains(e.target))p.hidden=true},true);
+if(isTeacher)$('tmrmi').hidden=false;
 function mmenuPos(){const m=$('mmenu'),b=$('more');m.style.top=(b.getBoundingClientRect().bottom-$('main').getBoundingClientRect().top+6)+'px';
- m.style.left=Math.max(8,Math.min(b.getBoundingClientRect().left-$('main').getBoundingClientRect().left-m.offsetWidth+40,$('main').clientWidth-m.offsetWidth-8))+'px'}
+ m.style.left=Math.max(8,Math.min(b.getBoundingClientRect().left-$('main').getBoundingClientRect().left-m.offsetWidth+40,$('main').clientWidth-m.offsetWidth-8))+'px';popFix(m,b)}
 $('more').onclick=()=>{const m=$('mmenu');if(!m.hidden){m.hidden=true;$('more').classList.remove('on');return}
  m.querySelectorAll('[data-fm]').forEach(e=>{e.hidden=!$('fm').querySelector('[value='+e.dataset.fm+']')});m.querySelector('hr.tonly').hidden=!$('fm').querySelector('[value=clr]');m.querySelector('[data-click=fs2]').hidden=isTeacher;
  m.hidden=false;$('more').classList.add('on');if($('gfl'))$('gfl').hidden=true;mmenuPos()};
@@ -3825,10 +3926,12 @@ document.addEventListener('pointerdown',e=>{const m=$('mmenu');if(!m.hidden&&!m.
   const m=t.match(/^(.*?)\s*\(([^()]*)\)\s*(.*)$/),k=m&&/^([A-Za-z0-9А-Я⌘⇧]{1,4}|Esc.*)$/.test(m[2])?m[2]:'';
   tip.innerHTML='';tip.append(k?(m[1]+(m[3]?' '+m[3]:'')):t);if(k){const kb=document.createElement('kbd');kb.textContent=k;tip.append(kb)}
   tip.hidden=false;const r=b.getBoundingClientRect(),M=$('main').getBoundingClientRect();
-  tip.style.top=(r.bottom-M.top+6)+'px';tip.style.left=Math.max(4,Math.min(r.left-M.left+r.width/2-tip.offsetWidth/2,M.width-tip.offsetWidth-4))+'px'};
+  tip.style.top=(r.bottom-M.top+6)+'px';tip.style.left=Math.max(4,Math.min(r.left-M.left+r.width/2-tip.offsetWidth/2,M.width-tip.offsetWidth-4))+'px';if($('tbx')&&$('tbx').contains(b))popFix(tip,b)};
  const hide=()=>{if(cur){if(cur.dataset.tt&&!cur.title)cur.title=cur.dataset.tt;delete cur.dataset.tt}cur=null;tip.hidden=true};
  $('bar').addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const b=e.target.closest('button');if(b===cur)return;hide();if(b&&$('bar').contains(b)){cur=b;show(b)}});
  $('bar').addEventListener('pointerleave',hide);$('bar').addEventListener('pointerdown',hide);
+ const tx=$('tbx');tx.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const b=e.target.closest('button');if(b===cur)return;hide();if(b&&tx.contains(b)){cur=b;show(b)}});
+ tx.addEventListener('pointerleave',hide);tx.addEventListener('pointerdown',hide);
 })();
 $('fs2').onclick=()=>{document.body.classList.toggle('focus');setTimeout(resize,30)};
 if(isTeacher)$('fs2').hidden=true; // в кабинете преподавателя эта кнопка есть сверху
