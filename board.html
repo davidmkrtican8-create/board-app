@@ -1095,7 +1095,7 @@ function onOp(o){
  if(o.t==='laser'){if(o.from!==me&&Array.isArray(o.pts)){const l=(lasers[o.from]=lasers[o.from]||{page:o.page,pts:[],sp:[]}),n0=performance.now();l.page=o.page;l.st=LZ[o.st]?o.st:'comet';
   if(o.ping){laserPing([+o.pts[0],+o.pts[1]],o.from);return}
   const m=o.pts.length/2;for(let i=0;i+1<o.pts.length;i+=2)l.pts.push({x:+o.pts[i],y:+o.pts[i+1],t:n0+(i/2+1)/m*50,nw:i===0&&o.nw?1:0});laserLoop()}return} // пачку из 50 мс показываем постепенно — указка ученика и преподавателя движется плавно
- if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf);if(o.dd)driftRx(o.dp,o.dd,o.di);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
+ if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf);if(o.dd)driftRx(o.dp,o.dd,o.di);if(Array.isArray(o.sws))for(const w of o.sws.slice(0,60))snowSwRx(w);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
  if(o.t==='calc'){calcGot(o);return}
  if(o.t==='ring'){ringSet(o);return}
@@ -2405,16 +2405,18 @@ function driftClear(pg,k,a,b,dx,quiet){const d=(drifts[pg]||{})[k];if(!d)return 
  if(chunks.length>400)chunks.splice(0,chunks.length-400);decoSync();return any}
 // ---------- снежный ком и снеговик: провести по сугробу — снег скатывается в ком (чем дальше катишь, тем больше);
 // щелчок по сугробу — снег осыпается; ком тащат и ставят на другой ком — из трёх получается снеговик; унести за край листа — исчезает. Видят все на доске
-let smen={},smSent=0;const SMAXR=80,SMK=.8,SMN=30;
+let smen={},smSent=0,smSw={};const SMAXR=80,SMK=.8,SMN=30;
 const smOf=pg=>smen[pg]||(smen[pg]=[]);
 function smBalls(m){const o=[];let y=m.y;for(const r of m.b){o.push([m.x,y-r,r]);y-=2*r*SMK}return o} // центры комов снизу вверх
 function smAt(p){if(!snowOn||!drOn||!page)return null;const L=smen[page]||[];
  for(let i=L.length-1;i>=0;i--)for(const [x,y,r] of smBalls(L[i]))if(Math.hypot(p[0]-x,p[1]-y)<=r+4/view.s)return L[i];return null}
 const smPack=pg=>(smen[pg]||[]).map(m=>({id:m.id,x:Math.round(m.x),y:Math.round(m.y),b:m.b.map(r=>Math.round(r*10)/10)}));
-function smSend(live){const t=performance.now();if(live&&t-smSent<150)return;smSent=t;drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sp:page,sm:smPack(page)})}
+function smSend(live){const t=performance.now();if(live&&t-smSent<150)return;smSent=t;drDirty=true;const sws=Object.values(smSw);smSw={};send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sp:page,sm:smPack(page),sws:sws.length?sws:undefined})} /* собранный комом снег — одним сообщением вместе с комом, а не на каждое движение мыши */
+function smSwAdd(w){const key=w.p+'|'+(w.i!==undefined?'i'+w.i:'k'+w.k),o=smSw[key];if(o){o.a=Math.min(o.a,w.a);o.b=Math.max(o.b,w.b)}else smSw[key]=w}
+function snowSwRx(w){if(!w||typeof w.p!=='string'||!Number.isInteger(w.a)||!Number.isInteger(w.b))return;if(typeof w.i==='string')imDrClear(w.p,w.i,w.a,w.b,0,!!w.q);else if(Number.isInteger(w.k))driftClear(w.p,w.k,w.a,w.b,0,!!w.q)}
 function smRx(pg,a){if(typeof pg!=='string'||!Array.isArray(a)||a.length>SMN+5)return;const mine=cur&&(cur.smv||(cur.roll&&cur.roll.id)),o=[];
  for(const m of a){if(!m||typeof m.id!=='string'||m.id.length>20||!Number.isFinite(+m.x)||!Number.isFinite(+m.y)||!Array.isArray(m.b)||!m.b.length||m.b.length>3)continue;
-  if(pg===page&&m.id===mine)continue;o.push({id:m.id,x:+m.x,y:+m.y,b:m.b.map(r=>Math.max(3,Math.min(SMAXR,+r||3)))})}
+  if(pg===page&&m.id===mine)continue;const pv=(smen[pg]||[]).find(q=>q.id===m.id);o.push({id:m.id,x:+m.x,y:+m.y,vx:pv?(pv.vx??pv.x):undefined,vy:pv?(pv.vy??pv.y):undefined,b:m.b.map(r=>Math.max(3,Math.min(SMAXR,+r||3)))})}
  if(pg===page&&mine){const my=(smen[pg]||[]).find(m=>m.id===mine);if(my)o.push(my)} // свой ком, который сейчас тащим, не дёргается от чужого сообщения
  smen[pg]=o}
 function smRoll(c,p){ // ведут по сугробу: сдвинулись больше чем на 8 точек — появляется ком и собирает снег под собой
@@ -2422,10 +2424,10 @@ function smRoll(c,p){ // ведут по сугробу: сдвинулись б
   const L=smOf(page);if(L.length>=SMN)L.shift();c.roll={id:'b'+Math.random().toString(36).slice(2,9),x:p[0],y:p[1]+5,b:[5]};c.vol=0;L.push(c.roll)}
  const m=c.roll,r=m.b[0],bot=p[1]+r,x0=p[0]-r*.9,x1=p[0]+r*.9,dx=p[0]-(c.lx??p[0]);c.lx=p[0];let got=0;
  {const k=Math.round(bot/PS),d=(drifts[page]||{})[k];if(d&&Math.abs(bot-k*PS)<r+70){const Y=k*PS,a=Math.floor(x0/DBW),b=Math.floor(x1/DBW);let h=0;for(let i=Math.max(0,a);i<=Math.min(DNB-1,b);i++)h=Math.max(h,d[i]);
-  if(bot>=Y-h-8&&bot<=Y+r+12){const v=driftClear(page,k,a,b,dx,true);if(v){got+=v;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sw:{p:page,k:k,a:a,b:b,dx:0,q:1}})}}}}
+  if(bot>=Y-h-8&&bot<=Y+r+12){const v=driftClear(page,k,a,b,dx,true);if(v){got+=v;smSwAdd({p:page,k:k,a:a,b:b,dx:0,q:1})}}}}
  {const ip=imDr[page]||{},ims=images[page]||{};for(const id in ip){const G=ims[id],d=ip[id];if(!imDrOk(id,G)||x1<G.x||x0>G.x+G.w||Math.abs(bot-G.y)>r+50)continue;
   const n=d.length,bw=G.w/n,a=Math.floor((x0-G.x)/bw),b=Math.floor((x1-G.x)/bw);let h=0;for(let i=Math.max(0,a);i<=Math.min(n-1,b);i++)h=Math.max(h,d[i]);
-  if(bot>=G.y-h-8&&bot<=G.y+r+12){const v=imDrClear(page,id,a,b,dx,true);if(v){got+=v;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sw:{p:page,i:id,a:a,b:b,dx:0,q:1}})}}}}
+  if(bot>=G.y-h-8&&bot<=G.y+r+12){const v=imDrClear(page,id,a,b,dx,true);if(v){got+=v;smSwAdd({p:page,i:id,a:a,b:b,dx:0,q:1})}}}}
  if(got){c.vol+=got;m.b[0]=Math.min(SMAXR,Math.sqrt(25+c.vol*.4/Math.PI))}
  m.x=p[0];m.y=p[1]+m.b[0];smSend(true)}
 function smRollEnd(c){
@@ -2443,8 +2445,10 @@ function smDrop(c){const L=smen[page]||[],m=L.find(x=>x.id===c.smv);if(!m)return
   if(Math.abs(m.x-tx)<Math.max(tr,m.b[0])*1.1&&Math.abs(m.y-ty)<Math.max(tr,m.b[0])*1.3){
    T.b=T.b.concat(m.b).sort((a,b)=>b-a);L.splice(L.indexOf(m),1);smSend(false);return}} // поставили на другой ком: снизу всегда самый большой
  smSend(false)}
-function smDraw(g,s,SX,SY){const L=smen[page]||[];
- for(const m of L){const B=smBalls(m);if(SX(m.x+90)<0||SX(m.x-90)>g.canvas.clientWidth)continue;g.globalAlpha=m.out?.35:1;
+function smDraw(g,s,SX,SY){const L=smen[page]||[],mine=cur&&(cur.smv||(cur.roll&&cur.roll.id));
+ for(const m0 of L){ /* чужой ком плавно доезжает до присланного места, а не прыгает раз в 0,15 с */
+  if(m0.id===mine||m0.vx==null||Math.hypot(m0.x-m0.vx,m0.y-m0.vy)>800){m0.vx=m0.x;m0.vy=m0.y}else{m0.vx+=(m0.x-m0.vx)*.3;m0.vy+=(m0.y-m0.vy)*.3}
+  const m={x:m0.vx,y:m0.vy,b:m0.b,out:m0.out};const B=smBalls(m);if(SX(m.x+90)<0||SX(m.x-90)>g.canvas.clientWidth)continue;g.globalAlpha=m.out?.35:1;
   B.forEach(([x,y,r],j)=>{const X=SX(x),Y=SY(y),R=r*s,gr=g.createRadialGradient(X-R*.35,Y-R*.4,R*.1,X,Y,R);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#dbe5f4');
    g.fillStyle=gr;g.beginPath();g.arc(X,Y,R,0,6.2832);g.fill();g.strokeStyle='rgba(120,155,210,.85)';g.lineWidth=1.2;g.stroke();
    if(m.b.length===1){const a=x/Math.max(3,r);g.strokeStyle='rgba(150,180,225,.55)';g.lineWidth=Math.max(.8,R*.06);g.beginPath();g.arc(X,Y,R*.62,a,a+1.4);g.stroke();g.beginPath();g.arc(X,Y,R*.35,a+3,a+4.2);g.stroke()}}); // катится — видно, как крутится
