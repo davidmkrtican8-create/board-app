@@ -295,7 +295,9 @@ function render(){if(window.sortDrag)return;const l=$('list');l.innerHTML='';
   if(pn){const b=document.createElement('span');b.className='badge';b.textContent=pn;b.title='Домашек ждут проверки: '+pn;if(isG(s))b.style.marginLeft='6px';d.append(b)}
   d.title='Двойной щелчок — переименовать';
   d.onclick=()=>{const t=Date.now();if(lastClk.id===s.id&&t-lastClk.t<450){lastClk={};renameS(s.id);return}lastClk={id:s.id,t}; // двойной щелчок (или двойное касание на iPad) — переименовать; список перерисовывается после первого щелчка, поэтому считаем щелчки сами
-   if(isG(s))gOpen.add(s.id);pick(s.id)};l.appendChild(d)};
+   if(isG(s))gOpen.add(s.id);
+   const f=$('fr');if(s.id===cur&&f&&((f.getAttribute('src')||'').split(/[/#?]/)[2]===s.id)){render();return} // щелчок по уже открытому ученику — доску не перезагружаем (звонок не рвётся)
+   pick(s.id)};l.appendChild(d)};
  students.filter(s=>!isG(s)&&!inG.has(s.id)).forEach(s=>row(s));
  if(groups.length){const h=document.createElement('div');h.className='lh';h.textContent='Группы';l.appendChild(h)}
  groups.forEach(g=>{if((g.members||[]).includes(cur))gOpen.add(g.id);row(g);
@@ -313,6 +315,7 @@ function pick(id,hash){cur=id;try{window.tkRecolor&&window.tkRecolor()}catch(e){
   f.id='frpark';f.dataset.sid=sidOf(prev);f.style.display='none';
   const nf=document.createElement('iframe');nf.id='fr';nf.setAttribute('allow',f.getAttribute('allow')||'');f.parentNode.insertBefore(nf,f);
   frHooks.forEach(fn=>fn(nf));nf.src='/b/'+id+(hash||'');callPill();return}
+ if(prev.startsWith('/b/')&&sidOf(prev)===id&&f.dataset.call==='1'){if(hash)try{f.contentWindow.location.hash=hash}catch(e){}return} // та же доска и на ней звонок — не перезагружаем
  if(!prev.startsWith('/b/')||sidOf(prev)===id){f.src='/b/'+id+(hash||'');return}
  // новая доска открывается сразу, а прежняя, спрятанная, в фоне дописывает снимок для вечернего конспекта (не дольше 6 с) и закрывается
  f.removeAttribute('id');f.style.display='none';f.dataset.old='1';
