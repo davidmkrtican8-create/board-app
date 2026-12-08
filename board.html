@@ -2772,8 +2772,8 @@ async function callQual(){
   if(p.bad===4)callDiag(id,p,why);
   if(p.bad<4)continue; // 8 с подряд плохо
   if(!p.ir||now-p.ir>60000){p.ir=now;p.bad=0;try{p.pc.restartIce()}catch(e){};continue}
-  if(now-p.ir>15000){ // новый путь не помог — заново, но не чаще 3 раз за 5 мин (если плох сам интернет, пересборка не поможет)
-   call.heal=(call.heal||[]).filter(t=>now-t<300000);if(call.heal.length>=3)continue;
+  if(now-p.ir>8000){ // новый путь не помог — заново (как кнопка ↻), но не чаще 4 раз за 5 мин (если плох сам интернет, пересборка не поможет)
+   call.heal=(call.heal||[]).filter(t=>now-t<300000);if(call.heal.length>=4)continue;
    call.heal.push(now);rebuildPeer(id,why)}
  }}
 setInterval(callQual,2000);
@@ -2824,6 +2824,22 @@ function auStart(id,remote){
  try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: au on'+(remote?' (собеседник)':''),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
  callUI()}
 function auStop(id,remote){if(!AU.on.delete(id))return;delete AU.play[id];delete AU.rx[id];auVol(id);if(!remote&&call.on)send({t:'au',k:'off',to:id});if(!AU.on.size)auCap(false);callUI()}
+// авто-↻: пока звук идёт через доску (настоящий звонок не соединился или упал), сами жмём «↻»: свежие ключи TURN и новое соединение.
+// Первый раз через 12 с запасного пути, потом реже: 30, 60, 90 с… (не чаще раза в 2 мин). Начинает тот, у кого меньше id; второй — на 10 с позже, если ещё нужно
+const AF={};
+async function autoFix(id,why){
+ const p=call.peers.get(id);if(!p||!call.on)return;
+ try{const r=await fetch('/api/ice?r='+room);if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)call.ice=j}}catch(e){}
+ if(!call.on||call.peers.get(id)!==p)return;
+ note('🔄 Ищу для звонка путь получше…','',2500,'cfix');rebuildPeer(id,'авто ↻: '+why)}
+function autoFixTick(now){
+ for(const [id,p] of call.peers){
+  const need=AU.on.has(id)&&!(p.pc.connectionState==='connected'&&p.gotA); // звук через доску, а звонок не соединён (или соединён, но звук так и не пошёл)
+  if(!need){delete AF[id];continue}
+  const f=AF[id]||(AF[id]={n:0,next:now+12000+(me<id?0:10000)});
+  if(now<f.next||now-p.t0<12000)continue; // соединение только что собрано — даём ему время
+  f.n++;f.next=now+Math.min(120000,30000*f.n)+(me<id?0:10000);
+  autoFix(id,'звук через доску ('+p.pc.connectionState+')')}}
 function auStopAll(){[...AU.on].forEach(id=>auStop(id,true));auCap(false)}
 setInterval(()=>{ // раз в 2 с: кому нужен запасной путь
  if(!call.on)return;const now=Date.now();
@@ -2832,7 +2848,8 @@ setInterval(()=>{ // раз в 2 с: кому нужен запасной пут
   if(!up&&now-p.t0>8000&&!AU.on.has(id))auStart(id); // 8 с не соединилось (или звук так и не пошёл) — запасной путь
   if(up&&AU.on.has(id)){if(!AU.stopAt[id])AU.stopAt[id]=now;else if(now-AU.stopAt[id]>6000){delete AU.stopAt[id];auStop(id)}} // настоящий звонок держится 6 с — выключаем запасной
   else delete AU.stopAt[id]}
- [...AU.on].forEach(id=>{if(!call.peers.has(id)&&!call.others.has(id))auStop(id,true)})},2000);
+ [...AU.on].forEach(id=>{if(!call.peers.has(id)&&!call.others.has(id))auStop(id,true)});
+ autoFixTick(now)},2000);
 async function onRtc(o){
  if(o.from===me)return;
  if(o.kind==='hello'){call.others.set(o.from,String((o.data&&o.data.label)||'Участник').slice(0,40));
