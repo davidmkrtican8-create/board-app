@@ -336,6 +336,7 @@ body.tbl #tbx.tw .chev svg,body.tbr #tbx.tw .chev svg{transform:none}
   <label class="c"><input type="checkbox" id="ring"> Круглый курсор по размеру пера</label>
   <label class="c"><input type="checkbox" id="seec"> Видеть курсоры других</label>
   <label class="c"><input type="checkbox" id="showme"> Показывать другим мой курсор</label>
+  <label class="c" id="ctimel" hidden><input type="checkbox" id="ctime"> Показывать время звонка (выключите — ученик его тоже не увидит)</label>
   <button id="fp" hidden>Палец: рисует</button>
   <details id="hkd"><summary>Горячие клавиши</summary><div id="hkl"></div><button id="hkr" type="button">Вернуть как было</button></details>
   <details><summary>Как открыть на весь экран</summary>
@@ -403,7 +404,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const r2=v=>Math.round(v*100)/100;
 
 // ---------- настройки ----------
-const DEF={mic:'',nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25'};
+const DEF={mic:'',nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('bset')||'{}'))}catch(e){}
 const saveS=()=>{try{localStorage.setItem('bset',JSON.stringify(S))}catch(e){}};
@@ -2680,9 +2681,10 @@ function callTime(){
  if(!call.on){call.t0=0;return}
  const c=[...call.peers.values()].filter(peerUp).length;
  if(c&&!call.t0)call.t0=Date.now();
- const tm=call.t0?' · '+mmss(Date.now()-call.t0):'';
- $('callst').textContent=(call.peers.size?(c?'На связи'+(c>1?': '+c:''):'Соединяюсь…'):'Ждём собеседника…')+tm;$('callst').title='Длительность звонка'+(call.t0?': '+mmss(Date.now()-call.t0):'');
- const pl=$('callpill'),sp=pl.querySelector('span');if(!pl.hidden&&sp)sp.textContent='📞 '+(c?mmss(Date.now()-call.t0):call.peers.size?'Соединяюсь…':'Ждём…')+' ⤢'}
+ const hide=(isTeacher&&S.ctime===false)||Object.values(call.st||{}).some(x=>x&&x.ht); // репетитор скрыл время звонка
+ const tm=call.t0&&!hide?' · '+mmss(Date.now()-call.t0):'';
+ $('callst').textContent=(call.peers.size?(c?'На связи'+(c>1?': '+c:''):'Соединяюсь…'):'Ждём собеседника…')+tm;$('callst').title=hide?'':'Длительность звонка'+(call.t0?': '+mmss(Date.now()-call.t0):'');
+ const pl=$('callpill'),sp=pl.querySelector('span');if(!pl.hidden&&sp)sp.textContent='📞 '+(c?(hide?'На связи':mmss(Date.now()-call.t0)):call.peers.size?'Соединяюсь…':'Ждём…')+' ⤢'}
 setInterval(()=>{if(call.on)callTime();ringTick()},1000);
 // гудки: пока ждём собеседника — длинные гудки (до 60 с); кто-то позвонил, а вы ещё не в звонке — короткая мелодия (до 30 с)
 // звук выбирает репетитор в кабинете («🔔 Звук звонка»); сами звуки — в /ring.js (если файл не загрузился — прежние гудки)
@@ -3094,7 +3096,7 @@ async function camToggle(){
  tile('me','Вы',call.stream,true);callUI();callSt();
 }
 $('callb').onclick=()=>call.on?callStop():callStart();
-const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call.nomic?call.nomic.c:''})}; // собеседники видят, что у меня выключен микрофон
+const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call.nomic?call.nomic.c:'',ht:isTeacher&&S.ctime===false?1:0})}; // собеседники видят, что у меня выключен микрофон
 $('micb').onclick=()=>{if(call.on&&!call.raw){micAttach(false);return} // микрофона нет — пробуем включить (браузер спросит разрешение)
  call.mic=!call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
@@ -3802,6 +3804,7 @@ document.addEventListener('pointerdown',e=>{
  if(!$('hlp').hidden&&!$('hlp').contains(e.target)&&!$('thl').contains(e.target))$('hlp').hidden=true;
  if(!$('wdp').hidden&&!$('wdp').contains(e.target)&&!$('wdb').contains(e.target))$('wdp').hidden=true},true);
 ['snap','prs','palm','ring','seec','showme'].forEach(id=>{$(id).checked=!!S[id];$(id).onchange=()=>{S[id]=$(id).checked;saveS();setCursor();drawOverlay()}});
+if(isTeacher){$('ctimel').hidden=false;$('ctime').checked=S.ctime!==false;$('ctime').onchange=()=>{S.ctime=$('ctime').checked;saveS();callSt();callTime()}} // время звонка: репетитор может скрыть — и у учеников тоже
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
 if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
 $('nrs').value=S.nr;$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
