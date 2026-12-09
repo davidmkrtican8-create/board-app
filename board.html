@@ -1953,7 +1953,8 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.code==='Space'){space=false;setCursor()}});
 
 // ---------- картинки и задачи из сборников ----------
-function placeImage(im,task,gap,fixId,maxW,at,clear){ // clear — прозрачный фон (окружности): без белой подложки, только PNG
+function placeImage(im,task,gap,fixId,maxW,at,clear,fw){ // fw — доля ширины страницы сборника: узкий кусок не растягиваем на весь лист
+ // clear — прозрачный фон (окружности): без белой подложки, только PNG
  // maxW — ширина на доске (окружности вставляются небольшими); at — {x,y}: куда поставить (несколько фото разом — столбиком)
  let src=null,w=0,h=0;
  // сжимаем: до 1400 px по длинной стороне, из PNG и JPEG берём тот, что легче (PNG — если он почти не тяжелее: текст чётче).
@@ -1964,7 +1965,7 @@ function placeImage(im,task,gap,fixId,maxW,at,clear){ // clear — прозра�
   const p=c.toDataURL('image/png'),j=clear?p:c.toDataURL('image/jpeg',.86),s=p.length<=j.length*1.3?p:j;
   if(s.length<=350000||m===350&&s.length<=800000){src=s;break}}
  if(!src){$('st').textContent='Картинка слишком большая';return null}
- let dw=task?PW*.88:Math.min(maxW||PW*.6,w),dh=dw*h/w;
+ let dw=task?PW*(fw>0&&fw<=1?Math.max(.2,Math.min(.88,fw*1.05)):.88):Math.min(maxW||PW*.6,w),dh=dw*h/w;
  const mh=PH*(task?.9:.5);if(dh>mh){dh=mh;dw=dh*w/h}
  const iid=fixId&&/^[\w-]{6,40}$/.test(fixId)&&!(images[page]||{})[fixId]?fixId:newId(); // id задачи задаёт кабинет — по нему её аналог убирается из домашки, если задачу сотрут
  let x=Math.max(0,Math.min(PW-dw,view.x+cw/view.s/2-dw/2)),y=Math.max(0,view.y+ch/view.s/2-dh/2);
@@ -2020,7 +2021,7 @@ window.addEventListener('message',e=>{
   return}
  if(d.t!=='task'||typeof d.src!=='string'||!/^data:image\/(png|jpeg);base64,/.test(d.src))return;
  if(imgFull())return;
- const im=new Image();im.onload=()=>placeImage(im,true,Math.max(0,Math.min(1500,+d.gap||350)),typeof d.id==='string'?d.id:null);im.src=d.src;
+ const im=new Image();im.onload=()=>placeImage(im,true,Math.max(0,Math.min(1500,+d.gap||350)),typeof d.id==='string'?d.id:null,0,null,false,+d.fw||0);im.src=d.src;
 });
 function clipImage(dt){ // картинка из буфера обмена (скриншот, из браузера, файл из Finder)
  if(!dt)return null;const it=dt.items||[];

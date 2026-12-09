@@ -1301,7 +1301,7 @@ async function send(fx0,fy0,fx1,fy1,btn,poly){
  msg('Отправляю…');
  try{
   const bid='tk'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); // id картинки на доске: сотрут её — уберём и аналог из домашки
-  f.contentWindow.postMessage({t:'task',src:await crop(fx0,fy0,fx1,fy1,null,null,poly),gap:+$('tgap').value,id:bid},location.origin);
+  f.contentWindow.postMessage({t:'task',src:await crop(fx0,fy0,fx1,fy1,null,null,poly),gap:+$('tgap').value,id:bid,fw:Math.abs(fx1-fx0)},location.origin); // fw — какую часть ширины страницы PDF выделили: на доске задача займёт столько же ширины листа
   msg('✓ Задача на доске',2500);
   if(btn){btn.textContent='✓';setTimeout(()=>{btn.textContent='+'},1500)}
   return bid;
