@@ -261,7 +261,7 @@ async function load(){
  if(r.status===401){const had=!!tok;tok='';localStorage.removeItem('tok');return showLogin(had?'Вход устарел или пароль сменили. Войдите снова.':'',had)}
  me=await r.json();localStorage.setItem('tlogin',me.login);
  students=await (await api('/api/admin/students')).json();
- $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
+ $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=me.role!=='owner'&&!me.email;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
  if(!Array.isArray(me.subj))setTimeout(()=>subjDlg(true),600); // предметы ещё не выбраны — спрашиваем при входе
