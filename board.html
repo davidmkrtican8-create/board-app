@@ -927,6 +927,24 @@ function penFast(){
  try{penPiece(cur,pf.n-1,true)}finally{ctx.restore()} // новые отрезки: кривая с точки pf.n-1 заменяет прямой «хвостик» прошлого кадра
  pf.n=n;drawOverlay();
 }
+// прямая с Shift: лист с уже написанным запоминаем картинкой один раз, дальше каждый кадр — эта картинка + одна прямая.
+// Раньше каждое движение перерисовывало весь видимый лист (клетку, картинки, все записи) — при приближении и на заполненной доске прямая «буксовала»
+let sfRq=0;
+function sfRd(){if(sfRq)return;sfRq=requestAnimationFrame(()=>{sfRq=0;try{shiftFast()}catch(e){rd()}})}
+function shiftFast(){
+ if(!cur||!cur.sb||cur.k!=='pen'||rq||moving())return rd();
+ const s=view.s,key=pfKey()+'|'+cur.sb.length;
+ if(!cur.sfI||cur.sfI.key!==key){const kp=cur.pts,kr=cur.pr;cur.pts=cur.sb;cur.pr=cur.sbp||kr&&kr.slice(0,cur.sb.length/2);
+  try{redraw()}finally{cur.pts=kp;cur.pr=kr}
+  if(cv.style.transform||moving())return rd();
+  const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);
+  const ya=view.y-OV/s,yb=view.y+(ch+OV)/s;cur.sfI={key,c,vis:paperSegs().filter(([y0,hh])=>y0+hh>=ya&&y0<=yb)}}
+ const n=cur.pts.length;
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(cur.sfI.c,0,0);
+ ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr);ctx.beginPath();cur.sfI.vis.forEach(([y0,hh])=>ctx.rect(0,y0,PW,hh));ctx.clip();
+ try{drawStroke(Object.assign({},cur,{pts:cur.pts.slice(n-4),pr:cur.pr?cur.pr.slice(n/2-2):undefined}))}finally{ctx.restore()}
+ drawOverlay();
+}
 function redraw(lo){ // lo===true — изменились только черновики линий, готовые записи те же
  if(mvRaf&&!moving()){cancelAnimationFrame(mvRaf);mvRaf=0}
  if(lo===true&&!cv.style.transform&&pf&&pfOk()&&pf.key===pfKey()){penFast();return}
@@ -1784,7 +1802,7 @@ cv.addEventListener('pointermove',e=>{
   const n=cur.sb.length,x0=cur.sb[n-2],y0=cur.sb[n-1];let p=pos(e);
   const dx=p[0]-x0,dy=p[1]-y0,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx),q=Math.round(a/(Math.PI/4))*(Math.PI/4);
   if(L&&Math.abs(a-q)<4*DEG)p=[r2(x0+L*Math.cos(q)),r2(y0+L*Math.sin(q))]; // почти ровно по горизонтали, вертикали или 45° — выравниваем
-  cur.nofast=1;cur.pts=cur.sb.concat(p);if(cur.sbp)cur.pr=cur.sbp.concat(pn(e));cur.ex=p[0];cur.ey=p[1];cur.sent=0;clearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY];
+  cur.nofast=1;cur.pts=cur.sb.concat(p);if(cur.sbp)cur.pr=cur.sbp.concat(pn(e));cur.ex=p[0];cur.ey=p[1];cur.sent=Math.min(cur.sent||0,cur.sb.length); // шлём только меняющийся конец прямой, а не всю линиюclearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY];
  }else if(cur.k==='pen'||cur.k==='ers'||cur.k==='hl'){
   // Shift отпустили чуть раньше, чем перо: пока перо почти на месте, линию не трогаем — иначе в конце «крючок»
   if(cur.sb&&cur.sl&&Math.hypot(e.clientX-cur.sl[0],e.clientY-cur.sl[1])<18)return;
@@ -1799,7 +1817,7 @@ cv.addEventListener('pointermove',e=>{
   cur.pts[2]=x;cur.pts[3]=y}
  lastP=pos(e);
  if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>9){holdA=[e.clientX,e.clientY];holdAt=performance.now();clearTimeout(holdT);holdT=setTimeout(snapNow,e.pointerType==='pen'?400:480)}}
- rd(cur.k==='pen'&&!cur.nofast&&!cur.snapped?true:undefined);const n=Date.now(); // перо: дорисовываем только новый кусочек линии (penFast)
+ if(cur.k==='pen'&&cur.sb&&!cur.snapped)sfRd();else rd(cur.k==='pen'&&!cur.nofast&&!cur.snapped?true:undefined);const n=Date.now(); // перо: дорисовываем только новый кусочек линии (penFast); с Shift — только прямую (shiftFast)
  if(n-lastEmit>35){lastEmit=n;const inc=cur.k==='pen'||cur.k==='hl'||cur.k==='ers';
   // перо/маркер/ластик: шлём только новые точки (и иногда всю линию — на случай потерянного сообщения)
   cur.ns=(cur.ns||0)+1;const i0=inc&&cur.sent&&cur.ns%10?Math.max(0,cur.sent-2):0;cur.sent=cur.pts.length;
