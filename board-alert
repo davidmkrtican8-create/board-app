@@ -85,9 +85,69 @@ if bad:
     PERMFIX = f'🛠 Исправил права у {len(bad)} файл(ов) доски (были не от board — доска могла упасть при сохранении). Например: ' + ', '.join(b.replace(DATA + '/', '') for b in bad[:3])
 else:
     PERMFIX = None
-# звонки не соединяются (страница пишет в журнал call-heal: diag …) — если за 5 минут у двух и больше людей, сообщаем
-diag = [l for l in sh("journalctl -u board --since '-5 min' --no-pager | grep 'call-heal: diag'").splitlines() if 'соедин' in l and 'ice=closed' not in l]  # ice=closed — соединение уже закрыли сами (↻, конец звонка), это не сбой
-P['calls'] = (f'🟠 Звонки не соединяются: за 5 минут {len(diag)} раз(а). Пример:\n' + diag[-1].split('call-heal: diag', 1)[1][:300]) if len(diag) >= 2 else None
+# ---------- звук в звонках: у кого именно (страница пишет в журнал call-heal: …) ----------
+# По каждой доске за 5 минут собираем признаки плохого звука и пишем: ученик, его репетитор, у кого (ученик/репетитор, устройство) и что было.
+# Об одной доске — не чаще раза в 30 минут. Окно можно поменять для проверки: SND_SINCE='-3 hours' board-alert --dry
+SND_SINCE = os.environ.get('SND_SINCE') or '-5 min'
+def dev_of(ua):
+    os_ = 'iPad/iPhone' if re.search(r'iPad|iPhone', ua) else 'Android' if 'Android' in ua else 'Windows' if 'Windows' in ua else 'Mac' if 'Macintosh' in ua else 'Linux' if 'Linux' in ua else '?'
+    br = 'Яндекс' if 'YaBrowser' in ua else 'Edge' if 'Edg/' in ua else 'Opera' if 'OPR/' in ua else 'Chrome' if 'Chrome' in ua else 'Safari' if 'Safari' in ua else 'браузер'
+    return f'{os_} {br}'
+def snd_what(m):
+    if m.startswith('diag '):
+        d = m[5:]
+        if 'не соедин' in d: return 'звонок не соединился'
+        if 'долго соедин' in d: return 'звонок долго соединялся'
+        x = re.match(r'(потери \d+%|заплатки \d+%|пропал звук|дрожание \d+)', d)
+        if x: return x.group(1).replace('заплатки', 'обрывы звука')
+        return d.split(' ice=')[0][:40]
+    if m.startswith('au on'): return 'звук пошёл через доску (запасной путь)'
+    if m.startswith('кнопка'): return 'нажимали ↻'
+    if m.startswith('авто ↻'): return 'звонок сам переподключался (авто ↻)'
+    x = re.match(r'(потери \d+%|заплатки \d+%)', m)
+    if x: return x.group(1).replace('заплатки', 'обрывы звука')
+    if m.startswith('mic ') and 'ok-after' not in m:
+        return 'микрофон запрещён в браузере' if 'NotAllowed' in m else 'микрофон не найден' if 'NotFound' in m else 'микрофон не включился'
+    return None
+snd = {}
+for line in sh(f"journalctl -u board --since '{SND_SINCE}' --no-pager | grep 'call-heal: '").splitlines():
+    try: j = json.loads(line.split('client-error', 1)[1])
+    except Exception: continue
+    m = str(j.get('m', ''))
+    if not m.startswith('call-heal: ') or 'ice=closed' in m: continue
+    m = m[len('call-heal: '):]
+    w = snd_what(m)
+    if not w: continue
+    bid = (re.match(r'/b/([\w-]+)', str(j.get('p', ''))) or [None, None])[1]
+    if not bid: continue
+    ua = str(j.get('u', ''))
+    role = 'репетитор' if 'teacher=1' in m else 'ученик' if 'teacher=0' in m else ''
+    b = snd.setdefault(bid, {'n': 0, 'who': {}})
+    b['n'] += 1
+    k = dev_of(ua)
+    e = b['who'].setdefault(k, {'role': '', 'what': []})
+    if role: e['role'] = role
+    x = re.match(r'(.*?)(\d+)%$', w)   # «потери 17%», «потери 9%» … → одной строкой «потери 9–17%»
+    if x:
+        kk, v = x.group(1), int(x.group(2)); rg = e.setdefault('rg', {})
+        if kk not in rg: rg[kk] = [v, v]; e['what'].append(kk)
+        else: rg[kk] = [min(rg[kk][0], v), max(rg[kk][1], v)]
+    elif w not in e['what']: e['what'].append(w)
+SNDMSG = []
+if snd:
+    idx = load(f'{DATA}/_index.json', {}); tch = load(f'{DATA}/_teachers.json', [])
+    st = {x.get('id'): x for x in (idx.get('students') or []) + (idx.get('trash') or []) if isinstance(x, dict)}
+    tl = tch if isinstance(tch, list) else tch.get('teachers') or []
+    tn = {t.get('id'): t.get('name') or t.get('login') for t in tl if isinstance(t, dict)}
+    SS = load(ST, {}).get('snd', {})
+    for bid, b in snd.items():
+        if b['n'] < 2: continue   # один случай — обычно мелочь, сам прошёл
+        if time.time() - SS.get(bid, 0) < 1800: continue
+        x = st.get(bid) or {}
+        name = x.get('name') or bid; t = tn.get(x.get('owner')) or ''
+        fw = lambda e: ', '.join((w + (f"{e['rg'][w][0]}%" if e['rg'][w][0] == e['rg'][w][1] else f"{e['rg'][w][0]}–{e['rg'][w][1]}%")) if w in e.get('rg', {}) else w for w in e['what'])
+        lines = [f"— {e['role'] + ' · ' if e['role'] else ''}{d}: {fw(e)}" for d, e in b['who'].items()]
+        SNDMSG.append((bid, f"🔊 Плохой звук: {name}" + (f" (репетитор {t})" if t else '') + '\n' + '\n'.join(lines)))
 
 # ---------- ошибки у пользователей (страницы присылают их на сервер) ----------
 BENIGN = ('sse-nogz-fallback',   # не ошибка: Safari просто выбрал запасной способ связи
@@ -109,6 +169,9 @@ for line in sh("journalctl -u board --since '-5 min' --no-pager | grep client-er
 now = time.time()
 S = load(ST, {})
 out = [PERMFIX] if PERMFIX else []
+SN = S.setdefault('snd', {})
+for bid, txt in SNDMSG: out.append(txt); SN[bid] = now
+S['snd'] = {k: t for k, t in SN.items() if now - t < 86400}
 for k, txt in P.items():
     s = S.get(k)
     if txt:
@@ -117,7 +180,7 @@ for k, txt in P.items():
     elif s:
         out.append('🟢 Снова в порядке: ' + {'site': 'сайт отвечает', 'https': 'сайт открывается по https', 'turn': 'звонки (coturn) работают',
                    'mem': 'память', 'disk': 'диск', 'cert': 'сертификат', 'crash': 'доска работает',
-                   'turn443': 'запасной ретранслятор звонков (443) работает', 'calls': 'звонки соединяются'}.get(k, k)
+                   'turn443': 'запасной ретранслятор звонков (443) работает'}.get(k, k)
                    + f" (проблема была ~{max(1, round((now - s['since']) / 60))} мин)")
         S.pop(k)
 E = S.setdefault('errs', {})
