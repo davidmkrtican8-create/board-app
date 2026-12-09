@@ -1050,6 +1050,7 @@ function drawOverlay(){
    c.fillStyle='#fff';c.textAlign='left';c.textBaseline='middle';c.fillText(o.label,sx+18,sy+23);
   }
  }
+ if(S.ring&&!viewOnly&&ringTools.includes(tool())&&!space&&ringCurOn()){const b=rcV,v=ringCur();if(v!==b||(v==='none')!==(cv.style.cursor==='none'))cv.style.cursor=v} // приблизили, сменили толщину или ластик на пере — курсор другого размера
  if(ptr&&S.ring&&!viewOnly&&ringTools.includes(tool())&&!space&&cv.style.cursor==='none'){ // кружок пера — только там, где нет обычного курсора (над картинкой в правке — стрелки «перенести», кружок поверх них путал)
   const t=penEr&&!viewOnly?ersTool():tool(),er=t==='er',r=er?erR()*view.s:t==='ers'?Math.max(3,ersW()*view.s/2):t==='hl'?Math.max(3,hlW()*view.s/2):Math.max(3,penW()*view.s/2);
   c.lineWidth=2;c.strokeStyle='rgba(255,255,255,.95)';c.beginPath();c.arc(ptr.x,ptr.y,r+1,0,6.2832);c.stroke();
@@ -1057,7 +1058,18 @@ function drawOverlay(){
  }
 }
 const ringTools=['hl','pen','line','dline','arrow','rect','ellipse','er','ers'];
-function setCursor(){const t=tool();cv.style.cursor=(space||t==='hand'||viewOnly)?'grab':(S.ring&&ringTools.includes(t))?'none':t==='text'?'text':t==='mv'?'default':'crosshair'}
+// кружок пера — системный курсор (картинка): его рисует сама система, он не отстаёт от мыши, даже когда доска занята (раньше рисовался на холсте и «лагал»).
+// Большой кружок (сильное приближение, крупный ластик) системе не по размеру — тогда по-старому на холсте (курсор 'none')
+var rcK='',rcV='none'; // var — функции ниже могут позвать раньше этой строки
+function ringCur(){
+ const t=penEr&&!viewOnly?ersTool():tool(),er=t==='er',r=er?erR()*view.s:t==='ers'?Math.max(3,ersW()*view.s/2):t==='hl'?Math.max(3,hlW()*view.s/2):Math.max(3,penW()*view.s/2);
+ if(r>58)return 'none';
+ const R=Math.round(r*2)/2,k=R+'|'+er;if(k===rcK)return rcV;
+ const z=Math.ceil(R*2+6),c=Math.round(z/2);
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+z+'" height="'+z+'"><circle cx="'+c+'" cy="'+c+'" r="'+(R+1)+'" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="2"/><circle cx="'+c+'" cy="'+c+'" r="'+R+'" fill="none" stroke="rgba(0,0,0,.8)" stroke-width="1"'+(er?' stroke-dasharray="4 3"':'')+'/></svg>';
+ rcK=k;rcV='url("data:image/svg+xml,'+encodeURIComponent(svg)+'") '+c+' '+c+', crosshair';return rcV}
+function ringCurOn(){const v=cv.style.cursor;return v==='none'||v.startsWith('url(')}
+function setCursor(){const t=tool();cv.style.cursor=(space||t==='hand'||viewOnly)?'grab':(S.ring&&ringTools.includes(t))?ringCur():t==='text'?'text':t==='mv'?'default':'crosshair'}
 // ---------- папки для досок: доска лежит в папке, если у неё есть f (id папки); раскладывает только преподаватель ----------
 const fOpenKey='fopen:'+room;let fOpen=(()=>{try{return JSON.parse(localStorage.getItem(fOpenKey)||'{}')||{}}catch(e){return {}}})();
 const saveFOpen=()=>{try{localStorage.setItem(fOpenKey,JSON.stringify(fOpen))}catch(e){}};
@@ -1743,13 +1755,13 @@ cv.addEventListener('pointermove',e=>{
   const q=pos(e),sk=(strokes[page]||{})[editStroke];
   const axc=sk&&sk.k==='axes'&&sk.s&&(()=>{const b=strokeBox(sk);return Math.abs(q[0]-b[2])<16/view.s&&Math.abs(q[1]-b[3])<16/view.s})();
   const rq=sk&&rszAt(sk,q);
-  if(sk)cv.style.cursor=rq?(rq==='nw'||rq==='se'?'nwse-resize':'nesw-resize'):axc?'nwse-resize':onRotHandle(sk,q)?'grab':inBox(strokeBox(sk),q[0],q[1])?'move':(S.ring&&ringTools.includes(tool())?'none':'crosshair');
+  if(sk)cv.style.cursor=rq?(rq==='nw'||rq==='se'?'nwse-resize':'nesw-resize'):axc?'nwse-resize':onRotHandle(sk,q)?'grab':inBox(strokeBox(sk),q[0],q[1])?'move':(S.ring&&ringTools.includes(tool())?ringCur():'crosshair');
  }
  if(!cur&&!pan&&!msel&&!editImg&&!editStroke&&e.pointerType!=='touch'&&/move|resize|^grab$/.test(cv.style.cursor))setCursor(); // вышли из правки картинки/фигуры — курсор «перенести» больше не нужен (раньше оставался со стрелками)
  if(!cur&&msel&&!editImg&&!editStroke&&e.pointerType!=='touch'&&!space){const gc=gszAt(pos(e));if(gc){cv.style.cursor=gc==='nw'||gc==='se'?'nwse-resize':'nesw-resize'}else if(tool()==='mv')cv.style.cursor=inBox(msel.box,...pos(e))?'move':'default'}
  if(!cur&&editImg&&e.pointerType!=='touch'&&!space){
   const q=pos(e),h2=handleAt(q[0],q[1]),g=(images[page]||{})[editImg],ins=g&&inBox([g.x,g.y,g.x+g.w,g.y+g.h],q[0],q[1]);
-  cv.style.cursor=h2?(h2.type==='move'?'move':(h2.c==='nw'||h2.c==='se'?'nwse-resize':'nesw-resize')):(ins?'move':(S.ring&&ringTools.includes(tool())?'none':'crosshair'));
+  cv.style.cursor=h2?(h2.type==='move'?'move':(h2.c==='nw'||h2.c==='se'?'nwse-resize':'nesw-resize')):(ins?'move':(S.ring&&ringTools.includes(tool())?ringCur():'crosshair'));
  }
  if(!cur)return;
  if(cur.sweep!==undefined){smRoll(cur,pos(e));return}
