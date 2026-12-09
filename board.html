@@ -232,16 +232,13 @@ body.tbl #tbx .chev,body.tbr #tbx .chev{width:36px;height:14px;margin:-4px 0 0 0
 body.tbl #tbx .chev svg,body.tbr #tbx .chev svg{transform:rotate(-90deg)}body.tbr #tbx .chev svg{transform:rotate(90deg)}
 body.compact.tbl #tbx .chev,body.compact.tbr #tbx .chev{width:42px;height:16px}
 body.tbb #tbx{flex:none}
-/* панель сбоку не помещается по высоте — остаётся в одну линию, кнопки мельче (ts1), ещё мельче и цвета по два (ts2), дальше — прокрутка */
-body.tbl #tbx.ts1 .ib,body.tbr #tbx.ts1 .ib{width:30px;height:30px}body.tbl #tbx.ts1 .ib svg,body.tbr #tbx.ts1 .ib svg{width:18px;height:18px}
-body.tbl #tbx.ts1 .chev,body.tbr #tbx.ts1 .chev{width:30px;height:11px}
-body.tbl #tbx.ts1 .sw,body.tbr #tbx.ts1 .sw{width:17px;height:17px;margin:1px 0}
-body.tbl #tbx.ts1 .sep,body.tbr #tbx.ts1 .sep{margin:2px 0}
-body.tbl #tbx.ts2 .ib,body.tbr #tbx.ts2 .ib{width:27px;height:27px}body.tbl #tbx.ts2 .ib svg,body.tbr #tbx.ts2 .ib svg{width:16px;height:16px}
-body.tbl #tbx.ts2 .chev,body.tbr #tbx.ts2 .chev{width:27px;height:10px}
-body.tbl #tbx.ts2 #cols,body.tbr #tbx.ts2 #cols{display:grid;grid-template-columns:repeat(2,auto);justify-items:center;gap:2px}
-body.tbl #tbx.ts3 .ib,body.tbr #tbx.ts3 .ib{width:24px;height:24px}body.tbl #tbx.ts3 .ib svg,body.tbr #tbx.ts3 .ib svg{width:15px;height:15px}
-body.tbl #tbx.ts3 .chev,body.tbr #tbx.ts3 .chev{height:8px}body.tbl #tbx.ts3 .sep,body.tbr #tbx.ts3 .sep{margin:1px 0}body.tbl #tbx.ts3 .sw,body.tbr #tbx.ts3 .sw{width:14px;height:14px}body.tbl #tbx.ts3 .tg,body.tbr #tbx.ts3 .tg{padding:2px;gap:0}
+/* панель сбоку не помещается по высоте — остаётся в одну линию: сначала цвета по два в ряд и меньше промежутков (ts1), потом кнопки 32 px (ts2), потом 29 px (ts3), дальше — прокрутка.
+   Кнопки не мельчают сильно — панель остаётся удобной ширины (пользователь: «немного шире») */
+body.tbl #tbx.ts1 #cols,body.tbr #tbx.ts1 #cols{display:grid;grid-template-columns:repeat(2,auto);justify-items:center;gap:3px 4px}
+body.tbl #tbx.ts1 .sw,body.tbr #tbx.ts1 .sw{margin:0}body.tbl #tbx.ts1 .sep,body.tbr #tbx.ts1 .sep{margin:2px 0}body.tbl #tbx.ts1 .chev,body.tbr #tbx.ts1 .chev{height:12px}
+body.tbl #tbx.ts2 .ib,body.tbr #tbx.ts2 .ib{width:32px;height:32px}body.tbl #tbx.ts2 .ib svg,body.tbr #tbx.ts2 .ib svg{width:19px;height:19px}body.tbl #tbx.ts2 .chev,body.tbr #tbx.ts2 .chev{width:32px;height:10px}
+body.tbl #tbx.ts3 .ib,body.tbr #tbx.ts3 .ib{width:29px;height:29px}body.tbl #tbx.ts3 .ib svg,body.tbr #tbx.ts3 .ib svg{width:18px;height:18px}body.tbl #tbx.ts3 .chev,body.tbr #tbx.ts3 .chev{width:29px;height:9px}body.tbl #tbx.ts3 .sw,body.tbr #tbx.ts3 .sw{width:17px;height:17px}body.tbl #tbx.ts3 .tg,body.tbr #tbx.ts3 .tg{padding:3px;gap:1px}
+body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx.ts4 .ib svg,body.tbr #tbx.ts4 .ib svg{width:16px;height:16px}body.tbl #tbx.ts4 .chev,body.tbr #tbx.ts4 .chev{width:26px;height:8px}body.tbl #tbx.ts4 .sep,body.tbr #tbx.ts4 .sep{margin:1px 0}body.tbl #tbx.ts4 .sw,body.tbr #tbx.ts4 .sw{width:15px;height:15px}body.tbl #tbx.ts4 .tg,body.tbr #tbx.ts4 .tg{padding:2px;gap:0} /* совсем низкое окно */
 #mmenu #tbpz button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 /* таймер на доске */
 #tmrc[hidden],#tmrp[hidden]{display:none!important}
@@ -3903,9 +3900,9 @@ function tbSet(p,save){if(!['top','left','right','bottom'].includes(p))p='top';
  document.querySelectorAll('#tbpz button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  ['ersp','lzp','hlp','wdp','palp','shp'].forEach(i=>{const m=$(i);if(m)m.hidden=true});setTimeout(()=>{resize();tbFit()},30)}
 // всплывающие меню инструментов: при панели сбоку/снизу — рядом с кнопкой, а не под ней
-function tbFit(){const t=$('tbx');if(!t||t.hidden||tbPos()==='bottom'){if(t)t.classList.remove('tw','ts1','ts2','ts3');return}
- t.classList.remove('tw','ts1','ts2','ts3');const g=t.querySelector('.tg');if(!g)return;const over=()=>g.scrollHeight>t.clientHeight+2;
- if(over()){t.classList.add('ts1');if(over()){t.classList.add('ts2');if(over())t.classList.add('ts3')}}}
+function tbFit(){const t=$('tbx');if(!t||t.hidden||tbPos()==='bottom'){if(t)t.classList.remove('tw','ts1','ts2','ts3','ts4');return}
+ t.classList.remove('tw','ts1','ts2','ts3','ts4');const g=t.querySelector('.tg');if(!g)return;const over=()=>g.scrollHeight>t.clientHeight+2;
+ if(over()){t.classList.add('ts1');if(over()){t.classList.add('ts2');if(over()){t.classList.add('ts3');if(over())t.classList.add('ts4')}}}}
 addEventListener('resize',()=>setTimeout(tbFit,60));
 function popFix(m,b){const P=tbPos();if(P==='top'||!b||!$('tbx').contains(b))return;
  const M=$('main').getBoundingClientRect(),r=b.getBoundingClientRect(),W=m.offsetWidth,H=m.offsetHeight,mw=$('main').clientWidth,mh=$('main').clientHeight;
