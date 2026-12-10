@@ -917,7 +917,17 @@ window.addEventListener('message',e=>{
  d.b.append(el('div',{className:'row',style:'border:0'},el('button',{textContent:'Отмена',onclick:d.close})));
 });
 $('hlp').onclick=()=>window.open('/help','_blank'); // инструкция с картинками (PDF) в новой вкладке
-$('lo').onclick=()=>{if(confirm('Выйти из кабинета на этом устройстве? Автокопия досок останется.')){localStorage.removeItem('tok');location.reload()}};
+function logout(){localStorage.removeItem('tok');location.reload()}
+$('lo').onclick=()=>{
+ if(!me||me.email){if(confirm('Выйти из кабинета на этом устройстве? Автокопия досок останется.'))logout();return}
+ const d=dlg('Привяжите почту для восстановления пароля');
+ const link=el('button',{className:'pri',textContent:'Привязать почту',onclick:()=>{d.close();emailDlg({afterLogoutRequest:true})}});
+ d.b.append(
+  el('p',{className:'mut',textContent:'Если забудете пароль, мы отправим ссылку для восстановления на подтверждённый адрес.'}),
+  el('div',{className:'row',style:'border:0;gap:8px;flex-wrap:wrap'},link,el('button',{textContent:'Выйти без привязки',onclick:logout}))
+ );
+ link.focus();
+};
 $('addS').onclick=async()=>{const n=prompt('Имя ученика (можно с классом, например «Миша 8кл»):');if(!n||!n.trim())return;
  if(await op({t:'add',name:n}))pick(students[students.length-1].id)};
 function groupDlg(g){ // создать группу или поменять участников
@@ -1016,19 +1026,20 @@ $('fgt').onclick=async()=>{const q=$('lg').value.trim();if(!q){$('msg').classNam
  $('fgt').disabled=true;const r=await post('/api/forgot',{login:q}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось, попробуйте ещё раз'};$('fgt').disabled=false;
  $('msg').className=j.error?'err':'';$('msg').textContent=j.error||'Если к аккаунту привязана почта и почтовый сервис принял отправку, вы получите ссылку. Проверьте «Входящие» и «Спам». Ссылка действует 1 час. Если письмо не приходит — сообщите владельцу сайта.'};
 $('eml').onclick=()=>emailDlg();
-function emailDlg(){const d=dlg('📧 Почта для восстановления пароля'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
+function emailDlg({afterLogoutRequest=false}={}){const d=dlg('📧 Почта для восстановления пароля'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
  const op=async(o)=>{const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify(o)});return r.ok?await r.json().catch(()=>({error:'Не получилось'})):{error:r.status===403?'Нет доступа':'Не получилось'}};
  const draw=()=>{box.replaceChildren();
   if(me.email){box.append(el('p',{style:'margin:0',textContent:'✅ Привязана: '+me.email}),el('p',{className:'mut',style:'margin:0',textContent:'Если забудете пароль — на входе нажмите «Забыли пароль?» → «Прислать ссылку на почту».'}),
    el('div',{className:'row',style:'border:0'},el('button',{textContent:'Сменить почту',onclick:()=>{me._chg=1;draw()}}),el('button',{textContent:'Отвязать',onclick:async()=>{const p=prompt('Чтобы отвязать почту, введите пароль от кабинета:');if(p===null)return;const j=await op({t:'email-del',password:p});if(j.error){alert(j.error);return}me.email='';draw()}})));
-   if(!me._chg)return}
+   if(!me._chg){if(afterLogoutRequest)box.append(el('button',{className:'pri',textContent:'Выйти из кабинета',onclick:logout}));return}}
   const em=el('input',{type:'email',placeholder:'Ваша почта, например anna@yandex.ru',autocomplete:'email',value:''}),pw=el('input',{type:'password',placeholder:'Пароль от кабинета',autocomplete:'current-password'}),err=el('div',{className:'err'});
   const code=el('input',{inputMode:'numeric',placeholder:'Код из письма (6 цифр)',maxLength:6,autocomplete:'one-time-code'}),step2=el('div',{style:'display:none;flex-direction:column;gap:8px'});
   const send=el('button',{className:'pri',textContent:'Прислать код',onclick:async()=>{send.disabled=true;err.textContent='';const j=await op({t:'email-set',email:em.value,password:pw.value});send.disabled=false;
    if(j.error){err.textContent=j.error;return}step2.style.display='flex';send.textContent='Прислать ещё раз';err.textContent='';code.focus()}});
   const cf=el('button',{className:'pri',textContent:'Подтвердить',onclick:async()=>{const j=await op({t:'email-confirm',code:code.value});if(j.error){err.textContent=j.error;return}me.email=j.email;me._chg=0;draw()}});
   step2.append(el('p',{className:'mut',style:'margin:0',textContent:'Письмо с кодом отправлено (если его нет — проверьте «Спам»).'}),code,el('div',{className:'row',style:'border:0'},cf));
-  box.append(el('p',{className:'mut',style:'margin:0',textContent:'Привяжите почту — тогда пароль можно будет восстановить самому, без владельца сайта. Почту видит только владелец сайта, ученикам она не видна.'}),em,pw,el('div',{className:'row',style:'border:0'},send),step2,err)};
+  box.append(el('p',{className:'mut',style:'margin:0',textContent:'Привяжите почту — тогда пароль можно будет восстановить самому, без владельца сайта. Почту видит только владелец сайта, ученикам она не видна.'}),em,pw,el('div',{className:'row',style:'border:0'},send),step2,err);
+  if(afterLogoutRequest)em.focus()};
  d.b.append(box);draw();
  if(me.role==='owner'){ // настройка отправки писем: с какого ящика сайт шлёт письма
   const mb=el('div',{style:'border-top:1px solid var(--bd);padding-top:10px;display:flex;flex-direction:column;gap:8px'});d.b.append(mb);
