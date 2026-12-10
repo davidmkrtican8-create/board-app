@@ -1,70 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const vm = require('node:vm');
-const { EventEmitter } = require('node:events');
-
-const root = path.join(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-const sid = 'abcd1234';
-const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
-const reserved = ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', '__defineGetter__'];
-
-// Запускаем настоящий обработчик сервера с временными данными, без сети,
-// таймеров, ботов и регистрации обработчиков сигналов в процессе тестов.
-function fixture(t) {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'uchidoska-security-'));
-  t.after(() => fs.rmSync(data, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(data, '_index.json'), JSON.stringify({ students: [{ id: sid, owner: 'owner', name: 'Test' }] }));
-  fs.writeFileSync(path.join(data, sid + '.json'), JSON.stringify({ pages: [{ id: 'p1', title: 'Test' }], strokes: {}, images: {} }));
-  let handler;
-  let image = { type: 'image/png', bytes: Buffer.from(png.split(',')[1], 'base64') };
-  const transport = {
-    createServer(fn) { handler = fn; return { listen() {} }; },
-    get(url, options, callback) {
-      const request = new EventEmitter();
-      request.destroy = () => {};
-      queueMicrotask(() => {
-        const response = new EventEmitter();
-        response.statusCode = 200;
-        response.headers = { 'content-type': image.type };
-        response.resume = () => {};
-        callback(response);
-        response.emit('data', image.bytes);
-        response.emit('end');
-      });
-      return request;
-    }
-  };
-  const context = vm.createContext({
-    require(name) { return name === 'http' || name === 'https' ? transport : require(name); },
-    __dirname: root, Buffer, URL, console,
-    process: { env: { DATA_DIR: data, ADMIN_KEY: 'test-only-password' }, pid: process.pid, on() {}, exit() { throw Error('Unexpected server exit'); } },
-    setInterval() {}, setTimeout() {}, clearTimeout() {}, clearInterval() {}
-  });
-  vm.runInContext(source + '\nglobalThis.testApi = { room };', context, { filename: 'server.js', timeout: 5000 });
-  return {
-    context,
-    state() { return context.testApi.room(sid).s; },
-    image(type, bytes) { image = { type, bytes: Buffer.from(bytes) }; },
-    request(url, body, headers = {}) {
-      return new Promise((resolve, reject) => {
-        const req = new EventEmitter();
-        Object.assign(req, { url, method: body === undefined ? 'GET' : 'POST', headers, socket: { remoteAddress: '127.0.0.1' }, destroy() {} });
-        const res = new EventEmitter();
-        res.writeHead = (status, responseHeaders = {}) => { res.status = status; res.headers = responseHeaders; res.headersSent = true; };
-        res.end = bytes => resolve({ status: res.status, headers: res.headers, body: bytes });
-        try {
-          handler(req, res);
-          if (body !== undefined) { req.emit('data', Buffer.from(JSON.stringify(body))); req.emit('end'); }
-        } catch (error) { reject(error); }
-      });
-    },
-    post(op) { return this.request('/api/' + sid + '/op', op); }
-  };
-}
+const { fixture, sid, png, reserved } = require('./server-fixture');
 
 const stroke = (page = 'p1', id = 's1') => ({ t: 'stroke', page, from: 'client01', stroke: { id, k: 'pen', pts: [0, 0, 10, 10], c: '#123456', w: 4 } });
 

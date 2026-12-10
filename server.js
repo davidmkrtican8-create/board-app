@@ -394,31 +394,50 @@ function calcAll(rid) { const s = index.students.find(x => x.id === rid), t = s 
 // настройки (сервер, логин, пароль приложения) вводит владелец в кабинете → _mail.json (только для root)
 const MAILF = path.join(DIR, '_mail.json');
 let MAIL = {}; try { MAIL = JSON.parse(fs.readFileSync(MAILF, 'utf8')) || {}; } catch (e) {}
-const mailOn = () => !!(MAIL.host && MAIL.user && MAIL.pass);
+const mailOn = () => !!(MAIL.host && MAIL.user && MAIL.pass && (MAIL.from || MAIL.user));
 const EMAIL = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[a-zа-яё]{2,}$/i;
+function mailError(line) {
+  if (/\b535\b/.test(line)) return new Error('Почтовый сервис не принял логин или пароль приложения. Проверьте настройки отправки.');
+  if (/\b(?:554|550)\b.*(?:spam|suspicion)/i.test(line)) return new Error('Почтовый сервис ограничил отправку и отклонил письмо как спам. Владельцу нужно проверить ограничения в веб-почте отправителя или обратиться в поддержку почтового сервиса.');
+  return new Error('Почтовый сервер ответил: ' + line.slice(0, 200));
+}
 function sendMail(to, subject, text) {
   return new Promise((ok, bad) => {
     if (!mailOn()) return bad(new Error('Почта для писем не настроена'));
     const tls = require('tls'), b64 = x => Buffer.from(x, 'utf8').toString('base64');
-    const from = MAIL.from || MAIL.user, enc = x => '=?UTF-8?B?' + b64(x) + '?=';
+    const from = MAIL.from || MAIL.user;
+    if (!EMAIL.test(to) || !EMAIL.test(from) || /[\r\n]/.test(String(subject)) || /[\r\n]/.test(String(MAIL.name || ''))) return bad(new Error('Проверьте адрес отправителя и получателя письма'));
+    // RFC 2047: одно закодированное слово — не длиннее 75 символов, UTF-8 не разрываем.
+    const enc = x => { const words = []; let part = '';
+      for (const ch of String(x)) { if (Buffer.byteLength(part + ch, 'utf8') > 45) { words.push('=?UTF-8?B?' + b64(part) + '?='); part = ''; } part += ch; }
+      if (part) words.push('=?UTF-8?B?' + b64(part) + '?='); return words.join('\r\n '); };
     const msg = ['From: ' + enc(MAIL.name || 'УчиДоска') + ' <' + from + '>', 'To: <' + to + '>', 'Subject: ' + enc(subject),
       'Date: ' + new Date().toUTCString().replace('GMT', '+0000'), 'Message-ID: <' + crypto.randomBytes(12).toString('hex') + '@' + from.split('@')[1] + '>',
       'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '',
       b64(text).replace(/.{76}/g, '$&\r\n')].join('\r\n');
-    const steps = [null, 'EHLO uchidoska', 'AUTH LOGIN', b64(MAIL.user), b64(MAIL.pass), 'MAIL FROM:<' + from + '>', 'RCPT TO:<' + to + '>', 'DATA', msg + '\r\n.', 'QUIT'];
+    const steps = [null, 'EHLO uchidoska.ru', 'AUTH LOGIN', b64(MAIL.user), b64(MAIL.pass), 'MAIL FROM:<' + from + '>', 'RCPT TO:<' + to + '>', 'DATA', msg + '\r\n.', 'QUIT'];
     const want = [220, 250, 334, 334, 235, 250, 250, 354, 250, 221];
-    let i = 0, buf = '', done = false;
+    let i = 0, buf = '', done = false, accepted = false, quitTimer;
     const sock = tls.connect({ host: MAIL.host, port: +MAIL.port || 465, servername: MAIL.host, timeout: 20000 });
-    const end = e => { if (done) return; done = true; sock.destroy(); e ? bad(e) : ok(); };
-    sock.on('timeout', () => end(new Error('Почтовый сервер не отвечает')));
-    sock.on('error', e => end(new Error('Нет связи с почтовым сервером: ' + e.message)));
+    const end = e => { if (done) return; done = true; clearTimeout(quitTimer); sock.destroy(); e ? bad(e) : ok(); };
+    const interrupted = () => end(accepted ? null : new Error('Почтовый сервер прервал соединение до подтверждения отправки. Попробуйте позже.'));
+    sock.on('timeout', () => end(accepted ? null : new Error('Почтовый сервер не отвечает')));
+    sock.on('error', () => end(accepted ? null : new Error('Нет связи с почтовым сервером. Проверьте настройки отправки.')));
+    sock.on('end', interrupted);
+    sock.on('close', interrupted);
     sock.on('data', d => {
-      buf += d; const lines = buf.split('\r\n'); if (!/^\d{3} /m.test(buf) || !buf.endsWith('\r\n')) return; // ждём последнюю строку ответа («250 …», не «250-…»)
-      const last = lines.filter(Boolean).pop(), code = +last.slice(0, 3); buf = '';
-      if (code !== want[i]) return end(new Error(code === 535 ? 'Почта не приняла логин или пароль приложения' : 'Почтовый сервер ответил: ' + last.slice(0, 200)));
-      if (++i >= steps.length) return end();
-      sock.write(steps[i] + '\r\n');
-      if (i === steps.length - 1) setTimeout(() => end(), 1500); // QUIT: письмо уже принято
+      if (done) return; buf += d; if (buf.length > 65536) return end(new Error('Некорректный ответ почтового сервера'));
+      let n;
+      while (!done && (n = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, n); buf = buf.slice(n + 2);
+        if (/^\d{3}-/.test(line)) continue; // многострочный ответ: ждём финальную строку «250 …»
+        if (!/^\d{3} /.test(line)) return end(new Error('Некорректный ответ почтового сервера'));
+        if (+line.slice(0, 3) !== want[i]) return end(accepted ? null : mailError(line));
+        if (i === 8) accepted = true; // сервер принял DATA; ошибка при QUIT уже не отменяет отправку
+        if (++i >= steps.length) return end();
+        sock.write(steps[i] + '\r\n');
+        if (i === steps.length - 1) quitTimer = setTimeout(() => end(), 1500);
+      }
     });
   });
 }
@@ -429,10 +448,92 @@ const lastMail = new Map(); // не чаще письма в 2 минуты од
 const h256 = x => crypto.createHash('sha256').update(String(x)).digest('hex');
 const randPw = () => crypto.randomBytes(9).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 10) || 'board' + Date.now();
 
+// Регистрация по почте: аккаунт появляется только после подтверждения кода.
+// На диск попадают только хеш пароля и HMAC кода; срок кода — 15 минут.
+const REGF = path.join(DIR, '_signup.json'), REG_MS = 15 * 60e3;
+let REG = { pending: [], sends: [] };
+try { const r = JSON.parse(fs.readFileSync(REGF, 'utf8')); if (Array.isArray(r.pending) && Array.isArray(r.sends)) REG = r; }
+catch (e) { if (fs.existsSync(REGF)) console.error('mail: файл незавершённых регистраций не читается; потребуется запросить новый код'); }
+const saveReg = () => writeAtomic(REGF, JSON.stringify(REG));
+const regPrune = () => { const now = Date.now(); REG.pending = REG.pending.filter(r => r.exp > now); REG.sends = REG.sends.filter(x => now - x.t < 864e5); };
+const regKey = (kind, value) => sign('signup:' + kind + ':' + value);
+function regRate(req, email) {
+  const now = Date.now(), ip = regKey('ip', ipOf(req)), em = regKey('email', email), hour = REG.sends.filter(x => now - x.t < 3600e3);
+  const last = REG.sends.filter(x => x.em === em).reduce((n, x) => Math.max(n, x.t), 0);
+  if (now - last < 60e3) return { error: 'Подождите минуту перед повторной отправкой кода', retryAfter: Math.ceil((60e3 - (now - last)) / 1000) };
+  if (hour.filter(x => x.ip === ip).length >= 5 || hour.filter(x => x.em === em).length >= 3) return { error: 'Слишком много запросов кода. Попробуйте через час.', retryAfter: 3600 };
+  if (hour.length >= num(process.env.SIGNUP_MAIL_HOURLY_LIMIT, 1, 1000, 20) || REG.sends.length >= num(process.env.SIGNUP_MAIL_DAILY_LIMIT, 1, 10000, 100)) return { error: 'Отправка кодов временно ограничена. Попробуйте позже.', retryAfter: 3600 };
+  return { ip, em, t: now };
+}
+function regLimited(res, result) {
+  res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(result.retryAfter) }); res.end(JSON.stringify(result));
+}
+function signup(req, res, u) {
+  if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+  return body(req, res, 4000, j => {
+    if (!j || typeof j !== 'object' || Array.isArray(j)) { res.writeHead(400); return res.end(); }
+    if (limited(req)) return regLimited(res, { error: 'Слишком много попыток. Подождите 10 минут.', retryAfter: 600 });
+    regPrune();
+    if (u.pathname === '/api/signup/confirm') {
+      const r = REG.pending.find(x => x.id === j.challenge);
+      if (!r) { fail(req); return json(res, { error: 'Код истёк или регистрация уже завершена. Запросите новый код.' }); }
+      if (r.sending) return json(res, { error: 'Письмо ещё отправляется. Подождите немного.' });
+      if (r.n >= 5) return json(res, { error: 'Слишком много неверных кодов. Запросите новый код.' });
+      if (!/^\d{6}$/.test(String(j.code || '').trim()) || !eq(r.codeHash, regKey(r.id, String(j.code).trim()))) {
+        r.n++; saveReg(); fail(req); return json(res, { error: r.n >= 5 ? 'Слишком много неверных кодов. Запросите новый код.' : 'Код неверный. Проверьте письмо.' });
+      }
+      if (byEmail(r.email) || byLogin(r.email)) return json(res, { error: 'Аккаунт с этой почтой уже есть. Войдите или восстановите пароль.' });
+      const t = { id: 't' + crypto.randomBytes(6).toString('hex'), login: r.email, email: r.email, name: r.name,
+        salt: r.salt, hash: r.hash, pv: 0, created: Date.now(), agreed: r.agreed, emailVerifiedAt: Date.now() };
+      T.teachers.push(t);
+      try { saveT(); } catch (e) { T.teachers = T.teachers.filter(x => x !== t); throw e; }
+      REG.pending = REG.pending.filter(x => x.email !== r.email);
+      try { saveReg(); } catch (e) { console.error('mail: не удалось очистить завершённую регистрацию'); }
+      return json(res, Object.assign({ token: makeToken(t) }, who(t)));
+    }
+    if (!['/api/signup/request', '/api/signup/resend'].includes(u.pathname)) { res.writeHead(404); return res.end(); }
+    fail(req); // ограничиваем и некорректные запросы до вычисления хеша пароля
+    if (!mailOn()) return json(res, { error: 'Регистрация по почте пока недоступна: отправка писем не настроена.' });
+    let r, fresh = u.pathname === '/api/signup/request';
+    if (fresh) {
+      const email = String(j.email || '').trim().toLowerCase(), name = String(j.name || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 60), pw = String(j.password || '');
+      if (!EMAIL.test(email) || email.length > 254) return json(res, { error: 'Проверьте адрес почты' });
+      if (!name) return json(res, { error: 'Укажите имя' });
+      if (pw.length < 8 || pw.length > 200) return json(res, { error: 'Пароль должен содержать от 8 до 200 символов' });
+      if (j.agree !== true) return json(res, { error: 'Нужно согласие на обработку персональных данных' });
+      if (byEmail(email) || byLogin(email)) return json(res, { error: 'Аккаунт с этой почтой уже есть. Войдите или восстановите пароль.' });
+      const limit = regRate(req, email); if (limit.error) return regLimited(res, limit);
+      const salt = crypto.randomBytes(16).toString('hex');
+      r = { id: crypto.randomBytes(24).toString('base64url'), email, name, salt, hash: hashPw(pw, salt), agreed: Date.now() };
+      REG.pending = REG.pending.filter(x => x.email !== email); REG.pending.push(r);
+    } else {
+      r = REG.pending.find(x => x.id === j.challenge);
+      if (!r) return json(res, { error: 'Время регистрации истекло. Вернитесь назад и запросите код заново.' });
+      if (byEmail(r.email) || byLogin(r.email)) return json(res, { error: 'Аккаунт с этой почтой уже есть. Войдите или восстановите пароль.' });
+      const limit = regRate(req, r.email); if (limit.error) return regLimited(res, limit);
+    }
+    const previous = { codeHash: r.codeHash, exp: r.exp, n: r.n }; let code;
+    do { code = String(crypto.randomInt(100000, 1000000)); } while (regKey(r.id, code) === previous.codeHash);
+    r.codeHash = regKey(r.id, code); r.exp = Date.now() + REG_MS; r.n = 0; r.sending = true;
+    REG.sends.push({ ip: regKey('ip', ipOf(req)), em: regKey('email', r.email), t: Date.now() }); saveReg();
+    return sendMail(r.email, 'Код регистрации — УчиДоска', 'Здравствуйте, ' + r.name + '!\n\nВаш код регистрации в УчиДоске: ' + code + '\n\nВведите его на странице регистрации. Код действует 15 минут.\nЕсли вы не создавали аккаунт — просто проигнорируйте это письмо.')
+      .then(() => { r.sending = false; saveReg(); return { ok: true, challenge: r.id, email: r.email, expiresIn: REG_MS / 1000, resendAfter: 60 }; }, e => {
+        if (fresh) REG.pending = REG.pending.filter(x => x !== r); else Object.assign(r, previous, { sending: false });
+        saveReg(); console.error('mail: регистрация: ' + e.message);
+        return { error: 'Не удалось отправить код. ' + e.message };
+      }).then(result => json(res, result)).catch(() => {
+        console.error('mail: не удалось сохранить состояние регистрации');
+        if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Не удалось сохранить регистрацию. Попробуйте позже.' }));
+      });
+  });
+}
+
 function account(req, res, u) { // вход и регистрация (без авторизации)
+  if (u.pathname.startsWith('/api/signup/')) return signup(req, res, u);
   if (req.method === 'POST' && u.pathname === '/api/login') return body(req, res, 4000, j => {
     if (limited(req)) { res.writeHead(429); return res.end(); }
-    const t = byLogin(j.login);
+    const q = String(j.login || '').trim().toLowerCase(), t = q.includes('@') ? byEmail(q) || byLogin(q) : byLogin(q);
     if (!t || !checkPw(t, String(j.password || ''))) { fail(req); res.writeHead(401); return res.end(); }
     json(res, Object.assign({ token: makeToken(t) }, who(t)));
   });
@@ -447,7 +548,7 @@ function account(req, res, u) { // вход и регистрация (без а
     for (const [k, v] of resets) if (v.tid === t.id || v.exp < Date.now()) resets.delete(k);
     const code = crypto.randomBytes(24).toString('base64url'); resets.set(h256(code), { tid: t.id, exp: Date.now() + 3600e3 });
     sendMail(t.email, 'Восстановление пароля — УчиДоска', 'Здравствуйте, ' + t.name + '!\n\nКто-то (надеемся, вы) попросил восстановить пароль от кабинета УчиДоски (логин ' + t.login + ').\n\nЧтобы задать новый пароль, откройте ссылку (она действует 1 час):\n' + siteOf(req) + '/t?reset=' + code + '\n\nЕсли вы ничего не просили — просто удалите это письмо, пароль останется прежним.')
-      .catch(e => console.error('mail: ' + e.message));
+      .catch(e => { resets.delete(h256(code)); console.error('mail: ' + e.message); });
     json(res, { ok: true });
   });
   if (req.method === 'POST' && u.pathname === '/api/reset') return body(req, res, 4000, j => {
@@ -1871,11 +1972,13 @@ function admin(req, res, u) {
       if (!EMAIL.test(e)) return json(res, { error: 'Проверьте адрес почты' });
       const o = byEmail(e); if (o && o.id !== me.id) return json(res, { error: 'Эта почта уже привязана к другому аккаунту' });
       if (!mailOn()) return json(res, { error: 'Отправка писем пока не настроена владельцем сайта' });
-      if (Date.now() - (lastMail.get(me.id) || 0) < 60e3) return json(res, { error: 'Письмо уже отправлено, подождите минуту' });
+      if (Date.now() - (lastMail.get(me.id) || 0) < 60e3) return json(res, { error: 'Подождите минуту перед повторной отправкой письма' });
       const rec = recOf(me), code = String(crypto.randomInt(100000, 1000000));
       rec.emailPend = { email: e, h: h256(code), exp: Date.now() + 30 * 60e3, n: 0 }; saveT(); lastMail.set(me.id, Date.now());
       return sendMail(e, 'Код подтверждения: ' + code + ' — УчиДоска', 'Здравствуйте, ' + me.name + '!\n\nВаш код подтверждения почты: ' + code + '\n\nВведите его в кабинете УчиДоски. Код действует 30 минут.\nЕсли вы ничего не делали — просто удалите письмо.')
-        .then(() => json(res, { ok: true }), e2 => { lastMail.delete(me.id); json(res, { error: 'Письмо не отправилось: ' + e2.message }); });
+        .then(() => json(res, { ok: true }), e2 => {
+          if (rec.emailPend && rec.emailPend.h === h256(code)) { delete rec.emailPend; saveT(); }
+          json(res, { error: 'Письмо не отправилось: ' + e2.message }); });
     }
     if (j.t === 'email-confirm') {
       const rec = recOf(me), P = rec && rec.emailPend;
@@ -1891,18 +1994,20 @@ function admin(req, res, u) {
     if (j.t === 'mail-get' || j.t === 'mail-set' || j.t === 'mail-test') { // настройка отправки писем — только владелец
       if (!isOwner) { res.writeHead(403); return res.end(); }
       if (j.t === 'mail-set') {
-        const host = String(j.host || '').trim().toLowerCase(), user = String(j.user || '').trim();
-        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || !EMAIL.test(user)) return json(res, { error: 'Проверьте почтовый сервер и адрес' });
-        MAIL = { host, port: 465, user, pass: j.pass ? String(j.pass).slice(0, 200) : MAIL.pass, name: 'УчиДоска' };
-        if (!MAIL.pass) return json(res, { error: 'Введите пароль приложения' });
+        const host = String(j.host || '').trim().toLowerCase(), user = String(j.user || '').trim(), from = String(j.from || user).trim();
+        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || !user || user.length > 200 || /[\s\x00-\x1f\x7f]/.test(user) || !EMAIL.test(from)) return json(res, { error: 'Проверьте почтовый сервер, SMTP-логин и адрес отправителя' });
+        const pass = j.pass ? String(j.pass).slice(0, 200) : (host === MAIL.host && user === MAIL.user ? MAIL.pass : '');
+        if (!pass) return json(res, { error: 'Введите пароль приложения или SMTP-ключ для этого сервиса' });
+        MAIL = { host, port: 465, user, from, pass, name: 'УчиДоска' };
         fs.writeFileSync(MAILF, JSON.stringify(MAIL), { mode: 0o600 });
       }
       if (j.t === 'mail-test') {
-        const to = me.email || MAIL.user;
+        const to = String(j.to || me.email || MAIL.from || MAIL.user).trim();
+        if (!EMAIL.test(to)) return json(res, { error: 'Укажите адрес получателя проверочного письма' });
         return sendMail(to, 'Проверка почты — УчиДоска', 'Это проверочное письмо. Если вы его читаете — отправка писем с сайта работает.')
           .then(() => json(res, { ok: true, to }), e2 => json(res, { error: e2.message }));
       }
-      return json(res, { host: MAIL.host || '', user: MAIL.user || '', set: mailOn() });
+      return json(res, { host: MAIL.host || '', user: MAIL.user || '', from: MAIL.from || MAIL.user || '', set: mailOn() });
     }
     if (j.t === 'myname') { // своё имя (видно в кабинете, статистике и сообщениях)
       if (!nm) return json(res, { error: 'Введите имя' });
@@ -2027,7 +2132,7 @@ function admin(req, res, u) {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);
-  if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset'].includes(u.pathname)) return account(req, res, u);
+  if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset', '/api/signup/request', '/api/signup/resend', '/api/signup/confirm'].includes(u.pathname)) return account(req, res, u);
   if (u.pathname === '/ring.js') return sendFile(req, res, path.join(__dirname, 'ring.js'), 'text/javascript; charset=utf-8'); // звуки звонка (доска и кабинет)
   if (u.pathname === '/calc.js') return sendFile(req, res, path.join(__dirname, 'calc.js'), 'text/javascript; charset=utf-8'); // калькулятор репетитора на доске
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)

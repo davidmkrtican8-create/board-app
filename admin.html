@@ -22,6 +22,8 @@ body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,
 button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;cursor:pointer}
 #login{max-width:420px;margin:10vh auto;padding:0 18px}
 #lf{display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:22px}
+#authfields,#signupverify{display:flex;flex-direction:column;gap:10px}
+#authswitch{background:transparent;color:var(--ac)}#regcode{font-size:22px;letter-spacing:.2em;text-align:center;padding:10px}
 #lf h1{margin:0;font-size:22px}#lf .lead{margin:0 0 6px;color:var(--mut)}
 #lf label{font-weight:600}#lf label.chk{font-weight:400;display:flex;gap:8px;align-items:center;color:var(--mut);font-size:14px}
 #lf input[type=password],#lf input[type=text]#pw{padding:12px;font-size:16px}
@@ -172,9 +174,10 @@ body.nosidebar #side{display:none}
  <form id="lf" autocomplete="on">
   <h1 id="lh">Вход для преподавателя</h1>
   <p class="lead" id="ll">Здесь вы создаёте личные доски для учеников и открываете их.</p>
+  <div id="authfields">
   <label for="rn" class="reg" hidden>Ваше имя</label>
   <input id="rn" class="reg" hidden autocomplete="name" placeholder="Например, Анна Сергеевна" maxlength="60">
-  <label for="lg">Логин</label>
+  <label for="lg" id="lglabel">Логин или почта</label>
   <input id="lg" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Логин" autofocus>
   <label for="pw">Пароль</label>
   <input id="pw" name="password" type="password" autocomplete="current-password" placeholder="Пароль">
@@ -182,8 +185,18 @@ body.nosidebar #side{display:none}
   <input id="pw2" class="reg" hidden type="password" autocomplete="new-password" placeholder="Повторите пароль">
   <label class="chk"><input type="checkbox" id="showpw"> Показать пароль</label>
   <label class="chk reg" hidden style="align-items:flex-start"><input type="checkbox" id="agree" style="margin-top:3px"> <span>Даю <a href="/consent" target="_blank">согласие на обработку персональных данных</a>, принимаю <a href="/privacy" target="_blank">политику конфиденциальности</a> и подтверждаю, что получу согласие учеников (или их родителей) на внесение их данных</span></label>
+  </div>
+  <div id="signupverify" hidden>
+   <p id="regsent" class="lead"></p>
+   <label for="regcode">Код из письма</label>
+   <input id="regcode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000">
+   <p class="lead" style="font-size:13px">Код действует 15 минут. Если письма нет, проверьте папку «Спам».</p>
+   <button id="regresend" type="button">Отправить код ещё раз</button>
+   <button id="regback" type="button">Изменить почту или данные</button>
+  </div>
   <button id="go" type="submit">Войти</button>
   <div id="msg" role="alert"></div>
+  <button id="authswitch" type="button">Создать аккаунт по почте</button>
   <p style="font-size:13px;margin:10px 0 0"><a href="/privacy" target="_blank">Политика конфиденциальности</a></p>
   <details id="lhelp">
    <summary>Забыли пароль?</summary>
@@ -245,23 +258,37 @@ if(window.ReadableStream&&!ReadableStream.prototype[Symbol.asyncIterator])Readab
 window.frHooks=[];window.onFr=fn=>{frHooks.push(fn);const f=document.getElementById("fr");if(f)fn(f)};
 (function(){
 const $=i=>document.getElementById(i);
-let tok=localStorage.getItem('tok')||'',students=[],cur=null,me=null,regMode=false;
+let tok=localStorage.getItem('tok')||'',students=[],cur=null,me=null,regMode=false,signupChallenge=null,signupTimer=0,authBusy=false;
 const invite=new URLSearchParams(location.search).get('invite');
 const api=window.boardApi=(p,o)=>fetch(p,Object.assign({},o,{headers:{'X-Token':tok,'Content-Type':'application/json'}}));
 const post=(p,b)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 function setTok(j){tok=j.token;localStorage.setItem('tok',tok);if(j.login)localStorage.setItem('tlogin',j.login)}
-function setReg(on){regMode=on;document.querySelectorAll('#lf .reg').forEach(e=>e.hidden=!on);
- $('lh').textContent=on?'Регистрация преподавателя':'Вход для преподавателя';
- $('ll').textContent=on?'Вас пригласили на доску. Придумайте логин и пароль — с ними вы будете входить в свой кабинет.':'Здесь вы создаёте личные доски для учеников и открываете их.';
- $('go').textContent=on?'Создать аккаунт':'Войти';$('pw').autocomplete=on?'new-password':'current-password';$('lhelp').hidden=on}
-function showLogin(t,bad){$('app').hidden=true;$('login').hidden=false;$('msg').textContent=t||'';$('msg').className=bad?'err':'';$('go').disabled=false;(regMode?$('rn'):$('lg')).focus()}
+function setReg(mode){regMode=mode===true?'invite':mode;signupChallenge=null;clearInterval(signupTimer);try{sessionStorage.removeItem('signupPending')}catch(e){}
+ document.querySelectorAll('#lf .reg').forEach(e=>e.hidden=!regMode);$('authfields').hidden=false;$('signupverify').hidden=true;$('regcode').value='';
+ $('lh').textContent=regMode?'Регистрация преподавателя':'Вход для преподавателя';
+ $('ll').textContent=regMode==='email'?'Создайте аккаунт и подтвердите почту кодом из письма. С этой почтой вы сможете входить и восстанавливать пароль.':regMode?'Вас пригласили на доску. Придумайте логин и пароль — с ними вы будете входить в свой кабинет.':'Здесь вы создаёте личные доски для учеников и открываете их.';
+ $('lglabel').textContent=regMode==='email'?'Почта':regMode?'Логин':'Логин или почта';$('lg').type=regMode==='email'?'email':'text';$('lg').placeholder=regMode==='email'?'anna@example.com':regMode?'Логин':'Логин или почта';
+ $('lg').autocomplete=regMode==='email'?'email':'username';$('go').textContent=regMode==='email'?'Прислать код':regMode?'Создать аккаунт':'Войти';
+ $('pw').autocomplete=regMode?'new-password':'current-password';$('lhelp').hidden=!!regMode;$('authswitch').textContent=regMode?'У меня уже есть аккаунт — войти':'Создать аккаунт по почте'}
+function signupStep(info){signupChallenge=info;$('authfields').hidden=true;$('signupverify').hidden=false;$('lh').textContent='Подтвердите почту';$('ll').textContent='Остался один шаг до вашего кабинета.';
+ $('regsent').textContent='Код отправлен на '+info.email;$('go').textContent='Подтвердить и войти';$('regcode').value='';$('pw').value=$('pw2').value='';
+ try{sessionStorage.setItem('signupPending',JSON.stringify(info))}catch(e){}
+ clearInterval(signupTimer);const tick=()=>{const left=Math.max(0,Math.ceil((info.resendAt-Date.now())/1000));$('regresend').disabled=authBusy||left>0;$('regresend').textContent=left?'Отправить ещё раз через '+left+' с':'Отправить код ещё раз'};tick();signupTimer=setInterval(tick,1000);$('regcode').focus()}
+function showLogin(t,bad){$('app').hidden=true;$('login').hidden=false;$('msg').textContent=t||'';$('msg').className=bad?'err':'';$('go').disabled=false;(signupChallenge?$('regcode'):regMode?$('rn'):$('lg')).focus()}
+$('authswitch').onclick=()=>{const mode=regMode?false:'email';setReg(mode);history.replaceState(null,'',mode?'/t?register=1':'/t');showLogin('')};
+$('regback').onclick=()=>{setReg('email');showLogin('')};
+$('regresend').onclick=async()=>{if(!signupChallenge||authBusy)return;const current=signupChallenge;authBusy=true;$('go').disabled=$('authswitch').disabled=$('regback').disabled=$('regresend').disabled=true;$('msg').textContent='Отправляю новый код…';
+ try{const r=await post('/api/signup/resend',{challenge:current.challenge}),j=await r.json();if(signupChallenge!==current)return;if(j.error){showLogin(j.error,true);current.resendAt=Date.now()+(j.retryAfter||5)*1000;return}
+  signupStep({challenge:j.challenge,email:j.email,resendAt:Date.now()+j.resendAfter*1000,expiresAt:Date.now()+j.expiresIn*1000});showLogin('Новый код отправлен')}
+ catch(e){if(signupChallenge===current){current.resendAt=Date.now()+5000;showLogin('Нет связи с сайтом. Попробуйте ещё раз.',true)}}
+ finally{authBusy=false;$('go').disabled=$('authswitch').disabled=$('regback').disabled=false}};
 async function load(){
  const r=await api('/api/admin/me');
  if(r.status===503)return showLogin('На сервере не задан пароль владельца (ADMIN_KEY).',true);
  if(r.status===401){const had=!!tok;tok='';localStorage.removeItem('tok');return showLogin(had?'Вход устарел или пароль сменили. Войдите снова.':'',had)}
  me=await r.json();localStorage.setItem('tlogin',me.login);
  students=await (await api('/api/admin/students')).json();
- $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=me.role!=='owner'&&!me.email;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
+ $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
  if(!Array.isArray(me.subj))setTimeout(()=>subjDlg(true),600); // предметы ещё не выбраны — спрашиваем при входе
@@ -371,25 +398,34 @@ async function op(o){const r=await api('/api/admin/op',{method:'POST',body:JSON.
  const j=r.ok?await r.json():null;if(!j||j.error){alert(j&&j.error||'Не получилось');return false}
  if(Array.isArray(j))students=j;render();return j}
 $('lf').onsubmit=async e=>{e.preventDefault();
+ if(authBusy)return;authBusy=true;$('authswitch').disabled=$('regback').disabled=true;
+ try{
+ if(signupChallenge){const code=$('regcode').value.trim();if(!/^\d{6}$/.test(code))return showLogin('Введите код из 6 цифр',true);
+  $('go').disabled=true;$('msg').textContent='Подтверждаю почту…';const r=await post('/api/signup/confirm',{challenge:signupChallenge.challenge,code}),j=await r.json();
+  if(j.error)return showLogin(j.error,true);setTok(j);history.replaceState(null,'','/t');setReg(false);return await load()}
  const login=$('lg').value.trim().toLowerCase(),pw=$('pw').value;$('msg').className='';
  if(regMode){
   const name=$('rn').value.trim();
   if(!name)return showLogin('Укажите имя',true);
-  if(!/^[a-z0-9._-]{3,32}$/.test(login))return showLogin('Логин: от 3 до 32 латинских букв или цифр (можно . _ -)',true);
-  if(pw.length<8)return showLogin('Пароль должен быть не короче 8 символов',true);
+  if(regMode==='email'?!$('lg').checkValidity()||!login:!/^[a-z0-9._-]{3,32}$/.test(login))return showLogin(regMode==='email'?'Проверьте адрес почты':'Логин: от 3 до 32 латинских букв или цифр (можно . _ -)',true);
+  if(pw.length<8||pw.length>200)return showLogin('Пароль должен содержать от 8 до 200 символов',true);
   if(pw!==$('pw2').value)return showLogin('Пароли не совпадают',true);
   if(!$('agree').checked)return showLogin('Отметьте согласие на обработку персональных данных',true);
+  if(regMode==='email'){$('go').disabled=true;$('msg').textContent='Отправляю код…';const r=await post('/api/signup/request',{email:login,name,password:pw,agree:true}),j=await r.json();
+   if(j.error)return showLogin(j.error,true);signupStep({challenge:j.challenge,email:j.email,resendAt:Date.now()+j.resendAfter*1000,expiresAt:Date.now()+j.expiresIn*1000});return showLogin('')}
   $('go').disabled=true;$('msg').textContent='Создаю аккаунт…';
   const r=await post('/api/register',{code:invite,login,name,password:pw,agree:true}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось'};
   if(j.error)return showLogin(j.error,true);
-  setTok(j);history.replaceState(null,'','/t');setReg(false);return load();
+  setTok(j);history.replaceState(null,'','/t');setReg(false);return await load();
  }
  if(!login||!pw)return showLogin('Введите логин и пароль',true);
  $('go').disabled=true;$('msg').textContent='Проверяю…';
  const r=await post('/api/login',{login,password:pw});
  if(r.status===429)return showLogin('Слишком много попыток. Подождите 10 минут.',true);
  if(!r.ok)return showLogin('Неверный логин или пароль. Проверьте раскладку клавиатуры и большие/маленькие буквы.',true);
- setTok(await r.json());$('pw').value='';load()};
+ setTok(await r.json());$('pw').value='';await load();
+ }catch(e){showLogin('Нет связи с сайтом. Попробуйте ещё раз.',true)}
+ finally{authBusy=false;$('authswitch').disabled=$('regback').disabled=false;if(!$('login').hidden)$('go').disabled=false}};
 $('showpw').onchange=()=>{const t=$('showpw').checked?'text':'password';$('pw').type=t;$('pw2').type=t};
 const CHAN='https://t.me/uchidoska';
 $('chan').onclick=()=>window.open(CHAN,'_blank','noopener');
@@ -978,7 +1014,7 @@ function dlg(title){const o=document.createElement('div');o.className='dlg';cons
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props||{});kids.forEach(k=>e.append(k));return e};
 $('fgt').onclick=async()=>{const q=$('lg').value.trim();if(!q){$('msg').className='err';$('msg').textContent='Впишите в поле «Логин» свой логин или почту';$('lg').focus();return}
  $('fgt').disabled=true;const r=await post('/api/forgot',{login:q}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось, попробуйте ещё раз'};$('fgt').disabled=false;
- $('msg').className=j.error?'err':'';$('msg').textContent=j.error||'Если к этому аккаунту привязана почта, письмо со ссылкой уже летит (проверьте и «Спам»). Ссылка действует 1 час.'};
+ $('msg').className=j.error?'err':'';$('msg').textContent=j.error||'Если к аккаунту привязана почта и почтовый сервис принял отправку, вы получите ссылку. Проверьте «Входящие» и «Спам». Ссылка действует 1 час. Если письмо не приходит — сообщите владельцу сайта.'};
 $('eml').onclick=()=>emailDlg();
 function emailDlg(){const d=dlg('📧 Почта для восстановления пароля'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
  const op=async(o)=>{const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify(o)});return r.ok?await r.json().catch(()=>({error:'Не получилось'})):{error:r.status===403?'Нет доступа':'Не получилось'}};
@@ -997,12 +1033,15 @@ function emailDlg(){const d=dlg('📧 Почта для восстановлен
  if(me.role==='owner'){ // настройка отправки писем: с какого ящика сайт шлёт письма
   const mb=el('div',{style:'border-top:1px solid var(--bd);padding-top:10px;display:flex;flex-direction:column;gap:8px'});d.b.append(mb);
   op({t:'mail-get'}).then(c=>{
-   const host=el('input',{placeholder:'Почтовый сервер, например smtp.yandex.ru',value:c.host||'smtp.yandex.ru'}),user=el('input',{type:'email',placeholder:'Ящик, с которого уходят письма',value:c.user||'',autocomplete:'off'}),
-    pass=el('input',{type:'password',placeholder:c.set?'Пароль приложения (сохранён; впишите, чтобы заменить)':'Пароль приложения',autocomplete:'new-password'}),err=el('div',{className:'err'}),okm=el('div',{className:'ok'});
-   const save=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{err.textContent=okm.textContent='';const j=await op({t:'mail-set',host:host.value,user:user.value,pass:pass.value});if(j.error){err.textContent=j.error;return}pass.value='';okm.textContent='Сохранено. Нажмите «Проверить».'}});
-   const test=el('button',{textContent:'Проверить',onclick:async()=>{err.textContent=okm.textContent='';test.disabled=true;okm.textContent='Отправляю…';const j=await op({t:'mail-test'});test.disabled=false;okm.textContent='';if(j.error){err.textContent=j.error;return}okm.textContent='✅ Письмо отправлено на '+j.to+'. Проверьте ящик.'}});
+   const host=el('input',{placeholder:'SMTP-сервер (защищённое подключение, порт 465)',value:c.host||'smtp.yandex.ru'}),user=el('input',{type:'text',placeholder:'SMTP-логин (адрес почты или идентификатор сервиса)',value:c.user||'',autocomplete:'off'}),
+    from=el('input',{type:'email',placeholder:'Адрес отправителя, например noreply@uchidoska.ru',value:c.from||c.user||'',autocomplete:'off'}),
+    pass=el('input',{type:'password',placeholder:c.set?'Пароль приложения / SMTP-ключ сохранён; впишите, чтобы заменить':'Пароль приложения или SMTP-ключ',autocomplete:'new-password'}),
+    testTo=el('input',{type:'email',placeholder:'Ваш адрес для проверки доставки, например Gmail',value:me.email||'',autocomplete:'email'}),err=el('div',{className:'err'}),okm=el('div',{className:'ok'});
+   const save=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{err.textContent=okm.textContent='';const j=await op({t:'mail-set',host:host.value,user:user.value,from:from.value,pass:pass.value});if(j.error){err.textContent=j.error;return}pass.value='';okm.textContent='Настройки сохранены. Укажите адрес получателя и нажмите «Проверить». Это отдельно проверит отправку.'}});
+   const test=el('button',{textContent:'Проверить',onclick:async()=>{err.textContent=okm.textContent='';if(!testTo.value.trim()||!testTo.checkValidity()){err.textContent='Укажите ваш адрес для проверки доставки';testTo.focus();return}test.disabled=true;okm.textContent='Отправляю…';try{const j=await op({t:'mail-test',to:testTo.value.trim()});if(j.error){err.textContent=j.error;return}okm.textContent='✅ Почтовый сервис принял письмо для '+j.to+'. Проверьте «Входящие» и «Спам», чтобы подтвердить доставку.'}catch(e){err.textContent='Нет связи с сайтом, попробуйте позже'}finally{test.disabled=false;okm.textContent=okm.textContent==='Отправляю…'?'':okm.textContent}}});
    mb.append(el('b',{textContent:'Отправка писем с сайта (только у вас) — '+(c.set?'настроена':'не настроена')}),
-    el('p',{className:'mut',style:'margin:0;font-size:12.5px',textContent:'С этого ящика сайт отправляет коды и ссылки восстановления. Нужен «пароль приложения» (не обычный пароль от почты) — в Яндексе: Яндекс ID → Безопасность → Пароли приложений → Почта.'}),host,user,pass,el('div',{className:'row',style:'border:0'},save,test),okm,err)})}
+    el('p',{className:'mut',style:'margin:0;font-size:12.5px',textContent:'С этого адреса сайт отправляет коды и ссылки восстановления. Для обычной почты нужен пароль приложения; для сервиса писем — его SMTP-логин и SMTP-ключ. Адрес отправителя должен быть разрешён сервисом. Пароль здесь не показывается.'}),host,user,from,pass,save,
+    el('label',{textContent:'Куда отправить проверочное письмо'}),testTo,test,okm,err)})}
  d.b.append(el('div',{className:'row',style:'border:0'},el('button',{textContent:'Закрыть',onclick:d.close})))}
 $('myname').onclick=async()=>{const v=prompt('Ваше имя (как вас увидят в кабинете и статистике):',me.name||'');if(v===null)return;const n=v.trim();if(!n){alert('Имя не может быть пустым');return}
  const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'myname',name:n})}),j=r.ok?await r.json():{error:'Не получилось'};
@@ -1114,7 +1153,10 @@ $('mdl').onclick=()=>model();
    ok.disabled=true;const r=await post('/api/reset',{code:rc,password:n1.value}),j=r.ok?await r.json():{error:r.status===429?'Слишком много попыток, подождите 10 минут':'Не получилось'};ok.disabled=false;
    if(j.error){err.textContent=j.error;return}setTok(j);d.close();load()}});
   d.b.append(el('p',{className:'mut',textContent:'Придумайте новый пароль для входа в кабинет. На других устройствах нужно будет войти заново.'}),n1,n2,err,el('div',{className:'row',style:'border:0'},ok,el('button',{textContent:'Отмена',onclick:()=>{d.close();showLogin('')}})));n1.focus();return}
- if(tok){if(sessionStorage.getItem('msPkce')&&new URLSearchParams(location.search).get('state')){await load();if(await msBack())oneNoteDlg();return}load()}else showLogin('');
+ if(tok){if(sessionStorage.getItem('msPkce')&&new URLSearchParams(location.search).get('state')){await load();if(await msBack())oneNoteDlg();return}load()}else{
+  let pending;try{pending=JSON.parse(sessionStorage.getItem('signupPending')||'null')}catch(e){}
+  if(!invite&&pending&&pending.expiresAt>Date.now()){setReg('email');signupStep(pending)}else if(new URLSearchParams(location.search).get('register')==='1')setReg('email');
+  showLogin('')}
 })();
 })();
 </script>
