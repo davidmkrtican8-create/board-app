@@ -5,8 +5,11 @@ const HOST = process.env.HOST || '0.0.0.0'; // на своём сервере HO
 const DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const ADMIN = process.env.ADMIN_KEY || '';
 fs.mkdirSync(DIR, { recursive: true });
-const rooms = {};
+const rooms = Object.create(null);
 const ID = /^[\w-]{1,40}$/, RID = /^[a-z0-9]{4,32}$/;
+// Идентификатор не должен обращаться к прототипу вместо своей записи в словаре.
+const RESERVED_IDS = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype)]);
+const validId = v => typeof v === 'string' && ID.test(v) && !RESERVED_IDS.has(v);
 const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl', 'note'];
 const SOLIDS = ['cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere']; // вращаемые 3D-тела
 // готовые фигуры: плоские и объёмные (школьная программа)
@@ -49,6 +52,7 @@ const groupsOf = sid => index.students.filter(g => g.type === 'group' && (g.memb
 
 // Комната = папка одного ученика (внутри неё несколько досок-страниц)
 function room(id) {
+  if (!validId(id) || !RID.test(id)) return null;
   if (rooms[id]) { rooms[id].last = Date.now(); return rooms[id]; }
   if (inTrash(id)) return null; // ученик в корзине — доска закрыта
   let s;const f = path.join(DIR, id + '.json');
@@ -123,11 +127,14 @@ const num = (v, a, b, d) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : d
 
 function apply(s, op) {
   const st = s.strokes, im = s.images;
-  if (!op || !ID.test(op.page || 'p1')) return false;
+  if (!op || typeof op !== 'object' || Array.isArray(op)) return false;
+  for (const key of ['page', 'id', 'from']) if (op[key] !== undefined && !validId(op[key])) return false;
+  if (['stroke', 'image', 'strokeset', 'imgset', 'erase', 'clear'].includes(op.t)
+    && (!validId(op.page) || !s.pages.some(p => p.id === op.page))) return false;
   switch (op.t) {
     case 'stroke': {
       const k = op.stroke;
-      if (!k || typeof k.id !== 'string' || !ID.test(k.id) || !Array.isArray(k.pts) || k.pts.length > 20000 || !/^#[0-9a-f]{3,6}$/i.test(k.c)) return false;
+      if (!k || !validId(k.id) || !Array.isArray(k.pts) || k.pts.length > 20000 || !/^#[0-9a-f]{3,6}$/i.test(k.c)) return false;
       const kind = KINDS.includes(k.k) ? k.k : 'pen';
       const single = kind === 'text' || kind === 'axes' || kind === 'plot' || kind === 'note';
       if (kind === 'poly' ? (k.pts.length < 6 || k.pts.length > 40 || k.pts.length % 2) : single ? k.pts.length !== 2 : (kind !== 'pen' && kind !== 'ers' && kind !== 'hl' && k.pts.length !== 4)) return false;
@@ -167,7 +174,7 @@ function apply(s, op) {
     }
     case 'image': {
       const g = op.img;
-      if (!g || !ID.test(g.id) || typeof g.src !== 'string' || g.src.length > 900000 || !(IREF.test(g.src) || IMG.test(g.src))) return false;
+      if (!g || !validId(g.id) || typeof g.src !== 'string' || g.src.length > 900000 || !(IREF.test(g.src) || IMG.test(g.src))) return false;
       const m = (im[op.page] = im[op.page] || {});
       if (!m[g.id] && Object.keys(m).length >= 300) return false; // до 300 картинок на доске
       const ref = imgStore(g.src); if (!ref) return false; g.src = ref; // другим участникам уходит уже ссылка, а не сама картинка
@@ -175,6 +182,7 @@ function apply(s, op) {
       return true;
     }
     case 'strokeset': { // перенос готового штриха/фигуры (число точек не меняется)
+      if (!validId(op.id)) return false;
       const t = (st[op.page] || {})[op.id];
       if (!t || !Array.isArray(op.pts)) return false;
       const pts = op.pts.map(Number);
@@ -184,18 +192,20 @@ function apply(s, op) {
       return true;
     }
     case 'imgset': {
+      if (!validId(op.id)) return false;
       const g = (im[op.page] || {})[op.id];
       if (g) { g.x = num(op.x, -1e6, 1e6, g.x); g.y = num(op.y, -1e6, 1e6, g.y); g.w = num(op.w, 1, 1e5, g.w); g.h = num(op.h, 1, 1e5, g.h); }
       return true;
     }
     case 'erase': { // одно или сразу несколько (ids)
+      if (Array.isArray(op.ids) ? !op.ids.every(validId) : !validId(op.id)) return false;
       const ids = Array.isArray(op.ids) ? op.ids.slice(0, 500) : [op.id];
       for (const id of ids) if (typeof id === 'string' && ID.test(id)) { if (st[op.page]) delete st[op.page][id]; if (im[op.page]) delete im[op.page][id]; }
       return true;
     }
     case 'clear': st[op.page] = {}; im[op.page] = {}; return true;
     case 'addPage':
-      if (!ID.test(op.id) || s.pages.length >= 200) return false;
+      if (!validId(op.id) || s.pages.length >= 200) return false;
       if (op.c !== 0) op.c = 1; else delete op.c; // с 03.12 новые доски — «сплошной лист» (c:0 — листами А4); op.c уходит и другим на доске
       if (!s.pages.some(p => p.id === op.id)) s.pages.push(Object.assign({ id: op.id, title: String(op.title || '').slice(0, 80) }, op.c ? { c: 1 } : {}));
       return true;
@@ -213,7 +223,7 @@ function apply(s, op) {
     }
     case 'title': { const p = s.pages.find(p => p.id === op.id); if (p) p.title = String(op.title || '').slice(0, 80); return true; }
     case 'folder': { // папка для досок: создать или переименовать
-      if (!ID.test(op.id)) return false;
+      if (!validId(op.id)) return false;
       const name = String(op.name || '').trim().slice(0, 40); if (!name) return false;
       const fs_ = (s.folders = Array.isArray(s.folders) ? s.folders : []), f = fs_.find(x => x.id === op.id);
       if (f) f.name = name; else { if (fs_.length >= 50) return false; fs_.push({ id: op.id, name }); }
@@ -2044,7 +2054,9 @@ http.createServer((req, res) => {
     imgRate.set(ip, q && q.m === mn ? { m: mn, n: q.n + 1 } : { m: mn, n: 1 }); if (imgRate.size > 2000) imgRate.clear();
     return imgFetch(String(u.searchParams.get('u') || ''), 0, (err, type, buf) => {
       if (err) { res.writeHead(422, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(err); }
-      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(buf);
+      // SVG остаётся картинкой; при открытии ссылки как страницы скрипты и доступ к origin доски запрещены.
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'" }); res.end(buf);
     });
   }
   if (u.pathname === '/api/ice') { // ключи TURN выдаём только тем, кто открыл существующую доску
