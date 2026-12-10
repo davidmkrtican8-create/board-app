@@ -13,13 +13,15 @@ const validId = v => typeof v === 'string' && ID.test(v) && !RESERVED_IDS.has(v)
 const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl', 'note'];
 const SOLIDS = ['cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere']; // вращаемые 3D-тела
 // готовые фигуры: плоские и объёмные (школьная программа)
-const SHAPES = ['tri', 'rtri', 'square', 'circle', 'para', 'trap', 'rhomb', 'hex', 'cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere'];
+const SHAPES = ['tri', 'rtri', 'square', 'circle', 'para', 'trap', 'rhomb', 'hex', 'cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere',
+  'table', 'motiontable', 'worktable'];
 const ICE = (() => { try { return JSON.parse(process.env.ICE_SERVERS || ''); } catch (e) { return null; } })()
   || [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const IMG = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/;
 // Картинки на досках лежат отдельными файлами DATA/img/<хеш>.<тип>, а в доске — только ссылка /img/<хеш>.<тип>.
 // Браузер скачивает картинку один раз и дальше берёт из своего кэша; доска открывается быстро, а не тянет 10–15 МБ картинок целиком.
 const IREF = /^\/img\/[a-f0-9]{32}\.(png|jpg|webp)$/, IDATA = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+\/=]+)$/;
+const AREF = /^\/img\/[a-f0-9]{32}\.(gif|mp4|webm)$/;
 const COLORS = ['#4caf50', '#1e4f8f', '#e8702a', '#a3238e', '#c4a67a', '#8a9a9f', '#d93025', '#f5c242', '#2a6bb0', '#b0254f', '#8bc34a', '#5b2d90', '#3a9ad9'];
 const IDX = path.join(DIR, '_index.json');
 // запись файла целиком или никак: сначала во временный файл, потом подмена (перезапуск посреди записи не оставит обрезанный файл)
@@ -73,13 +75,16 @@ function room(id) {
   return r;
 }
 const IMD = path.join(DIR, 'img'); fs.mkdirSync(IMD, { recursive: true });
+function mediaStore(buf, ext) {
+  const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32) + '.' + ext, file = path.join(IMD, name);
+  if (!fs.existsSync(file)) writeAtomic(file, buf);
+  return '/img/' + name;
+}
 function imgStore(src) { // data:-картинка → файл → '/img/<хеш>.<тип>'; уже ссылка — оставляем (если файл есть)
   if (IREF.test(src)) return fs.existsSync(path.join(IMD, src.slice(5))) ? src : null;
   const m = IDATA.exec(src); if (!m) return null;
   const buf = Buffer.from(m[2], 'base64'); if (!buf.length) return null;
-  const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32) + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]), f = path.join(IMD, name);
-  if (!fs.existsSync(f)) { fs.writeFileSync(f + '.tmp', buf); fs.renameSync(f + '.tmp', f); }
-  return '/img/' + name;
+  return mediaStore(buf, m[1] === 'jpeg' ? 'jpg' : m[1]);
 }
 function imgsOut(s) { // все data:-картинки доски → файлы; true, если что-то поменялось
   let ch = false;
@@ -175,10 +180,12 @@ function apply(s, op) {
     case 'image': {
       const g = op.img;
       if (!g || !validId(g.id) || typeof g.src !== 'string' || g.src.length > 900000 || !(IREF.test(g.src) || IMG.test(g.src))) return false;
+      if (g.anim !== undefined && (typeof g.anim !== 'string' || !AREF.test(g.anim) || !fs.existsSync(path.join(IMD, g.anim.slice(5))))) return false;
       const m = (im[op.page] = im[op.page] || {});
       if (!m[g.id] && Object.keys(m).length >= 300) return false; // до 300 картинок на доске
       const ref = imgStore(g.src); if (!ref) return false; g.src = ref; // другим участникам уходит уже ссылка, а не сама картинка
       m[g.id] = { src: g.src, x: num(g.x, -1e6, 1e6, 0), y: num(g.y, -1e6, 1e6, 0), w: num(g.w, 1, 1e5, 200), h: num(g.h, 1, 1e5, 200) };
+      if (g.anim) m[g.id].anim = g.anim;
       return true;
     }
     case 'strokeset': { // перенос готового штриха/фигуры (число точек не меняется)
@@ -1048,6 +1055,7 @@ async function tgRetry(fn, tries) {
 function tgDrop(chat) { // человек заблокировал бота — больше не пишем
   for (const k in TG.subs) TG.subs[k] = TG.subs[k].filter(x => x.chat !== chat);
   for (const k in TG.tsubs) TG.tsubs[k] = TG.tsubs[k].filter(x => x !== chat);
+  if (TG.stickerTutor) delete TG.stickerTutor[chat];
   saveTG();
 }
 const tCode = tid => 't' + tid + '_' + sign('tg' + tid).slice(0, 12).replace(/[^A-Za-z0-9]/g, 'x');
@@ -1229,9 +1237,102 @@ setTimeout(() => { // после обновления — один раз пок
   if (!TG.booksKb && bookList().length) { TG.booksKb = 1; saveTG(); // кнопку «Сборники» — всем репетиторам (Telegram и ВК), один раз
     Object.values(TG.tsubs || {}).flat().filter(c => !isVk(c) || VK.token).forEach(c => tgKb(c, 'Новая кнопка «' + BOOKSB + '» внизу: нажмите — пришлю PDF-сборники задач ФИПИ, их можно добавить в кабинет.')); }
 }, 20000);
+const STICKER_FILE = path.join(DIR, '_stickers.json'), STICKER_MAX = 100, STICKER_BYTES = 5 * 1024 * 1024;
+let stickers = loadJSON(STICKER_FILE, {});
+const stickerImports = new Set();
+function stickerTutor(chat) {
+  const linked = Object.keys(TG.tsubs).filter(tid => (TG.tsubs[tid] || []).includes(chat) && byId(tid));
+  const preferred = TG.stickerTutor?.[chat];
+  return linked.includes(preferred) ? preferred : linked.length === 1 ? linked[0] : null;
+}
+function tgDownload(file, token, limit) {
+  if (!file || !file.file_id || file.file_size > limit) return Promise.reject(Error('file size'));
+  return tgCall('getFile', { file_id: file.file_id }, 12000, token).then(r => {
+    const name = r && r.ok && r.result && r.result.file_path;
+    if (typeof name !== 'string' || name.length > 200 || !/^(?:[\w-]+\/)*[\w-]+\.[a-z0-9]+$/i.test(name)) throw Error('file path');
+    return new Promise((resolve, reject) => {
+      const req = https.request({ host: 'api.telegram.org', path: '/file/bot' + token + '/' + name, timeout: 12000 }, res => {
+        if (res.statusCode !== 200 || Number(res.headers['content-length']) > limit) return req.destroy(Error('file response'));
+        const chunks = [];
+        let length = 0;
+        res.on('data', chunk => {
+          length += chunk.length;
+          if (length > limit) req.destroy(Error('file size'));
+          else chunks.push(chunk);
+        });
+        res.on('error', reject);
+        res.on('end', () => resolve(Buffer.concat(chunks)));
+      });
+      req.on('timeout', () => req.destroy(Error('file timeout')));
+      req.on('error', reject);
+      req.end();
+    });
+  });
+}
+function stickerExt(bytes) {
+  if (bytes.length < 12) return '';
+  if (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'png';
+  if (bytes.subarray(0, 3).toString('hex') === 'ffd8ff') return 'jpg';
+  if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  if (['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6))) return 'gif';
+  if (bytes.toString('ascii', 4, 8) === 'ftyp') return 'mp4';
+  if (bytes.subarray(0, 4).toString('hex') === '1a45dfa3') return 'webm';
+  return '';
+}
+async function tgImportSticker(chat, file, kind) {
+  const tid = stickerTutor(chat), token = TG.token;
+  if (!tid) return tgSay(chat, 'Чтобы добавлять стикеры и GIF, откройте бота по ссылке из кабинета репетитора и нажмите «Запустить».');
+  const items = Object.hasOwn(stickers, tid) ? stickers[tid] : [];
+  const id = crypto.createHash('sha256').update(String(file.file_unique_id || file.file_id)).digest('hex').slice(0, 32);
+  if (items.some(x => x.id === id)) return tgSay(chat, 'Уже есть в меню «Стикеры → Из Telegram».');
+  if (items.length >= STICKER_MAX) return tgSay(chat, 'В списке уже 100 стикеров и GIF. Удалите один из меню «Стикеры → Из Telegram» и пришлите новый.');
+  if (file.file_size > STICKER_BYTES) return tgSay(chat, 'Файл слишком большой. Пришлите стикер или GIF размером до 5 МБ.');
+  const thumb = file.thumbnail || file.thumb;
+  if (kind === 'tgs' && !thumb) return tgSay(chat, 'У этого стикера нет картинки для импорта. Пришлите его как GIF.');
+  if (stickerImports.has(tid) || stickerImports.size >= 8) return tgSay(chat, 'Сейчас идёт загрузка. Пришлите файл ещё раз чуть позже.');
+  stickerImports.add(tid);
+  try {
+    const bytes = await tgDownload(kind === 'tgs' ? thumb : file, token, STICKER_BYTES), ext = stickerExt(bytes);
+    const motion = ['gif', 'mp4', 'webm'].includes(ext);
+    if (!ext || (kind === 'tgs' && motion)) throw Error('file type');
+    let poster = bytes, posterExt = ext;
+    if (motion) {
+      try { poster = await tgDownload(thumb, token, 512 * 1024); posterExt = stickerExt(poster); } catch (e) { posterExt = ''; }
+      if (!['png', 'jpg', 'webp'].includes(posterExt)) {
+        posterExt = 'png';
+        poster = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+      }
+    }
+    if (TG.token !== token || stickerTutor(chat) !== tid) return;
+    const w = num(file.width || thumb?.width, 1, 4096, 240), h = num(file.height || thumb?.height, 1, 4096, 240);
+    const entry = { id, kind, src: mediaStore(poster, posterExt), w, h };
+    if (motion) entry.anim = mediaStore(bytes, ext);
+    const next = { ...stickers, [tid]: [entry, ...(stickers[tid] || [])] };
+    writeAtomic(STICKER_FILE, JSON.stringify(next)); stickers = next;
+    return tgSay(chat, kind === 'tgs'
+      ? 'Добавил картинку из стикера. Чтобы показать его в движении, пришлите GIF. На доске откройте «Стикеры → Из Telegram».'
+      : 'Готово! На доске откройте «Стикеры → Из Telegram» и нажмите на добавленный файл.');
+  } catch (e) {
+    return tgSay(chat, 'Не удалось добавить файл. Пришлите стикер или GIF до 5 МБ ещё раз.');
+  } finally { stickerImports.delete(tid); }
+}
+function stickerAdmin(req, res, me) {
+  const items = Object.hasOwn(stickers, me.id) ? stickers[me.id] : [];
+  if (req.method === 'GET') return json(res, { items, link: TG.token ? tgLink(tCode(me.id)) : '', connected: (TG.tsubs[me.id] || []).some(c => !isVk(c) && stickerTutor(c) === me.id) });
+  if (req.method === 'POST') return body(req, res, 1024, j => {
+    if (typeof j?.id !== 'string' || !/^[a-f0-9]{32}$/.test(j.id)) { res.writeHead(400); return res.end(); }
+    const next = { ...stickers, [me.id]: (stickers[me.id] || []).filter(x => x.id !== j.id) };
+    try { writeAtomic(STICKER_FILE, JSON.stringify(next)); stickers = next; } catch (e) { res.writeHead(500); return res.end(); }
+    return json(res, { ok: true });
+  });
+  res.writeHead(405); res.end();
+}
 function tgOnMessage(m) {
   if (!m || !m.chat || m.chat.type !== 'private') return;
   const chat = m.chat.id, text = String(m.text || '').trim(), who = [m.from && m.from.first_name, m.from && m.from.last_name].filter(Boolean).join(' ').slice(0, 60);
+  const gif = m.animation || (m.document?.mime_type === 'image/gif' ? m.document : null);
+  if (m.sticker || gif) return tgImportSticker(chat, m.sticker || gif, m.sticker ? (m.sticker.is_animated ? 'tgs' : 'sticker') : 'gif').catch(() => {});
+  if (text === '/stickers' && tidOfChat(chat)) return tgSay(chat, 'Пришлите сюда стикер или GIF до 5 МБ. На доске откройте «Стикеры → Из Telegram».');
   botMessage(chat, text, who, (text.match(/^\/start(?:\s+(\S+))?/) || [])[1]);
 }
 // сообщение боту (Telegram или ВК): code — код из ссылки подключения (start= в Telegram, ref= в ВК)
@@ -1255,7 +1356,9 @@ function botMessage(chat, text, who, code) {
     }
     const t = [owner(), ...teachersOnly()].find(x => tCode(x.id) === c);
     if (t) {
-      const L = (TG.tsubs[t.id] = (TG.tsubs[t.id] || []).filter(x => x !== chat)); L.push(chat); saveTG();
+      const L = (TG.tsubs[t.id] = (TG.tsubs[t.id] || []).filter(x => x !== chat)); L.push(chat);
+      if (!vk) (TG.stickerTutor ||= {})[chat] = t.id;
+      saveTG();
       const off = '\nОтключить: ' + (vk ? 'напишите «стоп»' : '/stop');
       if (t.id === 'owner') return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопки внизу: «' + TODAYB + '» — уроки и домашки за сегодня, «' + LOADB + '» — как сейчас нагружен сервер.' + off);
       return tgKb(chat, 'Готово, ' + t.name + '! Буду сообщать, когда ученики сдают домашку.\nКнопка «' + TODAYB + '» внизу — уроки и домашки за сегодня.' + off);
@@ -1636,6 +1739,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
 // Ответы ученику не отдаём никогда — проверка только здесь. Цель по номеру — 10 верных подряд.
 // Ошибка: вторая попытка; вторая неверная — задача в «Работу над ошибками», закрыть её можно, решив аналог (та же группа g).
 const TRD = path.join(DIR, 'trainer'), TRST = path.join(TRD, 'st'), TRSF = path.join(TRD, '_src.json'), TR_GOAL = 10;
+const TR_BOARD = 'trainer', TR_IMAGE = /^\/trnimg\/([a-f0-9]{10})\/(t[a-z0-9]{1,8}\.(jpg|png|webp))$/;
 try { fs.mkdirSync(TRST, { recursive: true }); } catch (e) {}
 let TRS = { list: [] }; try { TRS = JSON.parse(fs.readFileSync(TRSF, 'utf8')); } catch (e) {}
 const trSrcSave = () => fs.writeFileSync(TRSF, JSON.stringify(TRS));
@@ -1663,7 +1767,8 @@ function trPool(exam) { // все задачи сборников этого э�
   for (const S of TRS.list) if (S.exam === exam && S.done) for (const x of trTasks(S.id)) out.push({ t: S.id + ':' + x.k, n: x.n, g: S.id + ':' + x.g, f: '/trnimg/' + S.id + '/' + x.f, a: x.a });
   return out;
 }
-const trFind = t => { const [s, k] = String(t).split(':'); const x = trTasks(s).find(y => y.k === k); return x ? { t, n: x.n, g: s + ':' + x.g, f: '/trnimg/' + s + '/' + x.f, a: x.a } : null; };
+const trNumber = value => /^\d{1,2}(?:\.\d{1,8}){1,4}$/.test(String(value || '')) ? String(value) : '';
+const trFind = t => { const [s, k] = String(t).split(':'); const x = trTasks(s).find(y => y.k === k); return x ? { t, n: x.n, number: trNumber(x.number) || String(x.n), g: s + ':' + x.g, f: '/trnimg/' + s + '/' + x.f, a: x.a } : null; };
 const trRight = (ans, a) => { if (right(ans, a)) return true; const x = parseFloat(norm(ans)), y = parseFloat(norm(a)); return /^-?\d+(\.\d+)?$/.test(norm(a)) && isFinite(x) && Math.abs(x - y) < 1e-9; };
 const trRand = L => L[Math.floor(Math.random() * L.length)];
 function trSummary(s, P, full) { // что видит ученик (и преподаватель — с ошибками и картинками)
@@ -1671,10 +1776,75 @@ function trSummary(s, P, full) { // что видит ученик (и преп�
   pool.forEach(x => { by[x.n] = (by[x.n] || 0) + 1; });
   const nums = Object.keys(by).map(Number).sort((a, b) => a - b).map(n => { const q = P.nums[n] || {}; return { n, top: trTop(trExam(s), n), total: by[n], streak: q.streak || 0, best: q.best || 0, ok: q.ok || 0, all: q.all || 0, done: (q.best || 0) >= TR_GOAL }; });
   const o = { exam: trExam(s), goal: TR_GOAL, nums, errs: P.errs.length, fixed: P.fixed };
+  if (!full && room(s.id)?.s.pages.some(p => p.id === TR_BOARD)) o.board = TR_BOARD;
   if (full) o.errList = P.errs.map(e => { const x = trFind(e.t); return x && { n: x.n, top: trTop(trExam(s), x.n), img: x.f, at: e.at }; }).filter(Boolean);
   return o;
 }
-function trView(c) { const x = trFind(c.t); return x ? { n: x.n, img: x.f, err: !!c.err, tries: c.tries || 0 } : null; }
+const trBoardProof = (sid, task) => sign('trainer-board:' + sid + ':' + task);
+function trView(c, sid) {
+  const x = trFind(c.t);
+  return x ? { n: x.n, number: x.number, img: x.f, err: !!c.err, tries: c.tries || 0, boardToken: x.t + '.' + trBoardProof(sid, x.t) } : null;
+}
+function trPutOnBoard(s, request) {
+  const token = /^([a-f0-9]{10}:t[a-z0-9]{1,8})\.([\w-]{43})$/.exec(String(request.token || ''));
+  if (!token || !eq(trBoardProof(s.id, token[1]), token[2])) return { error: 'Откройте задачу заново' };
+  const task = trFind(token[1]), asset = task && TR_IMAGE.exec(task.f);
+  if (!asset || !TRS.list.some(source => source.id === asset[1] && source.done && source.exam === trExam(s))) {
+    return { error: 'Условие больше недоступно в тренажёре' };
+  }
+  const board = room(s.id);
+  if (!board) return { error: 'Доска пока недоступна' };
+  const { pages, images, strokes } = board.s;
+  const page = pages.find(p => p.id === TR_BOARD), existing = images[TR_BOARD] || {};
+  const id = 'tr' + h256(task.t).slice(0, 20);
+  const label = y => ({ t: 'stroke', page: TR_BOARD, stroke: { id: id + 'label', k: 'text', pts: [64, Math.max(12, y - 40)], c: '#211c30', w: 25, s: '№ ' + task.number } });
+  if (page && existing[id]) {
+    if (!strokes[TR_BOARD]?.[id + 'label']) {
+      const op = label(existing[id].y);
+      if (apply(board.s, op)) { save(board); bcast(board, { ...op, from: 'srv' }); }
+    }
+    return { page: TR_BOARD, image: id };
+  }
+  if (!page && pages.length >= 200) return { error: 'Достигнут лимит досок в кабинете' };
+  if (Object.keys(existing).length >= 300) return { error: 'Доска тренажёра заполнена. Освободите место и попробуйте снова' };
+  if (!(Number.isFinite(request.w) && request.w > 0 && Number.isFinite(request.h) && request.h > 0)) {
+    return { error: 'Дождитесь загрузки условия и попробуйте ещё раз' };
+  }
+  let src;
+  try {
+    const bytes = fs.readFileSync(path.join(TRD, asset[1], asset[2]));
+    src = imgStore('data:image/' + (asset[3] === 'jpg' ? 'jpeg' : asset[3]) + ';base64,' + bytes.toString('base64'));
+  } catch (e) {
+    console.error('trainer board image: ' + e.message);
+  }
+  if (!src) return { error: 'Не удалось сохранить условие на доске' };
+  let bottom = 0;
+  for (const img of Object.values(existing)) bottom = Math.max(bottom, img.y + img.h);
+  for (const stroke of Object.values(strokes[TR_BOARD] || {})) {
+    let end = 0;
+    for (let i = 1; i < stroke.pts.length; i += 2) end = Math.max(end, stroke.pts[i]);
+    if (stroke.k === 'text' || stroke.k === 'note') end += stroke.w * 1.25 * stroke.s.split('\n').length;
+    bottom = Math.max(bottom, end);
+  }
+  if (bottom > 997000) return { error: 'На доске тренажёра закончилось место' };
+  const ratio = num(request.h / request.w, 1 / 200, 200, 1);
+  const w = Math.min(780, 1100 / ratio), h = w * ratio;
+  const y = bottom ? bottom + 340 : 104;
+  const op = { t: 'image', page: TR_BOARD, img: { id, src, x: 64, y, w, h } };
+  const create = { t: 'addPage', id: TR_BOARD, title: 'Тренажёр', c: 1 };
+  if (!page && !apply(board.s, create)) return { error: 'Не удалось создать доску тренажёра' };
+  if (!apply(board.s, op)) {
+    if (!page) apply(board.s, { t: 'delPage', id: TR_BOARD });
+    return { error: 'Не удалось добавить условие на доску' };
+  }
+  const heading = label(y);
+  apply(board.s, heading);
+  save(board);
+  if (!page) bcast(board, { ...create, from: 'srv' });
+  bcast(board, { ...heading, from: 'srv' });
+  bcast(board, { ...op, from: 'srv' });
+  return { page: TR_BOARD, image: id };
+}
 function trStudent(req, res, sid) { // /api/<id>/trn
   const s = index.students.find(x => x.id === sid);
   if (!s || s.type === 'group' || !(s.trn && s.trn.on)) { res.writeHead(404); return res.end(); }
@@ -1682,10 +1852,11 @@ function trStudent(req, res, sid) { // /api/<id>/trn
   if (req.method === 'GET') return json(res, trSummary(s, P));
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
   body(req, res, 2000, j => {
+    if (j.t === 'board') return json(res, trPutOnBoard(s, j));
     const pool = trPool(trExam(s));
     if (j.t === 'next') { // задача по номеру (незаконченная возвращается та же — пропустить нельзя)
       const n = +j.n; const key = 'n' + n;
-      if (P.cur[key] && trFind(P.cur[key].t)) return json(res, { task: trView(P.cur[key]) });
+      if (P.cur[key] && trFind(P.cur[key].t)) return json(res, { task: trView(P.cur[key], sid) });
       const q = P.nums[n] = P.nums[n] || {}; q.seen = q.seen || [];
       const busy = new Set(P.errs.map(e => e.t));
       let L = pool.filter(x => x.n === n && !busy.has(x.t));
@@ -1693,16 +1864,16 @@ function trStudent(req, res, sid) { // /api/<id>/trn
       let F = L.filter(x => !q.seen.includes(x.t)); if (!F.length) { q.seen = []; F = L; }
       const x = trRand(F); q.seen.push(x.t); if (q.seen.length > 3000) q.seen = q.seen.slice(-3000);
       P.cur[key] = { t: x.t, n, tries: 0 }; trSave(sid);
-      return json(res, { task: trView(P.cur[key]) });
+      return json(res, { task: trView(P.cur[key], sid) });
     }
     if (j.t === 'err') { // работа над ошибками: аналог самой старой ошибки
-      if (P.cur.err && trFind(P.cur.err.t)) return json(res, { task: trView(P.cur.err) });
+      if (P.cur.err && trFind(P.cur.err.t)) return json(res, { task: trView(P.cur.err, sid) });
       const e = P.errs[0]; if (!e) return json(res, { error: 'Ошибок нет 🎉' });
       const o = trFind(e.t); if (!o) { P.errs.shift(); trSave(sid); return json(res, { error: 'Задача больше недоступна — ошибка снята' }); }
       const A = pool.filter(x => x.g === o.g && x.t !== o.t);
       const x = A.length ? trRand(A) : o;
       P.cur.err = { t: x.t, n: o.n, tries: 0, err: e.t }; trSave(sid);
-      return json(res, { task: trView(P.cur.err) });
+      return json(res, { task: trView(P.cur.err, sid) });
     }
     if (j.t === 'ans') { // проверка ответа
       const key = j.err ? 'err' : 'n' + (+j.n), c = P.cur[key];
@@ -1755,7 +1926,8 @@ function trAdmin(req, res, u, me) { // /api/admin/trn — только влад�
         if (!(n >= 1 && n <= 30) || !a || !m) continue;
         const k = 't' + L.length.toString(36), f = k + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
         fs.writeFileSync(path.join(TRD, S.id, f), Buffer.from(m[2], 'base64'));
-        L.push({ k, n, g: String(t.g || k).slice(0, 40), a, f });
+        const number = trNumber(t.number);
+        L.push({ k, n, g: String(t.g || k).slice(0, 40), a, f, ...(number ? { number } : {}) });
       }
       fs.writeFileSync(path.join(TRD, S.id, 'tasks.json'), JSON.stringify(L));
       return json(res, { n: L.length });
@@ -1995,6 +2167,7 @@ function admin(req, res, u) {
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/students') return json(res, mine());
   if (u.pathname === '/api/admin/ref') return refAdmin(req, res, me);
+  if (u.pathname === '/api/admin/stickers') return stickerAdmin(req, res, me);
   if (u.pathname === '/api/admin/ring') return ringAdmin(req, res, me);
   if (req.method === 'GET' && u.pathname === '/api/admin/trash') return json(res, index.trash.filter(x => x.owner === me.id && !index.students.some(y => y.id === x.id)).map(x => ({ id: x.id, name: x.name, type: x.type || '', del: x.del, left: Math.max(0, x.del + TRASH_MS - Date.now()) })));
   if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') {
@@ -2213,19 +2386,36 @@ http.createServer((req, res) => {
   if (u.pathname === '/ring.js') return sendFile(req, res, path.join(__dirname, 'ring.js'), 'text/javascript; charset=utf-8'); // звуки звонка (доска и кабинет)
   if (u.pathname === '/calc.js') return sendFile(req, res, path.join(__dirname, 'calc.js'), 'text/javascript; charset=utf-8'); // калькулятор репетитора на доске
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)
+  if (u.pathname === '/pdf-pages.js') return sendFile(req, res, path.join(__dirname, 'pdf-pages.js'), 'text/javascript; charset=utf-8');
   if (u.pathname === '/three.module.js') return sendFile(req, res, path.join(__dirname, 'three.module.js'), 'text/javascript; charset=utf-8', 'public, max-age=86400'); // 3D-библиотека для airport.html — со своего сервера, без внешних CDN
   const pj = u.pathname.match(/^\/pdfjs\/(pdf(?:\.worker)?\.min\.mjs)$/);
   if (pj) { // pdf.js для просмотра сборников задач в кабинете преподавателя
     return sendFile(req, res, path.join(__dirname, pj[1]), 'text/javascript; charset=utf-8', 'public, max-age=86400');
   }
-  const im = u.pathname.match(/^\/img\/([a-f0-9]{32}\.(png|jpg|webp))$/);
+  const im = u.pathname.match(/^\/img\/([a-f0-9]{32}\.(png|jpg|webp|gif|mp4|webm))$/);
   if (im) { // картинка с доски: имя = хеш содержимого, поэтому браузер может хранить её у себя «вечно»
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     const f = path.join(IMD, im[1]);
     return fs.stat(f, (e, st) => {
-      if (e) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': im[2] === 'jpg' ? 'image/jpeg' : 'image/' + im[2], 'Content-Length': st.size, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+      if (e || !st.isFile()) { res.writeHead(404); return res.end(); }
+      const ext = im[2], video = ext === 'mp4' || ext === 'webm';
+      const h = { 'Content-Type': video ? 'video/' + ext : 'image/' + (ext === 'jpg' ? 'jpeg' : ext), 'Content-Length': st.size, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' };
+      let start = 0, end = st.size - 1, status = 200;
+      if (video) {
+        h['Accept-Ranges'] = 'bytes';
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+        if (range && (range[1] || range[2])) {
+          start = range[1] ? Number(range[1]) : Math.max(0, st.size - Number(range[2]));
+          if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+          if (start > end) { res.writeHead(416, { 'Content-Range': 'bytes */' + st.size }); return res.end(); }
+          status = 206; h['Content-Length'] = end - start + 1; h['Content-Range'] = 'bytes ' + start + '-' + end + '/' + st.size;
+        }
+      }
+      res.writeHead(status, h);
       if (req.method === 'HEAD') return res.end();
-      fs.createReadStream(f).pipe(res);
+      const stream = fs.createReadStream(f, status === 206 ? { start, end } : undefined);
+      res.on('close', () => stream.destroy());
+      stream.on('error', () => res.destroy()).pipe(res);
     });
   }
   if (u.pathname === '/api/img') { // картинку, скопированную со страницы чужого сайта, браузер сам скачать не может — скачиваем мы (только для открытых досок)
@@ -2277,7 +2467,7 @@ http.createServer((req, res) => {
   }
   const trm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/trn$/);
   if (trm) return trStudent(req, res, trm[1]);
-  const tri = u.pathname.match(/^\/trnimg\/([a-f0-9]{10})\/(t[a-z0-9]{1,8}\.(jpg|png|webp))$/);
+  const tri = u.pathname.match(TR_IMAGE);
   if (tri) { // картинки задач тренажёра (условия без ответов)
     const f = path.join(TRD, tri[1], tri[2]);
     if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }

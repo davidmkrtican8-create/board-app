@@ -85,6 +85,24 @@ test('a disconnect tries an in-place restart first, then fallback, with time bef
   assert.deepEqual(f.actions,['restart','fallback','rebuild']);
 });
 
+test('a confirmed failure during an established call starts fallback immediately', () => {
+  const f = fixture();
+  f.p.pc.connectionState='failed';f.p.disconnectedAt=100000;
+  f.tick();
+  assert.deepEqual(f.actions,['fallback','restart']);
+  f.tick();
+  assert.deepEqual(f.actions,['fallback','restart']);
+});
+
+test('an initial connection failure still allows time to establish the call', () => {
+  const f = fixture();
+  f.p.pc.connectionState='failed';f.p.wasConnected=false;
+  f.tick();
+  assert.deepEqual(f.actions,[]);
+  f.advance(6000);f.tick();
+  assert.deepEqual(f.actions,['fallback','restart']);
+});
+
 test('both sides must recover before switching back, and a fresh readiness signal is required', async () => {
   const f = fixture();
   f.AU.on.add(f.p.id);

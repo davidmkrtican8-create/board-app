@@ -224,7 +224,7 @@ body.nosidebar #side{display:none}
   <div id="work">
    <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write"></iframe>
    <div id="tasks" hidden>
-    <div class="tr"><select id="tbook"></select><button id="tadd">+ Сборник</button><button id="tdel" title="Убрать сборник из списка">Убрать</button><button id="ttrn" hidden title="Отправить задачи этого сборника (с ответами) в тренажёр учеников">🎯 В тренажёр</button><input type="file" id="tfile" accept=".pdf,application/pdf" multiple hidden><button id="tclose" style="margin-left:auto">✕</button></div>
+    <div class="tr"><select id="tbook"></select><button id="tadd">+ Сборник</button><button id="tpractice" title="Собрать пробник из открытого сборника">Пробник</button><button id="tdel" title="Убрать сборник из списка">Убрать</button><button id="ttrn" hidden title="Отправить задачи этого сборника (с ответами) в тренажёр учеников">🎯 В тренажёр</button><input type="file" id="tfile" accept=".pdf,application/pdf" multiple hidden><button id="tclose" style="margin-left:auto">✕</button></div>
     <div class="tr"><button id="tback" title="Назад">↩</button><button id="tprev">←</button><input id="tnum" type="number" min="1"><span id="tcnt"></span><button id="tnext">→</button><span class="tz"><button id="tzout" title="Отдалить (или ⌘ + колесо мыши, щипок на тачпаде/iPad)">−</button><button id="tzlbl" title="Вернуть 100%">100%</button><button id="tzin" title="Приблизить (или ⌘ + колесо мыши, щипок на тачпаде/iPad)">+</button></span><select id="tol"><option value="">Оглавление…</option></select></div>
     <div class="tr"><input id="tq" placeholder="Номер задачи, например 4.19" style="flex:1;min-width:120px"><button id="tfind">Найти</button><button id="tpage">Страница целиком → на доску</button></div>
     <div class="tr" style="padding-top:0"><select id="tgap" title="Сколько свободного места оставлять под решением между задачами"><option value="120">Место под решение: мало</option><option value="350">Место под решение: среднее</option><option value="600">Место под решение: много</option></select><label id="tanal" title="Когда отправляете задачу из сборника на доску, её аналог (случайный, ещё не задававшийся этому ученику) сам добавляется в черновик домашки. В конце урока: «Домашка» → «Продолжить черновик» → «Отправить»." style="display:inline-flex;gap:5px;align-items:center;font-size:13px;white-space:nowrap;cursor:pointer"><input type="checkbox" id="tanalc"> 🪄 Аналог в домашку</label><span id="tmsg" style="font-size:12px;color:var(--mut)"></span></div>
@@ -387,6 +387,18 @@ addEventListener('message',e=>{if(e.origin!==location.origin||!e.data||e.data.t!
  let c=document.getElementById('garc');const bar=document.getElementById('bar');
  if(!c){c=document.createElement('canvas');c.id='garc';c.className='keep';c.style.cssText='position:absolute;left:0;top:0;width:100%;height:20px;pointer-events:none;z-index:5';bar.style.position='relative';bar.prepend(c)}
  const on=!!e.data.on;c.hidden=!on;if(on&&!c._raf){const lp=t=>{if(c.hidden){c._raf=0;return}c._raf=requestAnimationFrame(lp);if(t-(c._t||0)<50)return;c._t=t;garDraw(c,t)};c._raf=requestAnimationFrame(lp)}});
+addEventListener('message',async e=>{
+ if(e.origin!==location.origin||e.source!==document.getElementById('fr')?.contentWindow||e.data?.t!=='telegram-stickers')return;
+ let result;
+ try{
+  if(e.data.remove){
+   const r=await api('/api/admin/stickers',{method:'POST',body:JSON.stringify({id:e.data.remove})});if(!r.ok)throw Error();
+  }
+  const r=await api('/api/admin/stickers');if(!r.ok)throw Error();
+  result=await r.json();
+ }catch(err){result={error:true}}
+ e.source.postMessage({t:'telegram-sticker-list',request:e.data.request,...result},location.origin);
+});
 addEventListener('message',e=>{ // доска сообщает, идёт ли на ней звонок
  if(e.origin!==location.origin||!e.data||e.data.t!=='callstate')return;
  const f=[...document.querySelectorAll('#fr,#frpark')].find(x=>x.contentWindow===e.source);if(!f)return;
@@ -1172,6 +1184,7 @@ $('mdl').onclick=()=>model();
 })();
 </script>
 
+<script src="/pdf-pages.js"></script>
 <script>
 // Сборники задач: PDF открывается прямо в браузере, файл остаётся на компьютере преподавателя
 (function(){
@@ -1547,15 +1560,228 @@ $('tback').onclick=()=>{if(hist.length)goto(hist.pop(),null,false)};
 $('tol').onchange=async()=>{const v=$('tol').value;if(v==='')return;const t=await resolveDest(ol[+v].d);if(t)goto(t.page,t.y);$('tol').value=''};
 $('tfind').onclick=findTask;$('tq').onkeydown=e=>{if(e.key==='Enter')findTask()};
 $('tpage').onclick=()=>send(.04,.04,.96,.91,null);
+const bookNumber = /^(?:Задача|Аналог|Прототип)\s*№?\s*(\d{1,2}(?:\.\d{1,8}){1,4})/i;
+function numberedHeadings(items){
+ const headings=[];
+ for(const item of items){
+  const text=item.str.trim();
+  if(!/^(?:Задача|Аналог|Прототип)/i.test(text))continue;
+  const [x,y]=item.transform.slice(4);
+  const number=bookNumber.exec(text)?.[1]||bookNumber.exec(items.filter(other=>
+   Math.abs(other.transform[5]-y)<2&&other.transform[4]>=x&&other.transform[4]<x+150
+  ).sort((a,b)=>a.transform[4]-b.transform[4]).map(other=>other.str).join(' ').replace(/\s*\.\s*/g,'.'))?.[1];
+  if(number)headings.push({number,y});
+ }
+ return headings;
+}
+const answerNumber=dest=>typeof dest==='string'?(dest.match(/^ans::(\d{1,2}(?:\.\d{1,8}){1,4})/)||[])[1]:undefined;
+const practiceCatalogs=new WeakMap();
+function practiceNumbers(input){
+ if(!input.trim())return null;
+ const numbers=new Set();
+ for(const part of input.trim().replace(/\s*([-–—])\s*/g,'$1').split(/[\s,;]+/)){
+  const range=/^(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?$/.exec(part);
+  if(!range)throw Error('Введите номера через запятую, например 1–8, 10, 12');
+  const first=+range[1],last=range[2]?+range[2]:first;
+  if(first<1||last>30||last<first)throw Error('Номера должны быть от 1 до 30');
+  for(let n=first;n<=last;n++)numbers.add(n);
+ }
+ return [...numbers].sort((a,b)=>a-b);
+}
+async function practiceCatalog(doc,check,progress){
+ let catalog=practiceCatalogs.get(doc);if(catalog)return catalog;
+ catalog=new Map();
+ for(let p=1;p<=doc.numPages;p++){
+  check();
+  if(p===1||p%20===0)progress('Ищу задачи · страница '+p+' из '+doc.numPages);
+  const pg=await doc.getPage(p),[rows,text]=await Promise.all([hdrRows(p),pg.getTextContent()]);
+  check();
+  const candidates=[];
+  for(const heading of numberedHeadings(text.items)){
+   const row=rows.find(row=>Math.abs(row.top-heading.y)<24);
+   candidates.push({p,top:heading.y,number:heading.number,answer:row?.right});
+  }
+  for(const row of rows){
+   const number=answerNumber(row.right);
+   if(number&&!candidates.some(item=>Math.abs(item.top-row.top)<24))candidates.push({p,top:row.top,number,answer:row.right});
+  }
+  for(const item of candidates){
+   const n=+item.number.split('.')[0];
+   if(n<1||n>30)continue;
+   if(!catalog.has(n))catalog.set(n,[]);
+   catalog.get(n).push(item);
+  }
+  if(p%20===0)await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ practiceCatalogs.set(doc,catalog);
+ return catalog;
+}
+function practiceCardBounds(canvas){
+ const w=canvas.width,h=canvas.height;
+ const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+ const contrast=(x,y)=>{
+  const i=(y*w+x)*4,b=(y*w+Math.round(.025*w))*4;
+  return Math.abs(pixels[i]-pixels[b])+Math.abs(pixels[i+1]-pixels[b+1])+Math.abs(pixels[i+2]-pixels[b+2]);
+ };
+ const inside=x=>Math.round(x*w);
+ return detect(canvas).map(([a,b,head])=>{
+  let start=a;
+  const probes=[.28,.45,.54,.67,.76].map(inside);
+  while(start>Math.max(1,a-Math.round(h*.025))&&probes.filter(x=>contrast(x,start-1)>25).length>=3)start--;
+  const middle=Math.min(head-1,start+Math.max(1,Math.round((head-start)*.38)));
+  let left=inside(.045),right=inside(.955);
+  while(left<inside(.24)&&!(contrast(left,middle)>22&&contrast(left+1,middle)>22&&contrast(left+2,middle)>22))left++;
+  while(right>inside(.76)&&!(contrast(right,middle)>22&&contrast(right-1,middle)>22&&contrast(right-2,middle)>22))right--;
+  return {top:Math.max(0,start-.5)/h,bottom:Math.min(h,b+.5)/h,head:head/h,
+   left:left<inside(.24)?Math.max(0,left-.5)/w:.09,right:right>inside(.76)?Math.min(w,right+1.5)/w:.91};
+ });
+}
+async function practiceCard(doc,item,cache,check){
+ if(!cache.has(item.p)){
+  const page=await doc.getPage(item.p),height=page.getViewport({scale:1}).height;
+  const vp=page.getViewport({scale:750/page.getViewport({scale:1}).width}),c=document.createElement('canvas');
+  c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+  try{
+   await page.render({canvasContext:c.getContext('2d',{willReadFrequently:true}),viewport:vp,intent:'print'}).promise;
+   cache.set(item.p,{height,cards:practiceCardBounds(c)});
+  }finally{c.width=c.height=0}
+ }
+ check();
+ const {height,cards}=cache.get(item.p),y=1-item.top/height;
+ const card=cards.find(box=>y>=box.top-.025&&y<=box.head+.03);
+ if(!card)return null;
+ return {...item,card};
+}
+async function encodePracticePage(canvas,ctx){
+ const {width,height}=canvas;
+ if(typeof CompressionStream!=='function')return {width,height,jpeg:canvas.toDataURL('image/jpeg',.98)};
+ const rgba=ctx.getImageData(0,0,width,height).data,rowBytes=width*3+1;
+ let row=0;
+ // PNG Sub predictor, then Deflate. The PDF decoder restores the original RGB pixels.
+ const input=new ReadableStream({pull(controller){
+  if(row===height){controller.close();return}
+  const end=Math.min(height,row+32),bytes=new Uint8Array((end-row)*rowBytes);
+  let dst=0;
+  for(;row<end;row++){
+   bytes[dst++]=1;
+   let r=0,g=0,b=0;
+   const limit=(row+1)*width*4;
+   for(let src=row*width*4;src<limit;src+=4){
+    bytes[dst++]=rgba[src]-r;bytes[dst++]=rgba[src+1]-g;bytes[dst++]=rgba[src+2]-b;
+    r=rgba[src];g=rgba[src+1];b=rgba[src+2];
+   }
+  }
+  controller.enqueue(bytes);
+ }});
+ const compressed=await new Response(input.pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
+ return {width,height,bytes:new Uint8Array(compressed)};
+}
+async function practicePDF(doc,tasks,key=false,check=()=>{}){
+ const pages=[],width=1240,height=1754,margin=key?76:60,gap=28;
+ const pixels=2; // 2480 × 3508 на листе А4, около 300 dpi.
+ let canvas,ctx,y;
+ const finishPage=async()=>{
+  try{pages.push(await encodePracticePage(canvas,ctx))}
+  finally{canvas.width=canvas.height=0}
+ };
+ const addPage=async()=>{
+  if(canvas)await finishPage();
+  check();
+  canvas=document.createElement('canvas');canvas.width=width*pixels;canvas.height=height*pixels;
+  ctx=canvas.getContext('2d',{alpha:false});ctx.scale(pixels,pixels);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.fillStyle='#1f2230';
+  if(key){
+   ctx.font='700 54px system-ui';ctx.fillText('Ответы к пробнику',margin,126);
+   ctx.font='24px system-ui';ctx.fillText('Страница '+(pages.length+1),margin,height-48);
+  }
+  y=key?194:margin;
+ };
+ await addPage();
+ for(const {p,number,card,answer} of tasks){
+  check();
+  if(key){
+   if(y>height-150)await addPage();
+   ctx.font='32px system-ui';ctx.fillText('№ '+number+'  —  '+(answer||'ответ не извлечён'),margin,y);
+   y+=55;continue;
+  }
+  const source=await doc.getPage(p),base=source.getViewport({scale:1});
+  const sourceWidth=base.width*(card.right-card.left),sourceHeight=base.height*(card.bottom-card.top);
+  const scale=Math.min((width-2*margin)/sourceWidth,(height-2*margin)/sourceHeight);
+  const w=Math.round(sourceWidth*scale*pixels),h=Math.round(sourceHeight*scale*pixels);
+  if(y+h/pixels>height-margin&&y>margin)await addPage();
+  const region=document.createElement('canvas'),renderScale=scale*pixels;
+  region.width=w;region.height=h;
+  try{
+   const viewport=source.getViewport({scale:renderScale,offsetX:-base.width*card.left*renderScale,offsetY:-base.height*card.top*renderScale});
+   await source.render({canvasContext:region.getContext('2d',{alpha:false}),viewport,intent:'print'}).promise;
+   check();
+   // Кладём растровый фрагмент на лист пиксель в пиксель, без промежуточного JPEG.
+   ctx.drawImage(region,Math.round((width-w/pixels)/2),y,w/pixels,h/pixels);
+  }finally{region.width=region.height=0}
+  y+=Math.ceil(h/pixels)+gap;
+ }
+ await finishPage();
+ return window.makeBoardPDF(pages);
+}
+$('tpractice').onclick=()=>{
+ if(!pdf){msg('Сначала откройте сборник',4500);return}
+ const doc=pdf;
+ const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+ const overlay=el('div',{className:'dlg'}),box=el('div',{}),status=el('p',{className:'mut',role:'status'});
+ const numbers=el('input',{placeholder:'1–8, 10, 12',autocomplete:'off'});
+ const run=el('button',{className:'pri',textContent:'Собрать пробник'}),close=el('button',{textContent:'Закрыть'});
+ const links=el('div',{className:'row'}),urls=[];
+ const revoke=()=>{urls.splice(0).forEach(url=>URL.revokeObjectURL(url));links.replaceChildren()};
+ const stop=()=>{overlay.remove();revoke()};
+ const check=()=>{if(!overlay.isConnected)throw Error('Остановлено');if(doc!==pdf)throw Error('Сборник сменился. Откройте генератор заново')};
+ const download=(blob,name,title)=>{const href=URL.createObjectURL(blob);urls.push(href);links.append(el('a',{href,download:name,textContent:title}))};
+ close.onclick=stop;overlay.onpointerdown=e=>{if(e.target===overlay)stop()};
+ overlay.append(box);box.append(el('h2',{textContent:'Пробник из сборника'}),
+  el('p',{className:'mut',textContent:'Открыт PDF: '+book+' · страниц: '+doc.numPages}),
+  el('label',{className:'row'},'Номера заданий',numbers),
+  el('p',{className:'mut',textContent:'По одному случайному заданию на номер. Пустое поле — все доступные номера.'}),
+  el('div',{className:'row'},run,close),status,links);
+ document.body.append(overlay);
+ run.onclick=async()=>{
+  revoke();run.disabled=numbers.disabled=true;close.textContent='Остановить';
+  try{
+   const requested=practiceNumbers(numbers.value);
+   const catalog=await practiceCatalog(doc,check,text=>{status.textContent=text}),cache=new Map();
+   const selected=[],missing=[];
+   for(const n of requested||[...catalog.keys()].sort((a,b)=>a-b)){
+    check();status.textContent='Подбираю задания · № '+n;
+    const pool=(catalog.get(n)||[]).slice();let task;
+    while(pool.length&&!task){
+     const [item]=pool.splice(Math.floor(Math.random()*pool.length),1);
+     task=await practiceCard(doc,item,cache,check);
+    }
+    if(!task){missing.push(n);continue}
+    const answer=task.answer?await ansAt(task.answer).catch(()=> ''):'';
+    selected.push({...task,n,answer});
+   }
+   if(!selected.length)throw Error('В открытом PDF не нашлось карточек для выбранных номеров. Выберите другой сборник в панели «Задачи».');
+   status.textContent='Собираю PDF…';
+   const student=await practicePDF(doc,selected,false,check);
+   const answer=selected.some(task=>task.answer)?await practicePDF(doc,selected,true,check):null;
+   check();download(student,missing.length?'Неполный пробник.pdf':'Пробник.pdf',
+    missing.length?'Скачать неполный пробник':'Скачать пробник');
+   if(answer)download(answer,'Ответы к пробнику.pdf','Скачать ответы');
+   status.textContent=missing.length
+    ? 'Собрано '+selected.length+' из '+(selected.length+missing.length)+'. В открытом PDF не нашлось карточек № '+missing.join(', ')+'. Для полного пробника откройте сборник с этими номерами.'
+    : 'Собрано заданий: '+selected.length;
+   run.textContent='Собрать заново';
+  }catch(e){if(overlay.isConnected)status.textContent=e.message}
+  finally{run.disabled=numbers.disabled=false;close.textContent='Закрыть'}
+ };
+};
 // ---------- выгрузка сборника в тренажёр (только владелец): все карточки с ответом → картинка условия, номер, ответ, группа ----------
 async function numAt(p,row,items){ // номер задания: из имени ссылки «ans::4.19», из шапки «Задача 4.19.», иначе по разделу оглавления (как cardInfo)
- const m=typeof row.right==='string'&&row.right.match(/^ans::(\d+)\./);if(m)return{num:+m[1]};
- const tx=items.find(i=>/^(Задача|Аналог|Прототип)\s+\d+\./.test(i.str)&&i.transform[5]<=row.top+8&&i.transform[5]>=row.y-10);
+ const number=answerNumber(row.right)||numberedHeadings(items).find(heading=>heading.y<=row.top+8&&heading.y>=row.y-10)?.number;
+ if(number)return{num:+number.split('.')[0],number};
  const L=await bookLeaves(),lastP=Math.max(0,...L.map(l=>l.p||0));let leafPage=p;
  if(p>lastP+20&&row.left){const pr=await dpos(row.left);if(pr)leafPage=pr.p}
  let li=-1;L.forEach((l,k)=>{if(l.p&&l.p<=leafPage)li=k});
  const ext=li>=0&&/РАЗВ[ЁЕ]РНУТ/i.test(L[li].top),prac=l=>/ПРАКТИЧ/i.test(l.top),hasPr=L.some(prac);
- if(tx)return{num:+tx.str.match(/(\d+)\./)[1],ext};
  if(li>=0&&!prac(L[li]))return{num:L.slice(0,li).filter(l=>!prac(l)).length+(hasPr?6:1),ext};
  return{ext}}
 window.trBook=()=>book;
@@ -1583,7 +1809,7 @@ window.trExport=async(name,exam,prog,stopped,why)=>{ // why — куда зап�
     // карточка целиком, как при «+» на доску: с шапкой и номером задачи, условие не подрезаем
     const pd=2/ch,img=await crop(.09,Math.max(0,c[0]-pd),.91,Math.min(1,c[1]+pd),p);
     if(!img||img.length<2500){skip++;why&&why.push([p,'img',Math.round(row.top)]);continue}
-    buf.push({n:ni.num,a,g,img});n++;why&&why.push([p,'ok',Math.round(row.top),ni.num,a,why.img?img:0]);by[ni.num]=(by[ni.num]||0)+1;
+    buf.push({n:ni.num,number:ni.number,a,g,img});n++;why&&why.push([p,'ok',Math.round(row.top),ni.num,a,why.img?img:0]);by[ni.num]=(by[ni.num]||0)+1;
     if(buf.length>=8)await flush();
    }catch(e){skip++;why&&why.push([p,'err '+(e&&e.message),Math.round(row.top)])}
   }

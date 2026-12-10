@@ -15,6 +15,7 @@ three.module.js
 privacy.html
 consent.html
 pd.js
+pdf-pages.js
 help.pdf
 land-board.jpg
 land-homework.jpg

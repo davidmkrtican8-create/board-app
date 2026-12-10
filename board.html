@@ -78,6 +78,8 @@ body.compact :is(#bar,#tbx) .ib{width:42px;height:42px}body.compact :is(#bar,#tb
 #wrap{flex:1;min-height:0;position:relative;overflow:hidden;border:1px solid var(--bd);border-radius:10px;background:var(--sur)}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 #ovl{position:absolute;left:0;top:0;pointer-events:none}
+#board-motion{position:absolute;inset:0;pointer-events:none}
+#board-motion>*{position:absolute;object-fit:fill}
 #set[hidden]{display:none}
 #st{font-size:12px;color:var(--mut)}
 #ntb[hidden]{display:none}#ntb{padding:3px 8px;border-radius:14px;font-size:13px;white-space:nowrap}#ntc:not(:empty){margin-left:3px;font-weight:700}
@@ -144,6 +146,15 @@ body.focus #main{padding:4px;gap:4px}
 #stkp h4{margin:2px 4px 6px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}#stkp .sg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:8px}
 #stkp .sg button{font-size:24px;line-height:1;padding:5px 0;border:0;background:none;border-radius:8px}#stkp .sg button:hover,#stkp .st button:hover{background:color-mix(in srgb,var(--ac) 12%,transparent)}
 #stkp .st{display:flex;flex-wrap:wrap;gap:6px}#stkp .st button{border:0;background:none;padding:2px;border-radius:8px}#stkp .st canvas{display:block;height:30px}
+#stkp .telegram{border-top:1px solid var(--bd);margin-top:8px;padding:8px 4px 2px}
+#stkp .telegram h4{margin-left:0}#stkp .telegram p{font-size:12px;color:var(--mut);margin:7px 0}
+#stkp .telegram-actions{display:flex;align-items:center;gap:10px;font-size:13px}
+#stkp .telegram-actions a{color:var(--ac)}#stkp .telegram-actions button{padding:3px 7px;font-size:12px}
+#stkp .telegram-list{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#stkp .telegram-card{position:relative;min-width:0}#stkp .telegram-preview{width:100%;height:57px;padding:4px;display:grid;place-items:center}
+#stkp .telegram-preview img{width:100%;height:46px;object-fit:contain}
+#stkp .telegram-remove{position:absolute;top:2px;right:2px;padding:0;width:18px;height:18px;line-height:1;border-radius:50%}
+#stkp .telegram-play{position:absolute;bottom:2px;left:4px;font-size:10px;padding:1px 3px;border-radius:4px;background:var(--panel);pointer-events:none}
 #ersp h4,#lzp h4{margin:2px 6px 4px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 #ersp button,#lzp button{display:flex;align-items:center;gap:10px;text-align:left;border-color:transparent;background:transparent}
 #ersp button:hover,#lzp button:hover{background:color-mix(in srgb,var(--ac) 8%,transparent)}#ersp button.on,#lzp button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}
@@ -178,9 +189,10 @@ body.focus #main{padding:4px;gap:4px}
 #awayb>div.away::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff;flex:none;animation:awp 1.2s ease-in-out infinite}#awayb>div.back{background:#2e7d32}#awayb>div.info{background:var(--panel);color:var(--tx);border:1px solid var(--bd)}
 #awayb button{background:transparent;border:0;color:inherit;font-size:16px;padding:0 4px;line-height:1}
 @keyframes awp{50%{opacity:.25}} /* мигает только точка (дёшево), а не тень всей плашки поверх доски */
-#callctl{display:flex;gap:clamp(4px,calc(var(--tw)*.04),8px);justify-content:center;align-items:center;padding:7px 2px 1px;--cb:clamp(24px,calc((var(--tw) - 28px)/5.3),38px)}
+#callctl{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;padding:7px 2px 1px;--cb:clamp(22px,calc((var(--tw) - 24px)/6),38px)}
 /* окно звонка — ровно по ширине видео: заголовок и кнопки ширину не задают, а подстраиваются (иначе справа пустое поле) */
 #callbox:not(.min) #callctl,#callbox:not(.min) #callhd{width:0;min-width:100%;box-sizing:border-box}#callhd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#cdevices{font-size:15px}.call-devices{display:grid;gap:10px;margin-top:12px}.call-devices label{display:grid;gap:4px}.call-devices select{width:100%;min-width:0}.call-devices small{color:var(--mut)}
 #callctl button{width:var(--cb);height:var(--cb);flex:none;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tx) 8%,var(--panel));border:1px solid var(--bd);color:var(--tx);transition:background .15s,transform .1s}
 #callctl button:hover{transform:scale(1.07)}#callctl button svg{width:calc(var(--cb)*.5);height:calc(var(--cb)*.5)}
 #callctl button.off{background:#d32f2f;border-color:#d32f2f;color:#fff}#callctl #cend{background:#d32f2f;border-color:#d32f2f;color:#fff;width:calc(var(--cb)*1.2);border-radius:19px}
@@ -286,7 +298,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
    <span id="cols" class="keep"></span>
    <i class="sep"></i>
    <button id="undo" class="keep ib" title="Отменить (⌘Z)"></button><button id="redo" class="keep ib" title="Вернуть (⌘⇧Z)"></button>
-   <button id="stkb" class="keep ib" title="Стикеры: смайлики и надписи на доску"></button>
+   <button id="stkb" class="keep ib" title="Стикеры"></button>
    <button id="more" class="keep ib" title="Ещё: картинка, PDF, масштаб, настройки"></button>
   </span>
   <span class="rg keep">
@@ -351,15 +363,17 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
    <p><b>Android:</b> меню браузера ⋮ → «Установить приложение» или «Добавить на главный экран».</p>
   </details>
  </div>
- <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
 </div>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
  if(errN++<5)try{fetch('/api/log',{method:'POST',body:JSON.stringify({m:String(e.message||'').slice(0,300),l:e.lineno,c:e.colno,s:String(e.error&&e.error.stack||'').slice(0,800),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)})}).catch(function(){})}catch(_){}})</script>
 <script src="/pd.js"></script>
+<script src="/pdf-pages.js"></script>
 <script src="/ring.js" async></script>
 <script>
 (function(){
 const cv=document.getElementById('cv'),rg=document.getElementById('ovl'),wrap=document.getElementById('wrap');
+const motionLayer=document.createElement('div');motionLayer.id='board-motion';motionLayer.setAttribute('aria-hidden','true');wrap.insertBefore(motionLayer,rg);
 let ctx=cv.getContext('2d');const rctx=rg.getContext('2d'),mctx=document.createElement('canvas').getContext('2d');
 const room=location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
 const isTeacher=window.self!==window.top;let initDone=false;
@@ -371,6 +385,36 @@ let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eras
 const PEN_KEEP=10*60e3; // стилус писал меньше 10 мин назад — палец только листает; дольше (стилус сел, его убрали) — палец снова пишет
 let lastTap=null,penUpT=-1e9,curPid=null,curPen=false,curT0=0,curX=0,curY=0,curTr=0,viewOnly=false,dark=false,penT=(()=>{try{return +localStorage.getItem('penT')||0}catch(e){return 0}})(),penSeen=Date.now()-penT<PEN_KEEP,myName=null,ptr=null,curTool='pen',lastCur=0,lastCurP=[-9,-9];
 const views={},imgEl={},ptrs=new Map(),cursors={};
+const motionNodes=new Map(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const boardAnimation=src=>typeof src==='string'&&/^\/img\/[a-f0-9]{32}\.(gif|mp4|webm)$/.test(src);
+function syncBoardMotion(){
+ const active=new Set(),s=view.s;
+ if(!document.hidden&&!reducedMotion.matches){
+  for(const [id,g] of Object.entries(images[page]||{})){
+   if(active.size>=12)break;
+   if(!boardAnimation(g.anim)||g.x+g.w<view.x||g.x>view.x+cw/s||g.y+g.h<view.y||g.y>view.y+ch/s)continue;
+   const key=page+'/'+id;active.add(key);
+   let node=motionNodes.get(key);
+   if(!node||node.dataset.src!==g.anim){
+    if(node){node.pause?.();node.remove()}
+    const gif=g.anim.endsWith('.gif');node=document.createElement(gif?'img':'video');
+    node.dataset.src=g.anim;node.style.visibility='hidden';
+    const show=visible=>{node.style.visibility=visible?'visible':'hidden';if(node.isConnected)redraw()};
+    if(gif){node.alt='';node.onload=()=>show(true)}else{
+     node.muted=true;node.defaultMuted=true;node.loop=true;node.autoplay=true;node.playsInline=true;node.preload='auto';
+     node.onplaying=()=>show(true);
+    }
+    node.onerror=()=>show(false);
+    node.src=g.anim;motionNodes.set(key,node);motionLayer.append(node);
+   }
+   node.style.left=(g.x-view.x)*s+'px';node.style.top=(g.y-view.y)*s+'px';
+   node.style.width=g.w*s+'px';node.style.height=g.h*s+'px';
+  }
+ }
+ for(const [key,node] of motionNodes)if(!active.has(key)){node.pause?.();node.remove();motionNodes.delete(key)}
+}
+document.addEventListener('visibilitychange',()=>redraw());
+reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
 const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b})};
@@ -410,7 +454,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const r2=v=>Math.round(v*100)/100;
 
 // ---------- настройки ----------
-const DEF={mic:'',nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
+const DEF={mic:'',speaker:'',nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('bset')||'{}'))}catch(e){}
 const saveS=()=>{try{localStorage.setItem('bset',JSON.stringify(S))}catch(e){}};
@@ -563,6 +607,7 @@ function drawPen(s,col){
 // ---------- готовые фигуры: плоские и объёмные; невидимые рёбра пунктиром ----------
 const SHP={tri:'Треугольник',rtri:'Прямоуг. треугольник',square:'Квадрат',circle:'Круг',para:'Параллело­грамм',trap:'Трапеция',rhomb:'Ромб',hex:'Шести­угольник',
  cube:'Куб',box:'Параллеле­пипед',prism:'Призма',pyr:'Пирамида',tetra:'Тетраэдр',cyl:'Цилиндр',cone:'Конус',sphere:'Шар'};
+const TABLE_ROWS={table:[],motiontable:['S','v','t'],worktable:['A','P','t']},TABLE_COL=.20;
 const RATIO={square:1,circle:1,sphere:1,cube:1,hex:.866}; // эти фигуры сохраняют пропорции
 function shapeGeo(s){
  const p=s.pts,key=p.join(',')+s.s;if(s._g&&s._gk===key)return s._g;
@@ -571,6 +616,11 @@ function shapeGeo(s){
  const ell=(ex,ey,rx,ry,a0,a1,h)=>{const q=[],n=Math.max(8,Math.round(72*(a1-a0)/6.2832));for(let i=0;i<=n;i++){const t=a0+(a1-a0)*i/n;q.push(ex+rx*Math.cos(t),ey+ry*Math.sin(t))}g.push({p:q,h:!!h})};
  const e=Math.min(W*.16,H*.2),PI=Math.PI;
  switch(s.s){
+  case 'table':case 'motiontable':case 'worktable':
+   add([0,0,1,0,1,1,0,1],0,1);
+   for(const x of [TABLE_COL,(1+TABLE_COL)/2])add([x,0,x,1]);
+   for(const y of [1/3,2/3])add([0,y,1,y]);
+   break;
   case 'tri':add([0,1,.5,0,1,1],0,1);break;
   case 'rtri':{add([0,0,0,1,1,1],0,1);const k=Math.min(W,H)*.12;g.push({p:[x0,y0+H-k,x0+k,y0+H-k,x0+k,y0+H],h:false});break}
   case 'square':add([0,0,1,0,1,1,0,1],0,1);break;
@@ -596,6 +646,16 @@ function drawShape(s,col){
  const d=Math.max(4,s.w*2.2);
  ctx.save();ctx.strokeStyle=col;ctx.lineWidth=s.w;ctx.lineCap='round';ctx.lineJoin='round';
  shapeGeo(s).forEach(g=>{const q=g.p;ctx.setLineDash(g.h?[d,d]:[]);ctx.beginPath();ctx.moveTo(q[0],q[1]);for(let i=2;i<q.length;i+=2)ctx.lineTo(q[i],q[i+1]);ctx.stroke()});
+ const labels=TABLE_ROWS[s.s];
+ if(labels&&labels.length){
+  const [x0,y0,x1,y1]=s.pts,x=Math.min(x0,x1),y=Math.min(y0,y1);
+  const w=Math.abs(x1-x0)*TABLE_COL,row=Math.abs(y1-y0)/3;
+  if(w>0&&row>0){
+   ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.font='italic '+Math.min(w*.62,row*.58)+'px '+FONT;
+   labels.forEach((label,i)=>ctx.fillText(label,x+w/2,y+(i+.5)*row));
+  }
+ }
  ctx.restore();
 }
 // обычный ластик: штрих, который вырезает чернила (картинки и задачи под ним не стираются)
@@ -680,27 +740,25 @@ function getImg(id,src){
  if(!imgEl[id]||imgEl[id].s!==src){const e=new Image();e.onload=redraw;e.src=src;imgEl[id]={e:e,s:src}}
  return imgEl[id].e;
 }
-// ручки на картинке: кружки во всех 4 углах — изменить размер (противоположный угол стоит на месте), плашка сверху по центру — перенести
-const handlesOn=id=>tool()==='mv'||id===editImg;
-const coarseQ=window.matchMedia?matchMedia('(pointer:coarse)'):null,HZ=()=>(coarseQ&&coarseQ.matches?34:24)/view.s; // на iPad ручки крупнее — под палец
+// Показываем только уголки выбранной картинки. Вся картинка остаётся доступной для перетаскивания.
+const handlesOn=id=>id===editImg;
+const coarseQ=window.matchMedia?matchMedia('(pointer:coarse)'):null,HZ=()=>(coarseQ&&coarseQ.matches?34:24)/view.s;
 const corners=g=>[['nw',g.x,g.y],['ne',g.x+g.w,g.y],['sw',g.x,g.y+g.h],['se',g.x+g.w,g.y+g.h]];
-const mvHandle=g=>{const s=view.s,w=Math.min(44/s,g.w*.4),h=Math.min(22/s,g.h*.3);return[g.x+g.w/2-w/2,g.y+4/s,w,h]};
 function drawHandles(g){
- const s=view.s,r=HZ()*.32;
- ctx.save();ctx.strokeStyle='rgba(106,63,196,.9)';ctx.lineWidth=2/s;ctx.strokeRect(g.x,g.y,g.w,g.h);
- for(const [,x,y] of corners(g)){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}
- const [mx,my,mw,mh]=mvHandle(g),cx=mx+mw/2,cy=my+mh/2,a=mh*.3;
- ctx.fillStyle='rgba(106,63,196,.92)';ctx.beginPath();if(ctx.roundRect)ctx.roundRect(mx,my,mw,mh,mh/2);else ctx.rect(mx,my,mw,mh);ctx.fill();
- ctx.strokeStyle='#fff';ctx.lineWidth=1.8/s;ctx.lineCap='round';ctx.beginPath();
- ctx.moveTo(cx-a*1.6,cy);ctx.lineTo(cx+a*1.6,cy);ctx.moveTo(cx,cy-a);ctx.lineTo(cx,cy+a);ctx.stroke();
- ctx.restore();
+ const s=view.s,k=Math.min((coarseQ&&coarseQ.matches?8:6)/s,g.w/3,g.h/3);
+ ctx.save();ctx.beginPath();
+ for(const [c,x,y] of corners(g)){
+  ctx.moveTo(x,y+(c[0]==='n'?k:-k));ctx.lineTo(x,y);ctx.lineTo(x+(c[1]==='w'?k:-k),y);
+ }
+ ctx.strokeStyle='#fff';ctx.lineWidth=3.5/s;ctx.stroke();
+ ctx.strokeStyle='#6a3fc4';ctx.lineWidth=1.5/s;ctx.stroke();ctx.restore();
 }
 function handleAt(x,y){
- const ims=images[page]||{},z=HZ()*.75;let f=null;
- for(const id in ims){if(!handlesOn(id))continue;const g=ims[id];
-  for(const [c,cx,cy] of corners(g))if(Math.abs(x-cx)<=z&&Math.abs(y-cy)<=z)f={id:id,type:'size',c:c};
-  if(!f||f.id!==id){const [mx,my,mw,mh]=mvHandle(g);if(x>=mx&&x<=mx+mw&&y>=my&&y<=my+mh)f={id:id,type:'move'}}}
- return f;
+ if(!editImg||viewOnly)return null;
+ const g=(images[page]||{})[editImg];if(!g)return null;
+ const z=Math.min(HZ()*.55,g.w/3,g.h/3);
+ for(const [c,cx,cy] of corners(g))if(Math.abs(x-cx)<=z&&Math.abs(y-cy)<=z)return{id:editImg,type:'size',c};
+ return null;
 }
 // автонаводка: при переносе картинка прилипает к краям и серединам других картинок (и к такому же промежутку, как между соседними),
 // при растягивании — к их краям и ширине; линии-подсказки видны, пока тянете. Alt — тянуть без прилипания
@@ -756,7 +814,7 @@ function placeDone(){ // кнопки рядом с редактируемой �
  if(!rc&&msel)rc=msel.box;
  const dl=$('edel'),cp=$('ecopy'),ro=$('erot'),cr=$('ecrop'),rn=$('ernd'),all=[b,dl,cp,ro,cr,rn];
  if(!rc){all.forEach(x=>x.hidden=true);$('rndp').hidden=true;return}
- const crop=!!(cropM&&g&&cropM.id===editImg),one=!!g&&!viewOnly; // повернуть/обрезать/скруглить — только одну картинку
+ const crop=!!(cropM&&g&&cropM.id===editImg),one=!!g&&!g.anim&&!viewOnly; // повернуть/обрезать/скруглить — только одну картинку
  b.textContent=crop?'✓ Обрезать':'✓ Готово';cr.textContent=crop?'✕ Отмена':'✂ Обрезать';
  b.hidden=false;dl.hidden=viewOnly||crop;cp.hidden=crop;ro.hidden=!one||crop;cr.hidden=!one;rn.hidden=!one||crop;if(rn.hidden)$('rndp').hidden=true;
  const s=view.s;let y=(rc[3]-view.y)*s+8,x=(rc[2]-view.x)*s;x=Math.max(6,Math.min(cw-6,x));
@@ -767,7 +825,7 @@ function placeDone(){ // кнопки рядом с редактируемой �
 function imgPut(pg,id,v){(images[pg]=images[pg]||{})[id]=Object.assign({},v);send({t:'image',page:pg,img:Object.assign({id},v)});if(inkC)inkC.key=null}
 let rotBusy=false;
 async function rotImg(){
- const pg=page,id=editImg,g=id&&(images[pg]||{})[id];if(!g||viewOnly||rotBusy)return;rotBusy=true;
+ const pg=page,id=editImg,g=id&&(images[pg]||{})[id];if(!g||g.anim||viewOnly||rotBusy)return;rotBusy=true;
  try{
   const im=await new Promise((ok,no)=>{const m=new Image();m.onload=()=>ok(m);m.onerror=no;m.src=g.src});
   const W=im.naturalWidth||im.width,H=im.naturalHeight||im.height,sc=Math.min(1,1400/Math.max(W,H)),w=Math.round(W*sc),h=Math.round(H*sc);
@@ -786,7 +844,7 @@ async function rotImg(){
 let cropM=null,imgTap=null;
 function imgDbl(id,e){const nw=performance.now(),t=imgTap;imgTap={id,t:nw,x:e.clientX,y:e.clientY};
  if(t&&t.id===id&&nw-t.t<450&&Math.hypot(e.clientX-t.x,e.clientY-t.y)<16){imgTap=null;return true}return false}
-function cropStart(){const g=editImg&&(images[page]||{})[editImg];if(!g||viewOnly)return;cropM={id:editImg,pg:page,r:[g.x,g.y,g.x+g.w,g.y+g.h]};$('rndp').hidden=true;redraw()}
+function cropStart(){const g=editImg&&(images[page]||{})[editImg];if(!g||g.anim||viewOnly)return;cropM={id:editImg,pg:page,r:[g.x,g.y,g.x+g.w,g.y+g.h]};$('rndp').hidden=true;redraw()}
 function cropCancel(){if(!cropM)return;cropM=null;setCursor();redraw()}
 function cropHit(p){if(!cropM)return null;const [a,b,c,d]=cropM.r,z=HZ()*.7,nx=Math.abs(p[0]-a)<=z,fx=Math.abs(p[0]-c)<=z,ny=Math.abs(p[1]-b)<=z,fy=Math.abs(p[1]-d)<=z,iy=p[1]>b-z&&p[1]<d+z,ix=p[0]>a-z&&p[0]<c+z;
  const v=ny&&ix?'n':fy&&ix?'s':'',h=nx&&iy?'w':fx&&iy?'e':'';if(v||h)return v+h;return p[0]>a&&p[0]<c&&p[1]>b&&p[1]<d?'in':null}
@@ -959,6 +1017,7 @@ function moveFrame(){
  if(outY||outX||k>1.8||performance.now()-mvT>1500){redraw();return} // пролистали за половину запаса (или вбок на 12%) — сразу дорисовываем заранее, чтобы задачи и надписи не появлялись наполовину
  drawPaper(); // под сдвинутым холстом — пустые листы в клетку, а не сиреневая подложка
  cv.style.transformOrigin='0 0';cv.style.transform='translate('+tx+'px,'+ty+'px) scale('+k+')';
+ syncBoardMotion();
  placeDone();drawOverlay();syncPlotPanels();placeSolidBar();sendView();syncVsb();
 }
 // Быстрое перо: пока ведём линию, доска уже нарисована целиком, а линия только растёт — поэтому каждый кадр
@@ -1026,7 +1085,7 @@ function redraw(lo){ // lo===true — изменились только черн
  if(lo===true&&!cv.style.transform&&pf&&pfOk()&&pf.key===pfKey()){penFast();return}
  pf=null;
  if(cv.style.transform)cv.style.transform=''; // холст снова на месте — рисуем по-настоящему
- clampView();const n=totH=totalH(); // n — высота доски: изменилась — готовую картинку записей не дорисовываем, а рисуем заново
+ clampView();syncBoardMotion();const n=totH=totalH(); // n — высота доски: изменилась — готовую картинку записей не дорисовываем, а рисуем заново
  const s=view.s;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=dark?'#12101a':'#e6e2ef';ctx.fillRect(0,0,cv.width,cv.height);
  const ty=(OV-view.y*s)*dpr,ya=view.y-OV/s,yb=view.y+(ch+OV)/s; // видимая часть вместе с запасом
@@ -1042,6 +1101,7 @@ function redraw(lo){ // lo===true — изменились только черн
  // пока что-то двигают — масштабируем попроще: на iPad и слабых ноутбуках «высокое качество» уменьшения большой картинки дорогое на каждый кадр
  const ix0=view.x-20,ix1=view.x+cw/s+20,mvq=moving()||!!(cur&&(cur.mv||cur.gmv||cur.gsz));if(mvq)ctx.imageSmoothingQuality='low';
  for(const id in ims){const g=ims[id],e=getImg(id,g.src);if(g.x>ix1||g.x+g.w<ix0||g.y>yb||g.y+g.h<ya)continue; // загружаем все (без «проявления» при прокрутке), рисуем видимые
+  if(g.anim&&motionNodes.get(page+'/'+id)?.style.visibility==='visible')continue;
   if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e):/^tg/.test(id)&&dark?tgInk(e):e,g.x,g.y,g.w,g.h)} // окружность №13 — цветом чернил темы; tg… — тригонометрическая: в тёмной теме чёрное светлеет
  if(mvq)ctx.imageSmoothingQuality='high';
  const ps=strokes[page]||{},vx0=view.x-60,vx1=view.x+cw/s+60,vy0=ya-60,vy1=yb+60;
@@ -1072,7 +1132,7 @@ function redraw(lo){ // lo===true — изменились только черн
  });
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(L,0,0);ctx.restore();
  ctx.restore();
- for(const id in ims)if(handlesOn(id)&&!(cropM&&cropM.id===id))drawHandles(ims[id]);
+ for(const id in ims)if(handlesOn(id)&&!ims[id].anim&&!(cropM&&cropM.id===id))drawHandles(ims[id]);
  if(cropM)cropDraw();
  if(cur&&cur.mv&&cur.guides&&cur.guides.length)drawGuides(cur.guides);
  if(msel||(cur&&cur.mq)){ // выделение рамкой: выбранная область и рамка, которую сейчас тянут
@@ -1111,6 +1171,11 @@ function redraw(lo){ // lo===true — изменились только черн
 // верхний слой: круглый курсор и курсоры других участников
 function drawOverlay(){
  const c=rctx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,rg.width,rg.height);
+ const selected=(images[page]||{})[editImg];
+ if(selected?.anim){
+  const keep=ctx,s=view.s;ctx=c;c.save();c.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,-view.y*s*dpr);
+  try{drawHandles(selected)}finally{c.restore();ctx=keep}
+ }
  for(const k in live){const L=live[k];if(L.page!==page||!ovLive(L))continue; // чужая линия, пока её пишут
   const keep=ctx,s=view.s;ctx=c;c.save();c.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,-view.y*s*dpr);try{drawStroke(L)}catch(e){}finally{c.restore();ctx=keep}}
  c.setTransform(dpr,0,0,dpr,0,0);
@@ -1223,6 +1288,11 @@ function removePage(id){
 }
 function openPage(id){page=id;cropM=null;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;view=views[id]||(views[id]=defView());renderPages();contUI();redraw();
  const p=pages.filter(x=>x.id===id)[0];$('title').value=p?p.title:''}
+function focusTrainerTask(id){
+ if(page!=='trainer'||!/^tr[0-9a-f]{20}$/.test(id||''))return;
+ const image=(images[page]||{})[id];if(!image)return;
+ view.y=image.y-40-18/view.s;view.x=0;redraw();
+}
 
 // ---------- сообщения от сервера ----------
 const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'imgGone',ids:ids.map(String)},location.origin)}catch(e){}}; // кабинет убирает из черновика домашки аналоги стёртых задач
@@ -1238,10 +1308,10 @@ function onOp(o){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
   if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
- if(o.t==='init'){callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;if(!initDone)hmMark('ld');initDone=true; // ссылка на конкретную доску (из кабинета ученика)
- if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
+ if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);if(first)focusTrainerTask(new URLSearchParams(location.search).get('task'));return}
  if(o.t==='peers'){if(TM.m&&TM.mine)setTimeout(tmrSend,500); // новый участник тоже видит таймер
   peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn||gfP>=0))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP})},400); // новый участник тоже видит снег
  $('st').textContent=peersTxt='Онлайн: '+o.n+(o.who&&o.who.length?' · '+o.who.join(', '):'');if(lead)sendView(true);return}
@@ -1785,7 +1855,7 @@ cv.addEventListener('pointerdown',e=>{
   else{
    const hh=handleAt(p[0],p[1]);
    if(hh){const g2=images[page][hh.id];cur={mv:hh.id,size:hh.type==='size',c:hh.c,dx:p[0]-g2.x,dy:p[1]-g2.y,r:g2.h/g2.w,ax:hh.c&&hh.c[1]==='e'?g2.x:g2.x+g2.w,ay:hh.c&&hh.c[0]==='s'?g2.y:g2.y+g2.h};if(hh.id!==editImg){editImg=hh.id;editStroke=null;redraw()}return}
-   if(inBox([g.x,g.y,g.x+g.w,g.y+g.h],p[0],p[1])){if(!viewOnly&&imgDbl(editImg,e)){cropStart();return}cur={mv:editImg,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};return} // второй щелчок по выделенной картинке — обрезка
+   if(inBox([g.x,g.y,g.x+g.w,g.y+g.h],p[0],p[1])){if(!viewOnly&&!g.anim&&imgDbl(editImg,e)){cropStart();return}cur={mv:editImg,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};return} // второй щелчок по выделенной картинке — обрезка
    editImg=null;redraw();
   }
  }
@@ -1802,7 +1872,7 @@ cv.addEventListener('pointerdown',e=>{
   const sid=strokeAt(p[0],p[1],true);
   if(sid){const sk=strokes[page][sid];editImg=null;editStroke=sid;cur={mvs:sid,sx:p[0],sy:p[1],orig:sk.pts.slice()};redraw();return}
   const iid=imgAt(p[0],p[1]);
-  if(iid){const g=images[page][iid];editStroke=null;if(editImg===iid&&imgDbl(iid,e)){cropStart();return}imgDbl(iid,e);editImg=iid;cur={mv:iid,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};redraw();return}
+  if(iid){const g=images[page][iid];editStroke=null;if(editImg===iid&&!g.anim&&imgDbl(iid,e)){cropStart();return}imgDbl(iid,e);editImg=iid;cur={mv:iid,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};redraw();return}
   if(mvBtn){editImg=null;editStroke=null;redraw();return} // нижняя кнопка стилуса — только хватать картинки и фигуры, рамку выделения не рисуем
   editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]],lp:[p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
@@ -1843,7 +1913,7 @@ cv.addEventListener('pointermove',e=>{
  if(!cur&&cropM&&e.pointerType!=='touch'&&!space){const h=cropHit(pos(e));cv.style.cursor=h?cropCurs[h]:'default';return}
  if(!cur&&editImg&&e.pointerType!=='touch'&&!space){
   const q=pos(e),h2=handleAt(q[0],q[1]),g=(images[page]||{})[editImg],ins=g&&inBox([g.x,g.y,g.x+g.w,g.y+g.h],q[0],q[1]);
-  cv.style.cursor=h2?(h2.type==='move'?'move':(h2.c==='nw'||h2.c==='se'?'nwse-resize':'nesw-resize')):(ins?'move':(S.ring&&ringTools.includes(tool())?ringCur():'crosshair'));
+  cv.style.cursor=h2?(h2.c==='nw'||h2.c==='se'?'nwse-resize':'nesw-resize'):(ins?'grab':tool()==='mv'?'default':S.ring&&ringTools.includes(tool())?ringCur():'crosshair');
  }
  if(!cur)return;
  if(cur.sweep!==undefined){smRoll(cur,pos(e));return}
@@ -2052,13 +2122,13 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.code==='Space'){space=false;setCursor()}});
 
 // ---------- картинки и задачи из сборников ----------
-function placeImage(im,task,gap,fixId,maxW,at,clear,fw){ // fw — доля ширины страницы сборника: узкий кусок не растягиваем на весь лист
+function placeImage(im,task,gap,fixId,maxW,at,clear,fw,media){ // fw — доля ширины страницы сборника: узкий кусок не растягиваем на весь лист
  // clear — прозрачный фон (окружности): без белой подложки, только PNG
  // maxW — ширина на доске (окружности вставляются небольшими); at — {x,y}: куда поставить (несколько фото разом — столбиком)
- let src=null,w=0,h=0;
+ let src=media?.src||null,w=media?.w||0,h=media?.h||0;
  // сжимаем: до 1400 px по длинной стороне, из PNG и JPEG берём тот, что легче (PNG — если он почти не тяжелее: текст чётче).
  // Цель — не больше ~260 КБ на картинку, чтобы и 80 картинок на доске открывались быстро.
- for(const m of [1400,1100,900,700,500,350]){
+ if(!media)for(const m of [1400,1100,900,700,500,350]){
   const sc=Math.min(1,m/Math.max(im.width,im.height));w=Math.round(im.width*sc);h=Math.round(im.height*sc);
   const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');if(!clear){g.fillStyle='#fff';g.fillRect(0,0,w,h)}g.drawImage(im,0,0,w,h);
   const p=c.toDataURL('image/png'),j=clear?p:c.toDataURL('image/jpeg',.86),s=p.length<=j.length*1.3?p:j;
@@ -2079,7 +2149,7 @@ function placeImage(im,task,gap,fixId,maxW,at,clear,fw){ // fw — доля ши
   view.y=y-.06*ch/view.s; // показать новую задачу
  }
  mine.push({page:page,id:iid});redo=[];
- send({t:'image',page:page,img:{id:iid,src:src,x:r2(x),y:r2(y),w:r2(dw),h:r2(dh)}});
+ send({t:'image',page:page,img:{id:iid,src:src,x:r2(x),y:r2(y),w:r2(dw),h:r2(dh),...(media?.anim?{anim:media.anim}:{})}});
  markUnder(iid,[x,y,dw,dh]); // вставили поверх написанного — эти записи остаются на листе, когда картинку двигают
  editImg=iid;redraw(); // сразу режим правки: можно подвинуть и изменить размер
  return{x,y,w:dw,h:dh};
@@ -2116,7 +2186,12 @@ window.addEventListener('message',e=>{
   if(u.origin!==location.origin)return;
   if(u.pathname!=='/b/'+room||u.searchParams.get('u')){location.href=u.href;return} // другая доска (группа) — обычный переход
   closeCab();const hp=(u.hash.match(/^#p=([\w-]+)$/)||[])[1];
-  if(hp){let n=0;const tr=()=>{if(pages.some(p=>p.id===hp)){openPage(hp);history.replaceState(null,'','#p='+hp)}else if(n++<40)setTimeout(tr,100)};tr()} // доска домашки могла только что появиться
+  if(hp){
+   const task=u.searchParams.get('task');let n=0;
+   const tr=()=>{if(pages.some(p=>p.id===hp)&&(!task||(images[hp]||{})[task])){openPage(hp);focusTrainerTask(task);history.replaceState(null,'',task?u.pathname+u.search+u.hash:'#p='+hp)}
+    else if(n++<40)setTimeout(tr,100);else if(pages.some(p=>p.id===hp))openPage(hp)};
+   tr(); // доска или условие могли только что появиться
+  }
   return}
  if(d.t!=='task'||typeof d.src!=='string'||!/^data:image\/(png|jpeg);base64,/.test(d.src))return;
  if(imgFull())return;
@@ -2353,28 +2428,6 @@ async function insertAxes(){
 }
 
 // ---------- PDF: конспекты на случай потери данных ----------
-function makePDF(jpegs){
- const enc=new TextEncoder(),chunks=[],offs=[];let len=0;
- const push=u=>{chunks.push(u);len+=u.length},str=s=>push(enc.encode(s));
- str('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
- const obj=(id,fn)=>{offs[id]=len;str(id+' 0 obj\n');fn();str('\nendobj\n')};
- const N=jpegs.length;
- obj(1,()=>str('<< /Type /Catalog /Pages 2 0 R >>'));
- obj(2,()=>str('<< /Type /Pages /Kids ['+jpegs.map((_,i)=>(3+3*i)+' 0 R').join(' ')+'] /Count '+N+' >>'));
- jpegs.forEach((d,i)=>{
-  const pid=3+3*i,cid=4+3*i,iid=5+3*i,bin=atob(d.split(',')[1]),bytes=new Uint8Array(bin.length);
-  for(let j=0;j<bin.length;j++)bytes[j]=bin.charCodeAt(j);
-  obj(pid,()=>str('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 '+iid+' 0 R >> >> /Contents '+cid+' 0 R >>'));
-  const cs='q 595 0 0 842 0 0 cm /Im0 Do Q';
-  obj(cid,()=>str('<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream'));
-  obj(iid,()=>{str('<< /Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n');push(bytes);str('\nendstream')});
- });
- const xref=len,total=3*N+3;
- str('xref\n0 '+total+'\n0000000000 65535 f \n');
- for(let id=1;id<total;id++)str(String(offs[id]).padStart(10,'0')+' 00000 n \n');
- str('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
- return new Blob(chunks,{type:'application/pdf'});
-}
 async function exportPDF(all){
  const {blob,fname}=await buildPDF(all);
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();
@@ -2425,7 +2478,7 @@ async function buildPDF(all,only){ // only — одна доска по id, бе
    }
   }
  }finally{ctx=keepCtx;dark=keepDark}
- const blob=makePDF(jpegs);
+ const blob=window.makeBoardPDF(jpegs);
  const title=(pages.find(p=>p.id===(only||page))||{}).title||'доска';
  const fname=((myName?myName+' — ':'')+(all?'все доски':title)).replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
  if(!only)$('st').textContent='';redraw();
@@ -2783,6 +2836,77 @@ function talkTick(){
 function talkSet(id,on){const t=document.getElementById(id);if(!t)return;const n=performance.now();if(on)t._tk=n;t.classList.toggle('talk',!!t._tk&&n-t._tk<350)} // держим рамку 0,35 с — не мигает между словами
 setInterval(talkTick,120);
 const call={on:false,stream:null,ice:null,peers:new Map(),others:new Map(),mic:true,cam:false};
+const callOutputs=new WeakMap();
+const setCallSink=async(target,id)=>{
+ if(typeof target.setSinkId==='function'&&target.sinkId!==(id||''))await target.setSinkId(id||'');
+};
+function callSpeakerTarget(context){
+ if(typeof context.setSinkId==='function'){
+  if(S.speaker&&!callOutputs.has(context)){
+   callOutputs.set(context,{});
+   setCallSink(context,S.speaker).catch(()=>{});
+  }
+  return context.destination;
+ }
+ if(typeof HTMLMediaElement.prototype.setSinkId!=='function')return context.destination;
+ let route=callOutputs.get(context);
+ if(!route&&!S.speaker)return context.destination;
+ if(!route){
+  const destination=context.createMediaStreamDestination(),player=new Audio();
+  player.srcObject=destination.stream;route={destination,player};callOutputs.set(context,route);
+  setCallSink(player,S.speaker).catch(()=>{});
+ }
+ if(route.player.paused)route.player.play().catch(()=>{});
+ return route.destination;
+}
+async function selectCallSpeaker(id){
+ const old=S.speaker;S.speaker=id;
+ const contexts=[call.ac,AU.ctx].filter(Boolean);
+ const targets=[...document.querySelectorAll('#tiles audio')];
+ for(const context of contexts){
+  callSpeakerTarget(context);
+  targets.push(callOutputs.get(context)?.player||context);
+ }
+ const results=await Promise.allSettled(targets.map(target=>setCallSink(target,id)));
+ if(results.some(result=>result.status==='rejected')){
+  S.speaker=old;await Promise.allSettled(targets.map(target=>setCallSink(target,old)));
+  note('Не получилось выбрать это устройство вывода','',4000,'speaker');return;
+ }
+ saveS();
+ document.querySelectorAll('#tiles .tile').forEach(tile=>{if(tile._g)volOff(tile);volApply(tile)});
+}
+async function callDevices(){
+ const media=navigator.mediaDevices;
+ const body=document.createElement('div');body.className='call-devices';
+ const input=document.createElement('select'),output=document.createElement('select');
+ const label=(title,field)=>{const label=document.createElement('label');label.append(title,field);body.append(label)};
+ label('Микрофон',input);label('Динамики или наушники',output);
+ const canChooseOutput=typeof HTMLMediaElement.prototype.setSinkId==='function';
+ const outputHelp=document.createElement('small');body.append(outputHelp);
+ outputHelp.textContent=canChooseOutput?'':'В этом браузере устройство вывода выбирается в настройках системы.';
+ output.disabled=!canChooseOutput;
+ const fill=(select,devices,kind,selected,caption)=>{
+  const list=devices.filter(d=>d.kind===kind&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications');
+  select.replaceChildren(new Option('Как в системе',''),...list.map((d,i)=>new Option(d.label||caption+' '+(i+1),d.deviceId)));
+  if(selected&&!list.some(d=>d.deviceId===selected))select.add(new Option('Ранее выбранное устройство',selected));
+  select.value=selected;
+ };
+ let devices=[];try{devices=await media.enumerateDevices()}catch(e){}
+ fill(input,devices,'audioinput',S.mic,'Микрофон');
+ fill(output,devices,'audiooutput',S.speaker,'Устройство вывода');
+ if(canChooseOutput&&typeof media?.selectAudioOutput==='function'){
+  const grant=document.createElement('button');grant.type='button';grant.textContent='Выбрать другое устройство вывода';
+  grant.onclick=async()=>{try{
+   const device=await media.selectAudioOutput();
+   if(![...output.options].some(option=>option.value===device.deviceId))output.add(new Option(device.label,device.deviceId));
+   output.value=device.deviceId;
+  }catch(e){if(e.name!=='NotAllowedError')outputHelp.textContent='Не удалось открыть список устройств.'}};
+  body.append(grant);
+ }
+ if(!await modal('Устройства звука',{body,ok:'Применить'}))return;
+ if(output.value!==S.speaker)await selectCallSpeaker(output.value);
+ if(input.value!==S.mic&&await micSwitch(input.value)){S.mic=input.value;saveS();micList()}
+}
 const myLabel=()=>isTeacher?'Преподаватель':(myName||'Ученик');
 const sig=(to,kind,data)=>send({t:'rtc',kind:kind,to:to,data:data});
 function callUI(){
@@ -2832,7 +2956,7 @@ function tile(id,label,stream,me){
  if(!t){t=document.createElement('div');t.id='tile-'+id;t.className='tile'+(me?' me':'');
   const v=document.createElement('video');v.autoplay=true;v.playsInline=true;v.muted=true;
   const nm=document.createElement('span');nm.className='nm';const av=document.createElement('div');av.className='av';const mu=document.createElement('span');mu.className='mu';mu.textContent='🔇';mu.title='Микрофон выключен';mu.hidden=true;t.append(av,v,nm,mu); // без камеры — кружок с первой буквой имени
-  if(!me){const a=document.createElement('audio');a.autoplay=true;t.appendChild(a);volUI(t,label)}
+  if(!me){const a=document.createElement('audio');a.autoplay=true;t.appendChild(a);setCallSink(a,S.speaker).catch(()=>{});volUI(t,label)}
   $('tiles').appendChild(t)}
  t.querySelector('.nm').textContent=label;t.querySelector('.av').textContent=(String(label).trim()[0]||'?');
  const st=me?{mic:call.mic}:(call.st&&call.st[id])||{};t.querySelector('.mu').hidden=st.mic!==false;
@@ -2875,7 +2999,7 @@ function volApply(t){
   if(ac.state!=='running'){ // усилитель ещё не запущен (браузер ждёт нажатия) — пока играем как обычно, запустится — включим
    ac.resume().catch(()=>{});ac.onstatechange=()=>{if(ac.state==='running')document.querySelectorAll('.tile').forEach(volApply)};
    volOff(t);a.volume=Math.min(1,v);return}
-  if(!t._g||t._gt!==tr.id){volOff(t);t._src=ac.createMediaStreamSource(new MediaStream([tr]));t._g=ac.createGain();t._src.connect(t._g);t._g.connect(ac.destination);t._gt=tr.id}
+  if(!t._g||t._gt!==tr.id){volOff(t);t._src=ac.createMediaStreamSource(new MediaStream([tr]));t._g=ac.createGain();t._src.connect(t._g);t._g.connect(callSpeakerTarget(ac));t._gt=tr.id}
   t._g.gain.value=v;a.muted=true;a.volume=1; // плеер молчит, но продолжает работать — иначе звук не дойдёт до усилителя
  }catch(e){volOff(t);a.volume=Math.min(1,v)}
 }
@@ -2900,6 +3024,7 @@ function peer(id){
   if(st==='failed')callDiag(id,p,'не соединилось');
   if(st==='connected'){p.disconnectedAt=0;p.connectedAt=Date.now();p.wasConnected=true;audioPrio(pc)}
   else{p.disconnectedAt=p.disconnectedAt||Date.now();p.connectedAt=0;p.goodSince=0;p.lastAudioAt=0;p.bad=0;p.q=null}
+  if(st==='failed'&&p.wasConnected)callRecoveryTick(id,p,Date.now());
   callUI()};
  tile(id,call.others.get(id)||'Участник',null);callUI();
  return p;
@@ -2998,7 +3123,7 @@ function auIn(o){ // кусочек звука от собеседника
  const P=AU.play[o.from]||(AU.play[o.from]={t:0,sources:new Set()}),now=ac.currentTime;
  if(P.t<now+.03||P.t>now+1)P.t=now+.25; // запас 0,25 с на неровную доставку; отстали больше чем на секунду — догоняем
  const bs=ac.createBufferSource(),g=ac.createGain(),t=document.getElementById('tile-'+o.from);g.gain.value=t&&t._vol!=null?t._vol/100:1;
- bs.buffer=ab;bs.connect(g);g.connect(ac.destination);P.sources.add(bs);
+ bs.buffer=ab;bs.connect(g);g.connect(callSpeakerTarget(ac));P.sources.add(bs);
  bs.onended=()=>{P.sources.delete(bs);bs.disconnect();g.disconnect()};
  bs.start(P.t);P.t+=ab.duration;
  let e2=0;for(let i=0;i<ch.length;i++)e2+=ch[i]*ch[i];const lv=Math.sqrt(e2/ch.length)*g.gain.value;
@@ -3041,6 +3166,7 @@ function callAudioReady(p,now){
 }
 function callAudioInterrupted(p,now){
  const state=p.pc.connectionState;
+ if(state==='failed'&&p.wasConnected)return true;
  if(state!=='connected')return p.wasConnected?now-(p.disconnectedAt||now)>=3500:now-p.t0>=6000;
  const status=call.st&&call.st[p.id];
  if(status&&status.mic===false)return false;
@@ -3173,13 +3299,13 @@ function btWarn(label,inCall){const w=$('micw'),bt=BT.test(label||'');w.hidden=!
 // Если сверху добавить шумодав браузера, «изоляцию голоса», автогромкость и наш фильтр — голос становится «как из банки».
 // Поэтому для таких микрофонов оставляем только подавление эха, остальное выключаем (как делает Zoom).
 const procA=bt=>bt?{echoCancellation:true,noiseSuppression:false,autoGainControl:false,voiceIsolation:false}:{echoCancellation:true,noiseSuppression:nrMode()!=='off',autoGainControl:true,voiceIsolation:nrMode()==='strong'};
-async function micGet(){
+async function micGet(device=S.mic,allowDefault=true){
  const gum=(id,a)=>navigator.mediaDevices.getUserMedia({audio:Object.assign(id?{deviceId:{exact:id}}:{},a),video:false});
  let ms=null;
- if(S.mic)try{ms=await gum(S.mic,procA(false))}catch(e){} // выбранного микрофона нет (отключили) — берём системный
+ if(device)try{ms=await gum(device,procA(false))}catch(e){if(!allowDefault)throw e} // при новом звонке доступен системный микрофон
  if(!ms)ms=await gum(null,procA(false));
- const tr=ms.getAudioTracks()[0];call.bt=BT.test(tr&&tr.label||'');
- if(call.bt){ // открываем тот же микрофон заново, уже без лишней обработки
+ const tr=ms.getAudioTracks()[0];
+ if(BT.test(tr&&tr.label||'')){ // открываем тот же микрофон заново, уже без лишней обработки
   const id=tr.getSettings&&tr.getSettings().deviceId;
   try{const m2=await gum(id,procA(true));tr.stop();ms=m2}catch(e){try{await tr.applyConstraints(procA(true))}catch(_){}}
  }
@@ -3191,9 +3317,37 @@ async function micList(){const sel=$('mics');if(!navigator.mediaDevices||!naviga
  sel.value=L.some(d=>d.deviceId===S.mic)?S.mic:'';
  const curL=call.raw?call.raw.label:(L.find(d=>d.deviceId===S.mic)||{}).label;btWarn(curL||'',false);
  if(!L.some(d=>d.label))sel.title='Названия микрофонов видны после первого звонка (браузер спросит разрешение)'}
-async function micSwitch(){ // поменяли микрофон посреди звонка — без переподключения
- if(!call.on||!call.raw)return;
- try{const ms=await micGet(),old=call.raw;call.raw=ms.getAudioTracks()[0];await micMode();try{old.stop()}catch(e){}btWarn(call.raw.label,true)}catch(e){note('Не получилось включить этот микрофон','',4000,'mic')}}
+async function micSwitch(device=S.mic){ // поменяли микрофон посреди звонка — без переподключения
+ if(!call.on)return true;
+ if(call.mtry)return false;
+ const stream=call.stream,old=call.raw,oldFilter=call.flt,prev=stream.getAudioTracks()[0]||null;
+ let raw=null,filter=null,committed=false;
+ call.mtry=1;
+ try{
+  raw=(await micGet(device,false)).getAudioTracks()[0];
+  if(!call.on||call.stream!==stream)return false;
+  const bt=BT.test(raw.label||'');
+  filter=nrMode()==='strong'&&!bt?micFilter(raw):null;
+  const track=filter?filter.track:raw;
+  track.enabled=old?call.mic:true;
+  if(prev)stream.removeTrack(prev);stream.addTrack(track);
+  const senders=[...call.peers.values()].map(peer=>aSnd(peer.pc)).filter(Boolean);
+  const results=await Promise.allSettled(senders.map(sender=>sender.replaceTrack(track)));
+  if(!call.on||call.stream!==stream)return false;
+  if(results.some(result=>result.status==='rejected')){
+   stream.removeTrack(track);if(prev)stream.addTrack(prev);
+   await Promise.allSettled([...call.peers.values()].map(peer=>aSnd(peer.pc)).filter(Boolean)
+    .filter(sender=>sender.track===track).map(sender=>sender.replaceTrack(prev)));
+   throw Error('Не удалось переключить дорожку');
+  }
+  call.raw=raw;call.flt=filter;call.bt=bt;call.mic=track.enabled;call.nomic=null;committed=true;
+  if(oldFilter)oldFilter.close();if(old)old.stop();
+  if(AU.on.size){auCap(false);auCap(true)}
+  btWarn(raw.label,true);tile('me','Вы',stream,true);callUI();callSt();
+  return true;
+ }catch(e){note('Не получилось включить этот микрофон','',4000,'mic');return false}
+ finally{if(!committed){if(filter)filter.close();if(raw)raw.stop()}call.mtry=0}
+}
 if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{if(!$('set').hidden)micList()});
 async function micMode(){ // применить выбранный режим (и посреди звонка — без переподключения)
  if(!call.on||!call.raw)return;
@@ -3202,7 +3356,7 @@ async function micMode(){ // применить выбранный режим (�
  const tr=call.flt?call.flt.track:call.raw,prev=call.stream.getAudioTracks()[0];
  tr.enabled=call.mic;
  if(prev!==tr){call.peers.forEach(p=>{const sn=aSnd(p.pc);if(sn)sn.replaceTrack(tr).catch(()=>{})});
-  if(prev)call.stream.removeTrack(prev);call.stream.addTrack(tr)}
+  if(prev)call.stream.removeTrack(prev);call.stream.addTrack(tr);if(AU.on.size){auCap(false);auCap(true)}}
  if(old)old.close();
 }
 async function callStart(){
@@ -3211,11 +3365,12 @@ async function callStart(){
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC()}catch(e){} // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
   let ms=null,merr=null;try{ms=await micGet()}catch(e){merr=e} // voiceIsolation — «Изоляция голоса», где браузер её умеет
-  if(ms){call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
+  if(ms){call.raw=ms.getAudioTracks()[0];call.bt=BT.test(call.raw.label||'');btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
    call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);call.nomic=null}
   else{call.raw=call.flt=null;call.stream=new MediaStream();call.nomic=await micWhy(merr)} // микрофон не дали — всё равно входим: собеседников слышно, а микрофон подключится, когда появится доступ
   try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
   auWarm(); // запасной звук через доску: готовим проигрыватель, пока есть нажатие (иначе iPad не даст звук)
+  if(AU.ctx)callSpeakerTarget(AU.ctx);
   call.on=true;call.mic=!!call.raw;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
   tile('me','Вы',call.stream,true);
   sig(null,'hello',{label:myLabel()});
@@ -3267,7 +3422,7 @@ const aSnd=pc=>{const t=pc.getTransceivers?pc.getTransceivers().find(x=>x.receiv
 async function micAttach(quiet){ // подключить микрофон к уже идущему звонку (без переподключения)
  if(!call.on||call.raw||call.mtry)return;call.mtry=1;
  try{const ms=await micGet();if(!call.on||call.raw){ms.getTracks().forEach(t=>t.stop());return}
-  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
+  call.raw=ms.getAudioTracks()[0];call.bt=BT.test(call.raw.label||'');btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
   const tr=call.flt?call.flt.track:call.raw;call.stream.addTrack(tr);call.mic=true;
   call.peers.forEach(p=>{const sn=aSnd(p.pc);if(sn)sn.replaceTrack(tr).catch(()=>{});else try{p.pc.addTrack(tr,call.stream)}catch(e){}});
  if(AU.on.size){auCap(false);auCap(true)}
@@ -3302,6 +3457,7 @@ const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call
 $('micb').onclick=()=>{if(call.on&&!call.raw){micAttach(false);return} // микрофона нет — пробуем включить (браузер спросит разрешение)
  call.mic=!call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
+$('cdevices').onclick=callDevices;
 $('cfix').onclick=()=>{if(!call.on)return;const now=Date.now();let started=false;
  for(const p of call.peers.values())if(restartCallPath(p,now)){started=true;callDiag(p.id,p,'кнопка ↻')}
  if(started)note('Проверяю соединение…','',2500,'cfix')};
@@ -3369,11 +3525,59 @@ function stkText(t,col,h){ // надпись-плашка
  g.font=F;g.fillStyle=col;g.beginPath();if(g.roundRect)g.roundRect(4,4,w,h,h*.32);else g.rect(4,4,w,h);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(t,4+w/2,4+h/2+f*.04);return c}
 function stkEmoji(e){const c=document.createElement('canvas');c.width=c.height=240;const g=c.getContext('2d');g.font='200px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,120,132);return c}
 function stkPut(c,w){if(viewOnly||!page){note('Сейчас доска только для просмотра','',2500,'stk');return}if(imgFull())return;$('stkp').hidden=true;placeImage(c,false,0,null,Math.min(w/view.s,PW*.2),null,true)}
+let stickerRequest=0;
+const stickerPoster=src=>typeof src==='string'&&/^\/img\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(src);
+function loadTelegramStickers(remove){
+ const panel=$('stkp').querySelector('.telegram');if(!panel)return;
+ const request=++stickerRequest,info=panel.querySelector('p');info.textContent=remove?'Удаляем…':'Загрузка…';
+ panel.querySelectorAll('button').forEach(b=>b.disabled=true);
+ parent.postMessage({t:'telegram-stickers',request,remove},location.origin);
+ setTimeout(()=>{
+  if(request!==stickerRequest||info.textContent!==(remove?'Удаляем…':'Загрузка…'))return;
+  info.textContent='Не удалось загрузить список. Нажмите «Обновить».';
+  panel.querySelectorAll('button').forEach(b=>b.disabled=false);
+ },8000);
+}
+addEventListener('message',e=>{
+ const data=e.data;
+ if(!isTeacher||e.origin!==location.origin||e.source!==parent||data?.t!=='telegram-sticker-list'||data.request!==stickerRequest)return;
+ const panel=$('stkp').querySelector('.telegram');if(!panel)return;
+ const info=panel.querySelector('p'),link=panel.querySelector('a'),list=panel.querySelector('.telegram-list');
+ panel.querySelectorAll('button').forEach(b=>b.disabled=false);
+ if(data.error){info.textContent='Не удалось обновить список. Попробуйте ещё раз.';return}
+ link.hidden=!(typeof data.link==='string'&&/^https:\/\/t\.me\/[\w]+\?start=[\w-]+$/.test(data.link));
+ if(!link.hidden)link.href=data.link;else link.removeAttribute('href');
+ info.textContent=link.hidden?'Бот Telegram пока не настроен.':data.connected
+  ?'Пришлите боту стикер или GIF и нажмите «Обновить».'
+  :'Откройте бота, нажмите «Запустить» и пришлите стикер или GIF.';
+ list.replaceChildren();
+ for(const item of Array.isArray(data.items)?data.items:[]){
+  if(!stickerPoster(item?.src)||!Number.isFinite(item.w)||!Number.isFinite(item.h)||item.w<1||item.h<1)continue;
+  const card=document.createElement('div'),put=document.createElement('button'),del=document.createElement('button'),img=document.createElement('img');
+  const anim=boardAnimation(item.anim)?item.anim:null,kind=item.kind==='gif'?'GIF':'стикер';
+  card.className='telegram-card';put.className='telegram-preview';put.title=put.ariaLabel='Вставить '+kind;
+  img.src=item.src;img.alt='';img.loading='lazy';put.append(img);
+  if(anim){const play=document.createElement('span');play.className='telegram-play';play.textContent='▶';play.setAttribute('aria-hidden','true');put.append(play)}
+  put.onclick=()=>{
+   if(viewOnly||!page||imgFull())return;
+   $('stkp').hidden=true;placeImage(null,false,0,null,Math.min(130/view.s,PW*.25),null,true,null,{...item,anim});
+  };
+  del.className='telegram-remove';del.textContent='×';del.title=del.ariaLabel='Убрать из подборки';
+  del.onclick=async()=>{if(await modal('Убрать из подборки? На досках файл сохранится.',{ok:'Убрать'}))loadTelegramStickers(item.id)};
+  card.append(put,del);list.append(card);
+ }
+});
 $('stkb').onclick=()=>{const m=$('stkp');if(!m.hidden){m.hidden=true;return}
  if(!m.firstChild){m.innerHTML='<h4>Смайлики</h4><div class="sg"></div><h4>Надписи</h4><div class="st"></div>';
   const sg=m.querySelector('.sg'),st=m.querySelector('.st');
   for(const e of STKE){const b=document.createElement('button');b.textContent=e;b.onclick=()=>stkPut(stkEmoji(e),70);sg.append(b)}
-  for(const [t,col] of STKT){const b=document.createElement('button'),cc=stkText(t,col,60);const v=stkText(t,col,30);b.append(v);b.title=t;b.onclick=()=>stkPut(cc,cc.width*.9);st.append(b)}}
+  for(const [t,col] of STKT){const b=document.createElement('button'),cc=stkText(t,col,60);const v=stkText(t,col,30);b.append(v);b.title=t;b.onclick=()=>stkPut(cc,cc.width*.9);st.append(b)}
+  if(isTeacher){
+   const panel=document.createElement('section');panel.className='telegram';
+   panel.innerHTML='<h4>Из Telegram</h4><div class="telegram-actions"><a target="_blank" rel="noopener" hidden>Открыть бота</a><button type="button">Обновить</button></div><p role="status"></p><div class="telegram-list"></div>';
+   panel.querySelector('button').onclick=()=>loadTelegramStickers();m.prepend(panel);
+  }}
+ if(isTeacher)loadTelegramStickers();
  m.hidden=false;const b=$('stkb');m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft-m.offsetWidth/2,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)};
 $('lzb').onclick=()=>{const m=$('lzp');if(!m.hidden){m.hidden=true;return}
  m.innerHTML='<h4>Указка</h4>';
@@ -3753,6 +3957,7 @@ function updTools(){
  document.querySelectorAll('#shp .it').forEach(b=>b.classList.toggle('on',b.dataset.v===t));
 }
 const SHAPE_MENU=[
+ ['Таблицы 3×3',[['sh:table','Пустая'],['sh:motiontable','На движение'],['sh:worktable','На работу']]],
  ['Линии',[['line','Линия'],['dline','Пунктир'],['arrow','Стрелка']]],
  ['Плоские фигуры',[['rect','Прямо­угольник'],['sh:square',SHP.square],['sh:circle',SHP.circle],['ellipse','Эллипс'],['sh:tri',SHP.tri],['sh:rtri',SHP.rtri],['sh:para',SHP.para],['sh:trap',SHP.trap],['sh:rhomb',SHP.rhomb],['sh:hex',SHP.hex]]],
  ['Объёмные — можно вращать',[['3d:cube',SOLID_NAMES.cube],['3d:box',SOLID_NAMES.box],['3d:prism',SOLID_NAMES.prism],['3d:pyr',SOLID_NAMES.pyr],['3d:tetra',SOLID_NAMES.tetra],['3d:cyl',SOLID_NAMES.cyl],['3d:cone',SOLID_NAMES.cone],['3d:sphere',SOLID_NAMES.sphere]]],
@@ -4030,7 +4235,7 @@ if(isTeacher){$('ctimel').hidden=false;$('ctime').checked=S.ctime!==false;$('cti
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
 if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
 $('nrs').value=S.nr;$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
-$('mics').onchange=()=>{S.mic=$('mics').value;saveS();micSwitch();micList()};
+$('mics').onchange=async()=>{const id=$('mics').value;if(await micSwitch(id)){S.mic=id;saveS()}micList()};
 $('bgs').value=S.bg;$('bgs').onchange=()=>{bg=$('bgs').value;S.bg=bg;saveS();redraw()};
 function setView(v){viewOnly=v;$('vbadge').hidden=!v;closeText();editImg=null;editStroke=null;setCursor();redraw()}
 $('vbadge').onclick=()=>setView(false);

@@ -39,14 +39,14 @@ function fixture(t, options = {}) {
   };
   const context = vm.createContext({
     require(name) {
-      if (name === 'http' || name === 'https') return transport;
+      if (name === 'http' || name === 'https') return name === 'https' && options.https ? { ...transport, ...options.https } : transport;
       if (name === 'tls' && options.tls) return options.tls;
       if (name === 'fs' && options.fs) return options.fs;
       return require(name);
     },
     __dirname: root, Buffer, URL, console: options.console || console,
     process: { env: { DATA_DIR: data, ADMIN_KEY: 'test-only-password', ...options.env }, pid: process.pid, on() {}, exit() { throw Error('Unexpected server exit'); } },
-    setInterval() {}, setTimeout() {}, clearTimeout() {}, clearInterval() {}
+    setInterval() {}, setTimeout() {}, clearTimeout() {}, clearInterval() {}, setImmediate() {}
   });
   vm.runInContext(source + '\nglobalThis.testApi = { room, mailConfig: () => MAIL, pendingEmail: () => owner() && recOf(owner()).emailPend, resetCount: () => resets.size };', context, { filename: 'server.js', timeout: 5000 });
   return {

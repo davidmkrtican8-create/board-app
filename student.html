@@ -307,12 +307,14 @@ async function trCall(o){
  if(!j){toast('Нет связи с сервером, попробуйте ещё раз',3500);return null}
  if(j.error){toast(j.error,3500);return null}return j}
 let TS=null;
+function trBoardUrl(page,image){return '/b/'+sid+'?own=1'+(image?'&task='+encodeURIComponent(image):'')+'#p='+encodeURIComponent(page)}
 async function trOpen(){const j=await trCall();if(!j)return;TS=j;trHome()}
 function trHome(){
  open=null;$('home').hidden=true;const w=$('hw');w.hidden=false;w.innerHTML='';
  w.append(el('button',{className:'back',textContent:'← Кабинет',onclick:()=>{home();scrollTo(0,0)}}));
  w.append(el('header',null,el('h1',{textContent:'🎯 Тренажёр '+(TS.exam==='oge'?'ОГЭ':'ЕГЭ')})));
  w.append(el('p',{className:'mut',textContent:'Выбери номер — получишь случайную задачу. Реши '+TS.goal+' подряд без ошибок, и номер освоен! Ошибся — будет ещё одна попытка.'}));
+ if(TS.board)w.append(el('div',{className:'actions'},el('button',{textContent:'Открыть доску тренажёра',onclick:()=>go(trBoardUrl(TS.board))})));
  if(TS.errs)w.append(el('button',{className:'errbtn',onclick:()=>trTask({err:true})},el('b',{textContent:'🔁 Работа над ошибками · '+TS.errs}),el('div',{className:'mut',style:'font-weight:500;font-size:13px',textContent:'Реши похожую задачу — и ошибка исправлена'+(TS.fixed?' · уже исправлено: '+TS.fixed:'')})));
  if(!TS.nums.length){w.append(el('div',{className:'empty',textContent:'Задачи скоро появятся 🙂'}));return}
  const g=el('div',{className:'tiles'});
@@ -325,10 +327,22 @@ async function trTask(o){
  const cur=TS.nums.find(x=>x.n===t.n)||{streak:0};
  w.append(el('button',{className:'back',textContent:'← К номерам',onclick:async()=>{const s=await trCall();if(s)TS=s;trHome()}}));
  const chipS=el('span',{className:'chip',textContent:'серия '+cur.streak+'/'+TS.goal});
- w.append(el('header',null,el('h1',{textContent:t.err?'🔁 Работа над ошибками':'Задание №'+t.n}),t.err?el('span',{className:'chip',textContent:'№'+t.n}):chipS));
+ w.append(el('header',null,el('h1',{textContent:t.err?'🔁 Работа над ошибками':'Задание №'+(t.number||t.n)}),t.err?el('span',{className:'chip',textContent:'№'+(t.number||t.n)}):chipS));
  if(cur.top)w.append(el('div',{className:'trtop',textContent:cur.top}));
  if(t.err)w.append(el('p',{className:'mut',textContent:'Это задача, похожая на ту, где была ошибка. Реши её верно — и ошибка исправлена.'}));
  const c=el('div',{className:'task'}),im=el('img',{src:t.img,alt:'Условие задачи'});im.onclick=()=>zoom(im.src);c.append(im,el('div',{className:'hint',style:'margin-top:0',textContent:'Мелко? Увеличьте двумя пальцами или нажмите на условие.'}));
+ const toBoard=el('button',{textContent:'Решать на доске',disabled:!im.naturalWidth});
+ im.onload=()=>{toBoard.disabled=false};
+ im.onerror=()=>{toBoard.disabled=true};
+ toBoard.onclick=async()=>{
+  if(!im.naturalWidth)return;
+  toBoard.disabled=true;
+  try{
+   const result=await trCall({t:'board',token:t.boardToken,w:im.naturalWidth,h:im.naturalHeight});
+   if(result){TS.board=result.page;go(trBoardUrl(result.page,result.image))}
+  }finally{toBoard.disabled=false}
+ };
+ if(t.boardToken)c.append(el('div',{className:'actions'},toBoard));
  const inp=el('input',{placeholder:'Ваш ответ',autocomplete:'off',autocapitalize:'off',spellcheck:false,inputMode:'text'}),btn=el('button',{className:'pri',textContent:'Проверить'});
  c.append(el('div',{className:'ans'},el('span',{textContent:'Ответ:'}),inp,btn));
  const out=el('div');c.append(out);w.append(c);
