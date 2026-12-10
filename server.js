@@ -676,23 +676,89 @@ function refAdmin(req, res, me) {
 // у каждого ученика свой файл hw/<id>.json (только текст), картинки задач и фото тетрадей — отдельными файлами в hw/<id>/
 const HWD = path.join(DIR, 'hw');
 try { fs.mkdirSync(HWD, { recursive: true }); } catch (e) {}
-const hwc = {};
-function hwOf(sid) {
-  if (hwc[sid]) return hwc[sid];
-  let v; try { v = JSON.parse(fs.readFileSync(path.join(HWD, sid + '.json'), 'utf8')); } catch (e) { v = { list: [] }; }
-  return (hwc[sid] = v);
+const hwc = Object.create(null);
+let hwChanges = null;
+class HomeworkStorageError extends Error {
+  constructor(sid, action, cause) {
+    super('домашки ' + sid + ': не удалось ' + action + ' (' + (cause.code || cause.name) + ')');
+  }
 }
-const hwSave = sid => fs.writeFileSync(path.join(HWD, sid + '.json'), JSON.stringify(hwc[sid]));
+function hwReport(e) {
+  console.error('client-error ' + JSON.stringify({ m: 'server: ' + e.message, p: '/hw' }));
+}
+function hwUnavailable(res, e) {
+  if (!(e instanceof HomeworkStorageError)) throw e;
+  hwReport(e);
+  res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify({ error: 'Хранилище домашних заданий временно недоступно. Попробуйте позже.' }));
+}
+function hwChange(fn) {
+  // Все изменения в блоке синхронные. При сбое перечитаем сохранённое с диска.
+  const changes = hwChanges = new Map();
+  try { return fn(); }
+  catch (e) { for (const sid of changes.keys()) delete hwc[sid]; throw e; }
+  finally { hwChanges = null; }
+}
+function hwBody(req, res, limit, fn) {
+  return body(req, res, limit, j => {
+    try { hwChange(() => fn(j)); }
+    catch (e) { hwUnavailable(res, e); }
+  });
+}
+function hwOf(sid) {
+  if (hwChanges && !hwChanges.has(sid)) {
+    hwChanges.set(sid, new Set());
+    delete hwc[sid];
+  }
+  if (hwc[sid]) return hwc[sid];
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(HWD, sid + '.json'), 'utf8'));
+    if (!data || !Array.isArray(data.list)) throw new TypeError('Invalid homework file');
+    return (hwc[sid] = data);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw new HomeworkStorageError(sid, 'прочитать файл', e);
+    // Отсутствие каталога — сбой хранилища, а отсутствие файла в нём — новый ученик.
+    try {
+      if (!fs.statSync(HWD).isDirectory()) throw new TypeError('Invalid homework directory');
+    } catch (dirError) {
+      throw new HomeworkStorageError(sid, 'открыть каталог', dirError);
+    }
+    return (hwc[sid] = { list: [] });
+  }
+}
+function hwSave(sid) {
+  const file = path.join(HWD, sid + '.json');
+  try {
+    writeAtomic(file, JSON.stringify(hwc[sid]));
+  } catch (e) {
+    try { fs.unlinkSync(file + '.' + process.pid + '.tmp'); } catch (cleanupError) {}
+    throw new HomeworkStorageError(sid, 'сохранить файл', e);
+  }
+  const removed = hwChanges.get(sid);
+  for (const name of removed) fs.unlink(path.join(HWD, sid, name), () => {});
+  removed.clear();
+}
+function hwForStats(sid) {
+  try { return hwOf(sid).list; }
+  catch (e) {
+    if (!(e instanceof HomeworkStorageError)) throw e;
+    hwReport(e);
+    return [];
+  }
+}
 const HIMG = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+\/=]+)$/, HNAME = /^[a-f0-9]{16}\.(jpg|png|webp)$/;
 function hwImg(sid, src, lim) { // сохранить картинку, вернуть имя файла
   if (typeof src !== 'string' || src.length > lim) return null;
   const m = HIMG.exec(src); if (!m) return null;
   const n = crypto.randomBytes(8).toString('hex') + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
-  fs.mkdirSync(path.join(HWD, sid), { recursive: true });
-  fs.writeFileSync(path.join(HWD, sid, n), Buffer.from(m[2], 'base64'));
+  try {
+    fs.mkdirSync(path.join(HWD, sid), { recursive: true });
+    fs.writeFileSync(path.join(HWD, sid, n), Buffer.from(m[2], 'base64'));
+  } catch (e) { throw new HomeworkStorageError(sid, 'сохранить вложение', e); }
   return n;
 }
-const hwRm = (sid, n) => { if (HNAME.test(String(n))) fs.unlink(path.join(HWD, sid, n), () => {}); };
+// Прежний файл ещё ссылается на вложения до успешного сохранения.
+const hwRm = (sid, n) => { if (HNAME.test(String(n))) hwChanges.get(sid).add(n); };
 const norm = a => String(a == null ? '' : a).toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').replace(/[−–—]/g, '-');
 const right = (ans, a) => !!norm(a) && String(ans).split(/[;|]/).some(x => norm(x) && norm(x) === norm(a)); // в ответе можно указать варианты через ;
 // «Работа над ошибками»: неверно решённые задачи копятся в H.mis и через неделю сами предлагаются в новую домашку
@@ -702,12 +768,14 @@ const repOn = tid => !REPOFF[tid];
 function hwCopy(sid, n) { // копия картинки под новым именем (у каждой домашки и у копилки ошибок — свои файлы)
   if (!HNAME.test(String(n))) return null;
   const m = crypto.randomBytes(8).toString('hex') + n.slice(n.lastIndexOf('.'));
-  try { fs.copyFileSync(path.join(HWD, sid, n), path.join(HWD, sid, m)); return m; } catch (e) { return null; }
+  try { fs.copyFileSync(path.join(HWD, sid, n), path.join(HWD, sid, m)); return m; }
+  catch (e) { throw new HomeworkStorageError(sid, 'скопировать вложение', e); }
 }
 function hwCopyTo(from, n, to) { // картинку задачи группы — в папку участника
   if (!HNAME.test(String(n))) return null;
   const m = crypto.randomBytes(8).toString('hex') + n.slice(n.lastIndexOf('.'));
-  try { fs.mkdirSync(path.join(HWD, to), { recursive: true }); fs.copyFileSync(path.join(HWD, from, n), path.join(HWD, to, m)); return m; } catch (e) { return null; }
+  try { fs.mkdirSync(path.join(HWD, to), { recursive: true }); fs.copyFileSync(path.join(HWD, from, n), path.join(HWD, to, m)); return m; }
+  catch (e) { throw new HomeworkStorageError(to, 'скопировать вложение', e); }
 }
 const repDue = H => (H.mis || []).filter(x => !x.out && Date.now() - x.at >= REP_DAYS * 864e5).sort((a, b) => a.at - b.at).slice(0, REP_MAX);
 function repCheck(sid, H, h) { // после проверки: ошибки — в копилку, исправленные — из копилки
@@ -726,7 +794,7 @@ function repCheck(sid, H, h) { // после проверки: ошибки — 
     }
   }
 }
-const hwPending = sid => hwOf(sid).list.filter(h => h.st === 'sent').length;
+const hwPending = sid => hwForStats(sid).filter(h => h.st === 'sent').length;
 const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; };
 // баллы за домашку: задачи с баллами (вторая часть) — h.pts/h.max, остальные — 1 балл за «верно»
 function hwScore(h) {
@@ -1248,6 +1316,7 @@ setInterval(() => { // напоминание о сроке: накануне (�
   if (!botOn() || hr < 15 || hr >= 21) return;
   for (const sid in TG.subs) {
     if (!TG.subs[sid].length || !index.students.some(x => x.id === sid)) continue;
+    try { hwChange(() => {
     const H = hwOf(sid); let ch = false;
     for (const h of H.list) {
       if (h.st !== 'new' || !h.due || h.rem || h.due - Date.now() > 30 * 3600e3 || h.due < Date.now()) continue;
@@ -1261,6 +1330,10 @@ setInterval(() => { // напоминание о сроке: накануне (�
       tgStudent(sid, w => w === 'p' ? '⚠️ ' + sn + ' не сдал(а) вовремя домашку «' + h.title + '» (срок был до ' + dmy(h.due) + ').' : null);
     }
     if (ch) hwSave(sid);
+    }); } catch (e) {
+      if (!(e instanceof HomeworkStorageError)) throw e;
+      hwReport(e);
+    }
   }
 }, 30 * 60e3);
 // ---------- вечерний конспект: PDF досок, которые меняли на уроке ----------
@@ -1402,7 +1475,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
   // какие задачи сборников уже отправлены ученику (B — на доску, H — в домашку): плюсики в сборнике помнят это на любом устройстве
   if (u.pathname === '/api/admin/tk') {
     if (req.method === 'GET') { const sid = String(u.searchParams.get('s') || ''); if (!own(sid)) { res.writeHead(404); return res.end(); } const T = hwOf(sid).tk || {}; return json(res, { B: T.B || [], H: T.H || [] }); }
-    if (req.method === 'POST') return body(req, res, 2e5, j => {
+    if (req.method === 'POST') return hwBody(req, res, 2e5, j => {
       const sid = String(j.s || ''); if (!own(sid)) return json(res, { error: 'Нет ученика' });
       const H = hwOf(sid), T = H.tk = H.tk || {}; let ch = false;
       for (const k of ['B', 'H']) { const L = T[k] = T[k] || []; for (const x of (Array.isArray(j[k]) ? j[k] : []).slice(0, 2000)) { const v = String(x).slice(0, 200); if (v && !L.includes(v)) { L.push(v); ch = true; } } if (L.length > 3000) T[k] = L.slice(-3000); }
@@ -1419,7 +1492,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
     if (!own(sid)) { res.writeHead(404); return res.end(); }
     return json(res, hwOf(sid).list);
   }
-  if (req.method === 'POST' && u.pathname === '/api/admin/hw') return body(req, res, 60e6, j => {
+  if (req.method === 'POST' && u.pathname === '/api/admin/hw') return hwBody(req, res, 60e6, j => {
     const sid = String(j.s || ''); if (!own(sid)) { res.writeHead(404); return res.end(); }
     const H = hwOf(sid), h = H.list.find(x => x.id === j.id);
     if (j.t === 'draft' || j.t === 'draft-del') { // сохранить / удалить черновик; картинки уже сохранённых задач не пересылаются заново
@@ -1441,6 +1514,9 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
     if (j.t === 'add') {
       if (!Array.isArray(j.tasks) || !j.tasks.length || j.tasks.length > 40) return json(res, { error: 'Добавьте от 1 до 40 задач' });
       if (H.list.length >= 300) return json(res, { error: 'Слишком много домашек у ученика: удалите старые' });
+      const members = isGroup(sid) ? membersOf(sid) : null;
+      if (members && !members.length) return json(res, { error: 'В группе пока нет учеников — добавьте их кнопкой «Участники»' });
+      if (members) members.forEach(hwOf); // проверяем читаемость до изменения любого ученика и черновика
       const tasks = [];
       for (const t of j.tasks) {
         const dimg = t.imgName && H.draft && H.draft.tasks.some(x => x.img === t.imgName) ? t.imgName : null;
@@ -1454,10 +1530,9 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       if (!tasks.length) return json(res, { error: 'В задачах нет ни картинки, ни текста' });
       if (H.draft) { const used = new Set(tasks.map(t => t.img).concat(tasks.map(t => t.sol))); H.draft.tasks.forEach(t => { if (t.img && !used.has(t.img)) hwRm(sid, t.img); if (t.sol && !used.has(t.sol)) hwRm(sid, t.sol); }); H.draft = null; } // черновик отправлен
       const due0 = Number.isFinite(+j.due) && +j.due > 0 ? +j.due : null, title0 = String(j.title || '').trim().slice(0, 80) || 'Домашка';
-      if (isGroup(sid)) { // домашка группе: каждому участнику своя копия (свои ответы, проверка, прогресс, уведомления)
-        const mem = membersOf(sid); if (!mem.length) { tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); hwSave(sid); return json(res, { error: 'В группе пока нет учеников — добавьте их кнопкой «Участники»' }); }
+      if (members) { // домашка группе: каждому участнику своя копия (свои ответы, проверка, прогресс, уведомления)
         const dd = due0 ? ', сдать до ' + dmy(due0) : '';
-        for (const m of mem) {
+        for (const m of members) {
           const M = hwOf(m); if (M.list.length >= 300) continue;
           const mt = tasks.map(t => Object.assign({}, t, { id: crypto.randomBytes(4).toString('hex'), img: t.img ? hwCopyTo(sid, t.img, m) : null }, t.sol ? { sol: hwCopyTo(sid, t.sol, m) } : {}));
           const mh = { id: crypto.randomBytes(5).toString('hex'), title: title0, due: due0, created: Date.now(), tasks: mt, st: 'new', answers: {}, auto: {}, marks: {}, photos: [], board: null, comment: '', group: sid };
@@ -1467,7 +1542,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
             : '📚 ' + mn + ': задана домашка «' + mh.title + '»' + dd + '.');
         }
         tasks.forEach(t => { hwRm(sid, t.img); hwRm(sid, t.sol); }); hwSave(sid);
-        return json(res, { group: true, sent: mem.length });
+        return json(res, { group: true, sent: members.length });
       }
       const nid = crypto.randomBytes(5).toString('hex'), want = Array.isArray(j.rep) && repOn(me.id) ? j.rep.map(String) : [];
       for (const x of repDue(H)) if (want.includes(x.id)) { // задачи на повторение — в конец домашки
@@ -1520,17 +1595,17 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
 function hwStudent(req, res, sid) { // /api/<id>/hw — открывается по ссылке ученика
   const s = index.students.find(x => x.id === sid);
   if (!s || s.type === 'group') { res.writeHead(404); return res.end(); }
-  const H = hwOf(sid);
-  const out = () => {
+  const out = H => {
     const r = room(sid), t = byId(s.owner);
     json(res, { name: s.name, teacher: t ? t.name : '', next: schOcc(s.owner, dayKey(), 14, [sid, ...groupsOf(sid).map(g => g.id)]).slice(0, 6).map(x => ({ date: x.date, tm: x.tm, dur: x.dur, g: x.sid !== sid ? (index.students.find(g => g.id === x.sid) || {}).name : '' })), groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: botOn() ? { s: tgLink('s' + sid), p: tgLink('p' + sid), vs: vkLink('s' + sid), vp: vkLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's' && !isVk(x.chat)), von: (TG.subs[sid] || []).some(x => x.who === 's' && isVk(x.chat)) } : null });
   };
-  if (req.method === 'GET') return out();
+  if (req.method === 'GET') return out(hwOf(sid));
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-  body(req, res, 3e6, j => {
+  hwBody(req, res, 3e6, j => {
+    const H = hwOf(sid);
     const h = H.list.find(x => x.id === j.id);
     if (!h) return json(res, { error: 'Домашка не найдена' });
-    if (j.t === 'board') { h.board = hwBoard(sid, h); hwSave(sid); return out(); }
+    if (j.t === 'board') { h.board = hwBoard(sid, h); hwSave(sid); return out(H); }
     if (h.st !== 'new') return json(res, { error: 'Домашка уже сдана' });
     if (j.t === 'answers') {
       h.answers = {}; for (const t of h.tasks) { const a = String((j.answers || {})[t.id] || '').slice(0, 80); if (a) h.answers[t.id] = a; }
@@ -1552,7 +1627,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
       tgTeacher(s.owner, '📥 ' + s.name + ' сдал(а) домашку «' + h.title + '»' + (nA ? ' (автопроверка: ' + okA + ' из ' + nA + ')' : '') + '.\nПроверить: ' + TG.site + '/t');
       tgStudent(sid, w => w === 'p' ? '📥 ' + s.name + ' сдал(а) домашку «' + h.title + '».' : null);
     } else { res.writeHead(400); return res.end(); }
-    hwSave(sid); out();
+    hwSave(sid); out(H);
   });
 }
 
@@ -1749,7 +1824,7 @@ function todayData(tid) {
   const hw = { given: 0, sent: 0, checked: 0, pending: 0 };
   for (const s of index.students) {
     if (s.type === 'group' || (tid && s.owner !== tid)) continue;
-    for (const h of hwOf(s.id).list || []) {
+    for (const h of hwForStats(s.id)) {
       if (h.created && dayKey(h.created) === k) hw.given++; if (h.sentAt && dayKey(h.sentAt) === k) hw.sent++;
       if (h.checkedAt && dayKey(h.checkedAt) === k) hw.checked++; if (h.st === 'sent') hw.pending++;
     }
@@ -1779,7 +1854,7 @@ function siteStats() { // статистика сайта для владель�
   const now = Date.now(), today = dayKey(now), sts = index.students.filter(s => s.type !== 'group'), ownerOf = {};
   index.students.forEach(s => { ownerOf[s.id] = s.owner; });
   let first = Object.keys(STATS).sort()[0] || today; // первый день: начало подсчёта или самая ранняя домашка
-  for (const s of sts) for (const h of hwOf(s.id).list || []) if (h.created && dayKey(h.created) < first) first = dayKey(h.created);
+  for (const s of sts) for (const h of hwForStats(s.id)) if (h.created && dayKey(h.created) < first) first = dayKey(h.created);
   const days = [], at = {};
   for (let t = Date.parse(first + 'T12:00:00Z') - 3 * 3600e3; dayKey(t) <= today && days.length < 1200; t += 864e5) {
     const k = dayKey(t); at[k] = days.length;
@@ -1806,7 +1881,7 @@ function siteStats() { // статистика сайта для владель�
   }
   for (const s of sts) {
     const t = byId[s.owner];
-    for (const h of hwOf(s.id).list || []) {
+    for (const h of hwForStats(s.id)) {
       const ix = v => v ? at[dayKey(v)] : undefined, c = ix(h.created), se = ix(h.sentAt), ch = ix(h.checkedAt);
       if (c !== undefined) days[c].hw++;
       if (se !== undefined) days[se].sent++;
@@ -1922,7 +1997,9 @@ function admin(req, res, u) {
   if (u.pathname === '/api/admin/ref') return refAdmin(req, res, me);
   if (u.pathname === '/api/admin/ring') return ringAdmin(req, res, me);
   if (req.method === 'GET' && u.pathname === '/api/admin/trash') return json(res, index.trash.filter(x => x.owner === me.id && !index.students.some(y => y.id === x.id)).map(x => ({ id: x.id, name: x.name, type: x.type || '', del: x.del, left: Math.max(0, x.del + TRASH_MS - Date.now()) })));
-  if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') return hwTeacher(req, res, u, me);
+  if (u.pathname === '/api/admin/hw' || u.pathname === '/api/admin/hw-pending' || u.pathname === '/api/admin/hw-rep' || u.pathname === '/api/admin/hw-draft' || u.pathname === '/api/admin/tk') {
+    try { return hwTeacher(req, res, u, me); } catch (e) { return hwUnavailable(res, e); }
+  }
   if (u.pathname === '/api/admin/tg' || u.pathname === '/api/admin/tg-student') return tgAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/trn') return trAdmin(req, res, u, me);
   if (u.pathname === '/api/admin/ms') { // перенос из OneNote: «ID приложения» Microsoft (не секрет; вход и чтение записей идут из браузера репетитора)
@@ -2195,7 +2272,9 @@ http.createServer((req, res) => {
     });
   }
   const hm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/hw$/);
-  if (hm) return hwStudent(req, res, hm[1]);
+  if (hm) {
+    try { return hwStudent(req, res, hm[1]); } catch (e) { return hwUnavailable(res, e); }
+  }
   const trm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/trn$/);
   if (trm) return trStudent(req, res, trm[1]);
   const tri = u.pathname.match(/^\/trnimg\/([a-f0-9]{10})\/(t[a-z0-9]{1,8}\.(jpg|png|webp))$/);

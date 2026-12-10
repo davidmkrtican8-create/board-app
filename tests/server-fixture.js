@@ -38,7 +38,12 @@ function fixture(t, options = {}) {
     }
   };
   const context = vm.createContext({
-    require(name) { return name === 'http' || name === 'https' ? transport : name === 'tls' && options.tls ? options.tls : require(name); },
+    require(name) {
+      if (name === 'http' || name === 'https') return transport;
+      if (name === 'tls' && options.tls) return options.tls;
+      if (name === 'fs' && options.fs) return options.fs;
+      return require(name);
+    },
     __dirname: root, Buffer, URL, console: options.console || console,
     process: { env: { DATA_DIR: data, ADMIN_KEY: 'test-only-password', ...options.env }, pid: process.pid, on() {}, exit() { throw Error('Unexpected server exit'); } },
     setInterval() {}, setTimeout() {}, clearTimeout() {}, clearInterval() {}

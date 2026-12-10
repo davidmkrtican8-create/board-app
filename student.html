@@ -139,8 +139,8 @@ const inBoard=(()=>{try{return window.parent!==window&&window.parent.location.pa
 function go(u){if(inBoard)parent.postMessage({t:'go',url:u},location.origin);else location.href=u}
 document.addEventListener('click',e=>{const a=inBoard&&e.target.closest&&e.target.closest('a[href^="/b/"]');if(a){e.preventDefault();go(a.getAttribute('href'))}},true);
 async function call(o){
- const r=await fetch('/api/'+sid+'/hw',o?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}:{});
- const j=r.ok?await r.json().catch(()=>null):null;
+ const r=await fetch('/api/'+sid+'/hw',o?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}:{}).catch(()=>null);
+ const j=r&&(r.ok||r.status===503)?await r.json().catch(()=>null):null;
  if(!j){toast('Нет связи с сервером, попробуйте ещё раз',3500);return null}
  if(j.error){toast(j.error,3500);return null}
  D=j;return j;
@@ -279,16 +279,17 @@ function show(id){
 }
 function answers(){const a={};document.querySelectorAll('#hw input[data-t]').forEach(i=>{if(i.value.trim())a[i.dataset.t]=i.value.trim()});return a}
 async function flush(){
- clearTimeout(saveT);if(!open)return;const h=D.list.find(x=>x.id===open);if(!h||h.st!=='new')return;
- const a=answers();if(JSON.stringify(a)===JSON.stringify(h.answers))return;
- if(await call({t:'answers',id:open,answers:a}))toast('Ответы сохранены',1200);
+ clearTimeout(saveT);if(!open)return true;const h=D.list.find(x=>x.id===open);if(!h||h.st!=='new')return true;
+ const a=answers();if(JSON.stringify(a)===JSON.stringify(h.answers))return true;
+ if(!await call({t:'answers',id:open,answers:a}))return false;
+ toast('Ответы сохранены',1200);return true;
 }
 async function submit(){
  const h=D.list.find(x=>x.id===open);if(!h)return;
  if(!h.photos.length&&!h.board){alert('Чтобы сдать домашку, прикрепите фото решения из тетради («📷 Добавить фото тетради») или решите задачи на доске («Решать на доске»).');return}
  const a=answers(),empty=h.tasks.filter(t=>t.short&&!a[t.id]).length;
  if(!confirm((empty?'Не заполнено ответов: '+empty+'. ':'')+'Сдать домашку? После этого изменить ответы будет нельзя.'))return;
- await flush();if(await call({t:'submit',id:h.id})){toast('Сдано! 👍');show(h.id)}
+ if(await flush()&&await call({t:'submit',id:h.id})){toast('Сдано! 👍');show(h.id)}
 }
 // фото тетради: уменьшаем на телефоне до ~1600 px, чтобы грузилось быстро и не занимало место
 function shrink(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();

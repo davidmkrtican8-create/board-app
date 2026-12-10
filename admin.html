@@ -1770,14 +1770,15 @@ function mark(t){const m=document.querySelector('#hwtray .dst');if(m)m.textConte
 function saveDraft(dd){clearTimeout(saveT);const d=dd||draft;if(!d)return saving;
  saving=saving.then(async()=>{const tk=d.tasks.slice();
   const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft',s:d.sid,title:d.title,due:d.due,tasks:tk.map(k=>Object.assign(k.imgName?{imgName:k.imgName}:{img:k.src},k.solName?{solName:k.solName}:k.sol?{sol:k.sol}:{},{w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans,auto:k.auto,key:k.key||''}))})}).catch(()=>null);
-  const j=r&&r.ok?await r.json().catch(()=>null):null;
-  if(!j||j.error){if(draft===d)mark('⚠️ Черновик не сохранился — проверьте интернет');return}
+  const j=r&&(r.ok||r.status===503)?await r.json().catch(()=>null):null;
+  if(!j||j.error){if(draft===d)mark('⚠️ Черновик не сохранился. '+(j&&j.error||'Попробуйте ещё раз.'));return false}
   tk.forEach((k,i)=>{if(j.tasks[i]&&j.tasks[i].img)k.imgName=j.tasks[i].img;if(j.tasks[i]&&j.tasks[i].sol)k.solName=j.tasks[i].sol});
-  if(draft===d)mark('✓ Черновик сохранён '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))});
+  if(draft===d)mark('✓ Черновик сохранён '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));return true});
  return saving}
-async function loadDraft(sid){
- try{const r=await api('/api/admin/hw-draft?s='+sid);const j=r.ok?await r.json():null;if(!j||!j.tasks)return null;
-  return{sid,title:j.title||'',due:j.due||'',at:j.at,tasks:j.tasks.map(t=>({src:t.img?'/hwimg/'+sid+'/'+t.img:null,imgName:t.img||null,sol:t.sol?'/hwimg/'+sid+'/'+t.sol:null,solName:t.sol||null,w:t.w,h:t.h,text:t.text||'',num:t.num||0,ans:t.ans||'',auto:!!t.auto,key:t.key||''}))}}catch(e){return null}
+async function loadDraft(sid, requireReadable=false){
+ try{const r=await api('/api/admin/hw-draft?s='+sid);if(!r.ok)throw new Error('Не удалось открыть сохранённый черновик. Попробуйте позже.');
+  const j=await r.json();if(j===null)return null;if(!Array.isArray(j.tasks))throw new Error('Не удалось прочитать черновик.');
+  return{sid,title:j.title||'',due:j.due||'',at:j.at,tasks:j.tasks.map(t=>({src:t.img?'/hwimg/'+sid+'/'+t.img:null,imgName:t.img||null,sol:t.sol?'/hwimg/'+sid+'/'+t.sol:null,solName:t.sol||null,w:t.w,h:t.h,text:t.text||'',num:t.num||0,ans:t.ans||'',auto:!!t.auto,key:t.key||''}))}}catch(e){if(requireReadable)throw e;return null}
 }
 window.hwDraftOf=loadDraft;
 // задачу из сборника стёрли с доски (или очистили/удалили доску) — её аналог уходит из черновика домашки
@@ -1802,16 +1803,19 @@ window.hwAutoAdd=(sid,src,info,key)=>(autoQ=autoQ.then(()=>autoAdd(sid,src,info,
 async function autoAdd(sid,src,info,key){
  const r=await fit(src);const t=Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans,key});
  let d=draft&&draft.sid===sid?draft:null,mine=!!d;
- if(!d)d=(await loadDraft(sid))||{sid,tasks:[],title:new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due:''};
+ if(!d)d=(await loadDraft(sid,true))||{sid,tasks:[],title:new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due:''};
  const pk=key.split('#')[0];if(d.tasks.some(k=>(k.key||'').split('#')[0]===pk))return{dup:true,n:d.tasks.length};
- d.tasks.push(t);if(mine){tray(true);dirty()}else await saveDraft(d);
+ d.tasks.push(t);if(mine){tray(true);dirty()}else if(!await saveDraft(d))throw new Error('Черновик не сохранился. Попробуйте ещё раз.');
  return{n:d.tasks.length}}
 window.hwAddFile=f=>{if(/heic|heif/i.test(f.type+' '+(f.name||''))){alert('Фото в формате HEIC браузер не открывает. Сделайте скриншот или сохраните как JPG.');return}
  const r=new FileReader();r.onload=()=>window.hwAdd(r.result);r.readAsDataURL(f)};
 async function startDraft(){
  const sid=C().cur();if(!sid){alert('Сначала выберите ученика слева');return}
- if(draft&&draft.sid!==sid){if(draft.tasks.length)await saveDraft();draft=null} // черновик другого ученика уже сохранён на сервере
- if(!draft){draft=await loadDraft(sid);if(draft&&!draft.tasks.length)draft=null}
+ if(draft&&draft.sid!==sid){if(draft.tasks.length&&!await saveDraft())return;draft=null}
+ if(!draft){
+  try{draft=await loadDraft(sid,true)}catch(e){alert('Не удалось открыть сохранённый черновик. Попробуйте позже.');return}
+  if(draft&&!draft.tasks.length)draft=null
+ }
  if(!draft)draft={sid,tasks:[],title:new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due:''}; // название по умолчанию — сегодняшняя дата
  window.hwDraft=true;tray();if(window.hwTasksRedraw)window.hwTasksRedraw();
  if(!(C().isGroup&&C().isGroup(sid)))loadRep(sid); // у группы «работы над ошибками» нет — она у каждого ученика своя
@@ -1839,7 +1843,17 @@ function repRow(){
  return row;
 }
 function stopDraft(){draft=null;window.hwDraft=false;$('hwtray').hidden=true;if(window.hwTasksRedraw)window.hwTasksRedraw()}
-async function hideDraft(){if(draft&&draft.tasks.length){await saveDraft();alert('Черновик сохранён. Продолжить или отправить: кнопка «Домашка» → «Продолжить черновик».')}else if(draft)api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft-del',s:draft.sid})});stopDraft()}
+async function hideDraft(){
+ if(draft&&draft.tasks.length){
+  if(!await saveDraft())return;
+  alert('Черновик сохранён. Продолжить или отправить: кнопка «Домашка» → «Продолжить черновик».');
+ }else if(draft){
+  clearTimeout(saveT);await saving;
+  const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft-del',s:draft.sid})}).catch(()=>null);
+  if(!r||!r.ok){mark('⚠️ Черновик не удалось удалить. Попробуйте ещё раз.');return}
+ }
+ stopDraft();
+}
 function tray(scrollEnd){
  const t=$('hwtray');t.hidden=false;t.innerHTML='';if(!t.dataset.bi){t.dataset.bi=1;try{t.classList.toggle('big',localStorage.getItem('hwBig')==='1')}catch(e){}}
  const ti=el('input',{value:draft.title,placeholder:'Название, например «Тригонометрия»',style:'flex:1;min-width:180px'});ti.oninput=()=>{draft.title=ti.value;dirty()};
@@ -2043,7 +2057,7 @@ async function sendDraft(){
  if(!await hwPreview(d))return;if(draft!==d)return;
  const due=d.due?new Date(d.due+'T23:59').getTime():0;
  const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'add',s:d.sid,title:d.title.trim()||new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due,tasks:d.tasks.map(k=>Object.assign(k.imgName?{imgName:k.imgName,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans}:{img:k.src,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans},k.solName?{solName:k.solName}:k.sol?{sol:k.sol}:{})),rep:d.repInfo&&d.repInfo.on?d.rep:[]})});
- const j=r.ok?await r.json():{error:'Не получилось отправить (слишком большие картинки?)'};
+ const j=r.ok||r.status===503?await r.json():{error:'Не получилось отправить (слишком большие картинки?)'};
  if(j.error){alert(j.error);return}
  stopDraft();alert(j.group?'Домашка отправлена всем ученикам группы ('+j.sent+'). Каждый решает и сдаёт её в своём кабинете.':'Домашка отправлена! Ученик увидит её в своём кабинете: кнопка «🎓 Кабинет» на его доске.');
 }
