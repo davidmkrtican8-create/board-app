@@ -1285,8 +1285,9 @@ async function bookLeaves(){ // разделы оглавления: стран�
  return(leafCache=L);
 }
 async function destXY(d){if(typeof d==='string')d=await pdf.getDestination(d);if(!Array.isArray(d))return null;return{page:(await pdf.getPageIndex(d[0]))+1,x:+d[2]||0,y:+d[3]||0}}
-// какие задачи сборника уже отправлены этому ученику: B — на доску, H — в домашку (помним в браузере, у каждого ученика своё)
+// Отправки на доску запоминаем отдельно. Галочка «ДЗ» отражает содержимое текущего черновика.
 const tkKey=fy0=>book+'#'+pageNo+'#'+Math.round(fy0*1000);
+const hwKey=tk=>('dz:'+tk.replace(/[#@]/g,'_')).slice(0,200);
 const tkList=k=>{const sid=window.hwCtx&&window.hwCtx.cur();if(!sid)return null;try{return{n:'tk'+k+':'+sid,l:JSON.parse(localStorage.getItem('tk'+k+':'+sid)||'[]')}}catch(e){return{n:'tk'+k+':'+sid,l:[]}}};
 const tkHas=(k,key)=>{const t=tkList(k);return!!t&&t.l.includes(key)};
 const tkMark=(k,key)=>{const t=tkList(k);if(!t||t.l.includes(key))return;t.l.push(key);try{localStorage.setItem(t.n,JSON.stringify(t.l.slice(-1500)))}catch(e){}
@@ -1294,14 +1295,24 @@ const tkMark=(k,key)=>{const t=tkList(k);if(!t||t.l.includes(key))return;t.l.pus
 // отметки хранятся и на сервере: при выборе ученика подтягиваем их (с другого устройства), а свои старые из браузера досылаем туда
 const tkSynced={};
 async function tkSync(){const sid=window.hwCtx&&window.hwCtx.cur();if(!sid||tkSynced[sid])return;tkSynced[sid]=1;
- try{const r=await window.boardApi('/api/admin/tk?s='+encodeURIComponent(sid));if(!r.ok){delete tkSynced[sid];return}const S=await r.json(),up={s:sid};let need=false;
-  for(const k of ['B','H']){const n='tk'+k+':'+sid;let L=[];try{L=JSON.parse(localStorage.getItem(n)||'[]')}catch(e){}
-   const miss=L.filter(x=>!S[k].includes(x));if(miss.length){up[k]=miss;need=true}
-   const all=[...new Set(S[k].concat(L))];try{localStorage.setItem(n,JSON.stringify(all.slice(-1500)))}catch(e){}}
-  if(need)window.boardApi('/api/admin/tk',{method:'POST',body:JSON.stringify(up)}).catch(()=>{});
+ try{const r=await window.boardApi('/api/admin/tk?s='+encodeURIComponent(sid));if(!r.ok){delete tkSynced[sid];return}const S=await r.json();
+  const n='tkB:'+sid;let L=[];try{L=JSON.parse(localStorage.getItem(n)||'[]')}catch(e){}
+  const miss=L.filter(x=>!S.B.includes(x));
+  const all=[...new Set(S.B.concat(L))];try{localStorage.setItem(n,JSON.stringify(all.slice(-1500)))}catch(e){}
+  if(miss.length)window.boardApi('/api/admin/tk',{method:'POST',body:JSON.stringify({s:sid,B:miss})}).catch(()=>{});
   if(sid===(window.hwCtx&&window.hwCtx.cur()))window.tkRecolor()}catch(e){delete tkSynced[sid]}}
-window.tkRecolor=()=>{tkSync();document.querySelectorAll('#tov .plus[data-tk]').forEach(x=>{const h=x.classList.contains('hwplus'),on=tkHas(h?'H':'B',x.dataset.tk);if(x.dataset.busy)return;x.classList.toggle('on',on);if(!h)x.textContent=on?'✓':'+'; // выбрали другого ученика — перекрашиваем плюсики под него
- if(h){x.textContent=on?'✓ ДЗ':'+ ДЗ';x.title=on?'Эта задача уже добавлена в домашку этому ученику':'Добавить эту задачу в домашку'}else x.title=on?'Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз':'Отправить эту задачу на доску'})};
+function updateHwButton(button){
+ const sid=window.hwCtx?.cur(),on=!!window.hwHasBookTask?.(sid,hwKey(button.dataset.tk));
+ button.classList.toggle('on',on);
+ button.textContent=on?'✓ ДЗ':'+ ДЗ';
+ button.title=on?'Задача уже в черновике этого ученика':'Добавить задачу в черновик домашки';
+}
+window.tkRecolor=()=>{tkSync();document.querySelectorAll('#tov .plus[data-tk]').forEach(x=>{
+ if(x.dataset.busy)return;
+ if(x.classList.contains('hwplus')){updateHwButton(x);return}
+ const on=tkHas('B',x.dataset.tk);x.classList.toggle('on',on);x.textContent=on?'✓':'+';
+ x.title=on?'Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз':'Отправить эту задачу на доску';
+ })};
 async function cardInfo(fy0,fy1){
  const pg=await pdf.getPage(pageNo),H=pg.getViewport({scale:1}).height,top=H*(1-fy0),bot=H*(1-fy1);
  const links=(await pg.getAnnotations()).filter(a=>a.subtype==='Link'&&a.dest&&a.rect[1]>=bot-2&&a.rect[3]<=top+2).sort((a,b)=>b.rect[0]-a.rect[0]);
@@ -1366,16 +1377,17 @@ async function render(markY,keep){ // keep — перерисовка при п�
    try{const bid=await send(fx0-.005,fy0,fx1+.005,fy1,b);if(bid){tkMark('B',tk);b.classList.add('on');b.textContent='✓';b.title='Эта задача уже отправлена на доску этому ученику — нажмите, чтобы отправить ещё раз'}autoAnalog(fy0,fy1,bid)}finally{setTimeout(()=>{delete b.dataset.busy;b.classList.remove('busy');if(b.textContent==='…')b.textContent=b.classList.contains('on')?'✓':'+'},1200)}};
   ov.append(c,b);
   { // «+ ДЗ» — задача одним нажатием в черновик домашки выбранного ученика (полоса домашки открыта — прямо в неё)
-   const z=document.createElement('button'),on=tkHas('H',tk);z.className='plus hwplus'+(on?' on':'');z.dataset.tk=tk;z.textContent=on?'✓ ДЗ':'+ ДЗ';z.title=on?'Эта задача уже добавлена в домашку этому ученику':'Добавить эту задачу в домашку';z.style.cssText='top:calc('+fy0*100+'% + 34px);left:1%';
-   z.onclick=async()=>{if(z.dataset.busy)return;const sid=window.hwCtx&&window.hwCtx.cur();if(!window.hwDraft&&!sid){msg('Сначала выберите ученика слева',4000);return}
+   const z=document.createElement('button');z.className='plus hwplus';z.dataset.tk=tk;updateHwButton(z);z.style.cssText='top:calc('+fy0*100+'% + 34px);left:1%';
+   z.onclick=async()=>{if(z.dataset.busy)return;const sid=window.hwCtx?.cur();if(!sid){msg('Сначала выберите ученика слева',4000);return}
+    if(tk!==tkKey(fy0))return; // страница уже сменилась, пока рисуется новый PDF
+    const key=hwKey(tk);
+    if(window.hwHasBookTask?.(sid,key)){msg('Эта задача уже есть в черновике домашки',3500);return}
     z.dataset.busy=1;z.textContent='…';
     try{const [src,info]=await Promise.all([crop(fx0-.005,fy0,fx1+.005,fy1),cardInfo(fy0,fy1).catch(()=>null)]);
-     if(window.hwDraft){await window.hwAdd(src,info);msg('✓ Задача в домашке',2500)}
-     else{const r=await window.hwAutoAdd(sid,src,info||{},'dz:'+tk.replace(/[#@]/g,'_'));
-      msg(r.dup?'Эта задача уже есть в черновике домашки':'📝 Задача в черновике домашки ('+r.n+' зад.). Отправить ученику: «Домашка» → «Продолжить черновик»',r.dup?3500:6000)}
-     tkMark('H',tk);z.classList.add('on');z.textContent='✓ ДЗ';z.title='Эта задача уже добавлена в домашку этому ученику'}
-    catch(e){z.textContent=z.classList.contains('on')?'✓ ДЗ':'+ ДЗ';msg('Не получилось добавить: '+(e.message||e),5000)}
-    finally{delete z.dataset.busy}};
+     const r=await window.hwAutoAdd(sid,src,info||{},key);
+     if(sid===window.hwCtx?.cur())msg(r.dup?'Эта задача уже есть в черновике домашки':'📝 Задача в черновике домашки ('+r.n+' зад.)'+(window.hwDraft?'':' · Откройте «Домашка» → «Продолжить черновик»'),4500)}
+    catch(e){if(sid===window.hwCtx?.cur())msg('Не получилось добавить: '+(e?.message||'не удалось подготовить задачу'),5000)}
+    finally{delete z.dataset.busy;updateHwButton(z)}};
    ov.append(z)}
  });
  for(const a of await page.getAnnotations()){
@@ -1566,7 +1578,14 @@ ov.addEventListener('pointerup',()=>{
  ok.textContent='→ На доску';no.textContent='✕';
  ok.onclick=async()=>{clearSel();const bid=await send(x0/w,y0/h,x1/w,y1/h,null,poly);if(bid)autoAnalog(y0/h,y1/h,bid,true)}; // выделение пером (iPad) тоже добавляет аналог
  no.onclick=clearSel;bar.append(ok);
- if(window.hwDraft){const z=document.createElement('button');z.textContent='→ В домашку';z.onclick=async()=>{clearSel();const [src,info]=await Promise.all([crop(x0/w,y0/h,x1/w,y1/h,null,null,poly),cardInfo(y0/h,y1/h).catch(()=>null)]);window.hwAdd(src,info)};bar.append(z)}
+ if(window.hwDraft){const z=document.createElement('button');z.textContent='→ В домашку';z.onclick=async()=>{
+  const sid=window.hwCtx?.cur();if(!sid)return;
+  clearSel();
+  try{
+   const [src,info]=await Promise.all([crop(x0/w,y0/h,x1/w,y1/h,null,null,poly),cardInfo(y0/h,y1/h).catch(()=>null)]);
+   await window.hwAutoAdd(sid,src,info||{},'');
+  }catch(e){if(sid===window.hwCtx?.cur())msg('Не получилось добавить: '+(e?.message||'не удалось подготовить задачу'),5000)}
+ };bar.append(z)}
  bar.append(no);bar.onpointerdown=e=>e.stopPropagation();ov.appendChild(bar);sel.bar=bar;
 });
 
@@ -2022,12 +2041,32 @@ const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag)
 const day=t=>t?new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'';
 const sName=id=>(C().students().find(s=>s.id===id)||{}).name||'';
 let draft=null; // {sid, tasks:[{src,w,h,text,num,ans}]}
+const unsavedDrafts=new Map(),bookDraftKeys=new Map();
+let pickedHomework=null;
+function rememberBookTasks(sid,tasks){
+ bookDraftKeys.set(sid,new Set(tasks.map(t=>t.key).filter(key=>key?.startsWith('dz:'))));
+ if(C().cur()===sid)window.tkRecolor?.();
+}
+window.hwHasBookTask=(sid,key)=>bookDraftKeys.get(sid)?.has(key);
 
 // ---------- счётчик «ждут проверки» ----------
 async function pending(){
  try{const r=await api('/api/admin/hw-pending');if(!r.ok)return;window.hwPend=await r.json();C().render()}catch(e){}
 }
-window.hwOnPick=()=>{const n=(window.hwPend||{})[C().cur()];$('hwkn').textContent=n?n:''};
+window.hwOnPick=()=>{
+ const sid=C().cur(),n=(window.hwPend||{})[sid];$('hwkn').textContent=n?n:'';
+ if(draft&&draft.sid!==sid){
+  const d=draft;stopDraft();
+  if(d.saveTimer)void saveDraft(d);
+ }
+ if(sid===pickedHomework)return;
+ pickedHomework=sid;
+ if(!sid||draft?.sid===sid||unsavedDrafts.has(sid))return;
+ const known=bookDraftKeys.get(sid);
+ void loadDraft(sid,true).then(d=>{
+  if(bookDraftKeys.get(sid)===known&&draft?.sid!==sid&&!unsavedDrafts.has(sid))rememberBookTasks(sid,d?.tasks||[]);
+ }).catch(()=>{});
+};
 setInterval(()=>{if(!$('app').hidden)pending()},60000);
 const st0=setInterval(()=>{if(!$('app').hidden&&C()){clearInterval(st0);pending()}},800);
 
@@ -2039,21 +2078,31 @@ function fit(src){return new Promise((res,rej)=>{const im=new Image();im.onload=
  rej()};im.onerror=rej;im.src=src})}
 
 // ---------- сбор новой домашки (полоса под доской) ----------
-window.hwAdd=async(src,info)=>{if(!draft)return;try{const r=await fit(src);info=info||{};draft.tasks.push(Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans},info.sol?{sol:info.sol}:{}));tray(true);dirty()}catch(e){alert('Не получилось открыть картинку')}};
+window.hwAdd=async(src,info)=>{const d=draft;if(!d)return;try{const r=await fit(src);info=info||{};d.tasks.push(Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans},info.sol?{sol:info.sol}:{}));if(draft===d)tray(true);dirty(d)}catch(e){alert('Не получилось открыть картинку')}};
 // решение из PDF (видит только репетитор): большое окно с картинкой
 function showSol(src,title){const o=el('div',{className:'dlg'}),b=el('div',{className:'wide'});o.append(b);o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});
  b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:title||'Решение'}),el('button',{textContent:'Закрыть',onclick:()=>o.remove()})),el('img',{src,style:'width:100%;background:#fff;border-radius:6px;display:block'}));document.body.append(o)}
 // черновик хранится на сервере: можно собирать домашку во время урока и отправить позже (хоть с другого устройства)
-let saveT=0,saving=Promise.resolve();
-function dirty(){clearTimeout(saveT);saveT=setTimeout(()=>saveDraft(),1200);mark('Сохраняю черновик…')}
+let saving=Promise.resolve();
+function dirty(d=draft){
+ clearTimeout(d.saveTimer);d.revision=(d.revision||0)+1;unsavedDrafts.set(d.sid,d);
+ d.saveTimer=setTimeout(()=>saveDraft(d),1200);
+ rememberBookTasks(d.sid,d.tasks);
+ if(draft===d)mark('Сохраняю черновик…');
+}
 function mark(t){const m=document.querySelector('#hwtray .dst');if(m)m.textContent=t}
-function saveDraft(dd){clearTimeout(saveT);const d=dd||draft;if(!d)return saving;
- saving=saving.then(async()=>{const tk=d.tasks.slice();
+function saveDraft(d=draft){if(!d)return saving;
+ clearTimeout(d.saveTimer);d.saveTimer=0;
+ saving=saving.then(async()=>{const tk=d.tasks.slice(),revision=d.revision;
   const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft',s:d.sid,title:d.title,due:d.due,tasks:tk.map(k=>Object.assign(k.imgName?{imgName:k.imgName}:{img:k.src},k.solName?{solName:k.solName}:k.sol?{sol:k.sol}:{},{w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans,auto:k.auto,key:k.key||''}))})}).catch(()=>null);
   const j=r&&(r.ok||r.status===503)?await r.json().catch(()=>null):null;
-  if(!j||j.error){if(draft===d)mark('⚠️ Черновик не сохранился. '+(j&&j.error||'Попробуйте ещё раз.'));return false}
+  if(!j||j.error||!Array.isArray(j.tasks)){if(draft===d)mark('⚠️ Черновик не сохранился. '+(j&&j.error||'Попробуйте ещё раз.'));return false}
   tk.forEach((k,i)=>{if(j.tasks[i]&&j.tasks[i].img)k.imgName=j.tasks[i].img;if(j.tasks[i]&&j.tasks[i].sol)k.solName=j.tasks[i].sol});
-  if(draft===d)mark('✓ Черновик сохранён '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));return true});
+  if(d.revision===revision){
+   if(unsavedDrafts.get(d.sid)===d)unsavedDrafts.delete(d.sid);
+   if(draft===d)mark('✓ Черновик сохранён '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));
+  }
+  return true});
  return saving}
 async function loadDraft(sid, requireReadable=false){
  try{const r=await api('/api/admin/hw-draft?s='+sid);if(!r.ok)throw new Error('Не удалось открыть сохранённый черновик. Попробуйте позже.');
@@ -2061,6 +2110,7 @@ async function loadDraft(sid, requireReadable=false){
   return{sid,title:j.title||'',due:j.due||'',at:j.at,tasks:j.tasks.map(t=>({src:t.img?'/hwimg/'+sid+'/'+t.img:null,imgName:t.img||null,sol:t.sol?'/hwimg/'+sid+'/'+t.sol:null,solName:t.sol||null,w:t.w,h:t.h,text:t.text||'',num:t.num||0,ans:t.ans||'',auto:!!t.auto,key:t.key||''}))}}catch(e){if(requireReadable)throw e;return null}
 }
 window.hwDraftOf=loadDraft;
+const findDraft=(sid,strict)=>draft?.sid===sid?draft:unsavedDrafts.get(sid)||loadDraft(sid,strict);
 // задачу из сборника стёрли с доски (или очистили/удалили доску) — её аналог уходит из черновика домашки
 let goneQ=Promise.resolve();
 window.addEventListener('message',e=>{
@@ -2069,11 +2119,11 @@ window.addEventListener('message',e=>{
  const ids=new Set(e.data.ids.map(String)),sid=C()&&C().cur();if(!sid)return;
  const hit=t=>{const m=(t.key||'').match(/@([\w-]+)$/);return !!m&&ids.has(m[1])};
  goneQ=goneQ.then(async()=>{
-  let d=draft&&draft.sid===sid?draft:null;const mine=!!d;
-  if(!d){await autoQ.catch(()=>{});d=await loadDraft(sid)}
+  await autoQ.catch(()=>{});
+  const d=await findDraft(sid);
   if(!d||!d.tasks.some(hit))return;
   const n=d.tasks.filter(hit).length;d.tasks=d.tasks.filter(t=>!hit(t));
-  if(mine){tray();dirty()}else await saveDraft(d);
+  if(draft===d){tray();dirty(d)}else if(await saveDraft(d))rememberBookTasks(sid,d.tasks);
   alert(n===1?'Задачу стёрли с доски — её аналог убран из черновика домашки.':'Задачи стёрли с доски — их аналоги убраны из черновика домашки ('+n+').');
  }).catch(()=>{});
 });
@@ -2081,22 +2131,51 @@ window.addEventListener('message',e=>{
 let autoQ=Promise.resolve();
 window.hwAutoAdd=(sid,src,info,key)=>(autoQ=autoQ.then(()=>autoAdd(sid,src,info,key),()=>autoAdd(sid,src,info,key)));
 async function autoAdd(sid,src,info,key){
+ const d=(await findDraft(sid,true))||{sid,tasks:[],title:new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due:''};
+ const pk=key.split('#')[0];
+ if(pk&&d.tasks.some(k=>(k.key||'').split('#')[0]===pk)){
+  rememberBookTasks(sid,d.tasks);return{dup:true,n:d.tasks.length};
+ }
  const r=await fit(src);const t=Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans,key});
- let d=draft&&draft.sid===sid?draft:null,mine=!!d;
- if(!d)d=(await loadDraft(sid,true))||{sid,tasks:[],title:new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due:''};
- const pk=key.split('#')[0];if(d.tasks.some(k=>(k.key||'').split('#')[0]===pk))return{dup:true,n:d.tasks.length};
- d.tasks.push(t);if(mine){tray(true);dirty()}else if(!await saveDraft(d))throw new Error('Черновик не сохранился. Попробуйте ещё раз.');
- return{n:d.tasks.length}}
+ const previous=key.startsWith('dz:')?await legacyBookTask(d.tasks,r):null;
+ if(previous)previous.key=key;
+ else d.tasks.push(t);
+ if(!await saveDraft(d)){
+  if(previous)previous.key='';
+  else d.tasks=d.tasks.filter(k=>k!==t);
+  if(draft===d){tray();mark('⚠️ Черновик не сохранился. Попробуйте ещё раз.')}
+  throw new Error('Черновик не сохранился. Попробуйте ещё раз.');
+ }
+ rememberBookTasks(sid,d.tasks);
+ if(draft===d)tray(!previous);
+ return{dup:!!previous,n:d.tasks.length}}
+async function legacyBookTask(tasks,image){
+ // Старые открытые черновики сохраняли только картинку и не записывали идентификатор карточки.
+ const matching=tasks.filter(t=>!t.key&&t.src&&t.w===image.w&&t.h===image.h);
+ for(const t of matching){
+  if(t.src===image.src)return t;
+  if(!t.imgName)continue;
+  try{
+   const r=await fetch(t.src);if(!r.ok)continue;
+   const blob=await r.blob();
+   const src=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(blob)});
+   if(src===image.src)return t;
+  }catch(e){}
+ }
+ return null;
+}
 window.hwAddFile=f=>{if(/heic|heif/i.test(f.type+' '+(f.name||''))){alert('Фото в формате HEIC браузер не открывает. Сделайте скриншот или сохраните как JPG.');return}
  const r=new FileReader();r.onload=()=>window.hwAdd(r.result);r.readAsDataURL(f)};
 async function startDraft(){
  const sid=C().cur();if(!sid){alert('Сначала выберите ученика слева');return}
- if(draft&&draft.sid!==sid){if(draft.tasks.length&&!await saveDraft())return;draft=null}
+ await autoQ.catch(()=>{});if(C().cur()!==sid)return;
  if(!draft){
-  try{draft=await loadDraft(sid,true)}catch(e){alert('Не удалось открыть сохранённый черновик. Попробуйте позже.');return}
-  if(draft&&!draft.tasks.length)draft=null
+  let d;try{d=await findDraft(sid,true)}catch(e){alert('Не удалось открыть сохранённый черновик. Попробуйте позже.');return}
+  if(C().cur()!==sid)return;
+  if(!draft)draft=d;
  }
  if(!draft)draft={sid,tasks:[],title:new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due:''}; // название по умолчанию — сегодняшняя дата
+ rememberBookTasks(sid,draft.tasks);
  window.hwDraft=true;tray();if(window.hwTasksRedraw)window.hwTasksRedraw();
  if(!(C().isGroup&&C().isGroup(sid)))loadRep(sid); // у группы «работы над ошибками» нет — она у каждого ученика своя
 }
@@ -2123,16 +2202,24 @@ function repRow(){
  return row;
 }
 function stopDraft(){draft=null;window.hwDraft=false;$('hwtray').hidden=true;if(window.hwTasksRedraw)window.hwTasksRedraw()}
+async function deleteDraft(d){
+ await autoQ.catch(()=>{});
+ clearTimeout(d.saveTimer);d.saveTimer=0;await saving;
+ const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft-del',s:d.sid})}).catch(()=>null);
+ if(!r||!r.ok){if(draft===d)mark('⚠️ Черновик не удалось удалить. Попробуйте ещё раз.');return}
+ if(unsavedDrafts.get(d.sid)===d)unsavedDrafts.delete(d.sid);
+ rememberBookTasks(d.sid,[]);
+ if(draft===d)stopDraft();
+}
 async function hideDraft(){
- if(draft&&draft.tasks.length){
-  if(!await saveDraft())return;
+ const d=draft;if(!d)return;
+ await autoQ.catch(()=>{});if(draft!==d)return;
+ if(d.tasks.length){
+  if(!await saveDraft(d))return;
+  if(draft!==d)return;
   alert('Черновик сохранён. Продолжить или отправить: кнопка «Домашка» → «Продолжить черновик».');
- }else if(draft){
-  clearTimeout(saveT);await saving;
-  const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft-del',s:draft.sid})}).catch(()=>null);
-  if(!r||!r.ok){mark('⚠️ Черновик не удалось удалить. Попробуйте ещё раз.');return}
- }
- stopDraft();
+  stopDraft();
+ }else await deleteDraft(d);
 }
 function tray(scrollEnd){
  const t=$('hwtray');t.hidden=false;t.innerHTML='';if(!t.dataset.bi){t.dataset.bi=1;try{t.classList.toggle('big',localStorage.getItem('hwBig')==='1')}catch(e){}}
@@ -2146,8 +2233,8 @@ function tray(scrollEnd){
   el('div',{className:'r'},el('b',{textContent:'Новая домашка: '+sName(draft.sid)}),ti,el('span',{textContent:'сдать до'}),du,go,
    el('button',{textContent:t.classList.contains('big')?'⤡ Мельче':'⤢ Крупно',title:'Показать задачи крупно, чтобы было видно, что в них',onclick:()=>{const on=!t.classList.contains('big');t.classList.toggle('big',on);try{localStorage.setItem('hwBig',on?'1':'0')}catch(e){}tray()}}),
    el('button',{textContent:'Свернуть',title:'Черновик останется: продолжите позже через «Домашка»',onclick:hideDraft}),
-   el('button',{textContent:'🗑',title:'Удалить черновик',onclick:async()=>{if(draft.tasks.length&&!confirm('Удалить черновик? Собранные задачи пропадут.'))return;const sid=draft.sid;stopDraft();await saving;api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft-del',s:sid})})}}),
-   el('span',{className:'hint dst',textContent:draft.tasks.length?'✓ Черновик сохранён':''})),
+   el('button',{textContent:'🗑',title:'Удалить черновик',onclick:()=>{const d=draft;if(!d||d.tasks.length&&!confirm('Удалить черновик? Собранные задачи пропадут.'))return;void deleteDraft(d)}}),
+   el('span',{className:'hint dst',textContent:unsavedDrafts.has(draft.sid)?'Черновик ожидает сохранения':draft.tasks.length?'✓ Черновик сохранён':''})),
   el('div',{className:'r'},
    el('button',{textContent:'📚 Из сборника',title:'В панели «Задачи» у каждой задачи появится кнопка «+ ДЗ»; можно выделить область и нажать «В домашку»',onclick:()=>window.hwOpenTasks&&window.hwOpenTasks()}),
    el('button',{textContent:'📋 Вставить скриншот',onclick:pasteBtn}),
@@ -2332,14 +2419,22 @@ function hwPreview(d){return new Promise(res=>{
   b.append(w)});
  b.append(btns());document.body.append(o);setTimeout(()=>{const p=b.querySelector('.pri');if(p)p.focus()},50)})}
 async function sendDraft(){
- clearTimeout(saveT);await saving;const d=draft;if(!d||!d.tasks.length)return;
+ const d=draft;if(!d)return;
+ await autoQ.catch(()=>{});await saving;
+ if(draft!==d||!d.tasks.length)return;
  if(d.tasks.some(k=>!k.src&&!k.text.trim())){alert('Есть пустая задача без условия — заполните или уберите её');return}
  if(!await hwPreview(d))return;if(draft!==d)return;
+ if(unsavedDrafts.get(d.sid)===d&&!await saveDraft(d))return;
+ await saving;if(draft!==d)return;
  const due=d.due?new Date(d.due+'T23:59').getTime():0;
  const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'add',s:d.sid,title:d.title.trim()||new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due,tasks:d.tasks.map(k=>Object.assign(k.imgName?{imgName:k.imgName,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans}:{img:k.src,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans},k.solName?{solName:k.solName}:k.sol?{sol:k.sol}:{})),rep:d.repInfo&&d.repInfo.on?d.rep:[]})});
  const j=r.ok||r.status===503?await r.json():{error:'Не получилось отправить (слишком большие картинки?)'};
  if(j.error){alert(j.error);return}
- stopDraft();alert(j.group?'Домашка отправлена всем ученикам группы ('+j.sent+'). Каждый решает и сдаёт её в своём кабинете.':'Домашка отправлена! Ученик увидит её в своём кабинете: кнопка «🎓 Кабинет» на его доске.');
+ clearTimeout(d.saveTimer);d.saveTimer=0;
+ if(unsavedDrafts.get(d.sid)===d)unsavedDrafts.delete(d.sid);
+ rememberBookTasks(d.sid,[]);
+ if(draft===d)stopDraft();
+ alert(j.group?'Домашка отправлена всем ученикам группы ('+j.sent+'). Каждый решает и сдаёт её в своём кабинете.':'Домашка отправлена! Ученик увидит её в своём кабинете: кнопка «🎓 Кабинет» на его доске.');
 }
 
 // ---------- окно «Домашка ученика» ----------
