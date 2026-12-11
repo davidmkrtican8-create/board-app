@@ -82,6 +82,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #board-motion>*{position:absolute;object-fit:fill}
 #set[hidden]{display:none}
 #st{font-size:12px;color:var(--mut)}
+#save-status{position:absolute;right:16px;bottom:16px;z-index:6;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:6px 9px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);color:var(--tx);font-size:13px;pointer-events:none}
+#save-status[hidden]{display:none}
+#save-status[data-error]{border-color:#b45309}
+#save-status button{flex:none;padding:3px 6px;pointer-events:auto}
 #ntb[hidden]{display:none}#ntb{padding:3px 8px;border-radius:14px;font-size:13px;white-space:nowrap}#ntc:not(:empty){margin-left:3px;font-weight:700}
 #ntp{position:fixed;z-index:60;top:52px;left:50%;transform:translateX(-50%);width:min(420px,94vw);max-height:70vh;overflow:auto;background:var(--panel,#fff);color:var(--tx,#222);border:1px solid var(--bd,#ddd);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px;display:flex;flex-direction:column;gap:6px}
 #ntbk{position:fixed;z-index:59;top:100px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:18px;font-size:15px;font-weight:600;background:#fff6c2;color:#3a2f00;border:1px solid #e0c64a;box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer}#ntbk[hidden]{display:none}
@@ -364,6 +368,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
   </details>
  </div>
  <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ <div id="save-status" hidden><span id="save-message" role="status"></span><button id="save-dismiss" type="button" hidden>Понятно</button></div>
 </div>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
  if(errN++<5)try{fetch('/api/log',{method:'POST',body:JSON.stringify({m:String(e.message||'').slice(0,300),l:e.lineno,c:e.colno,s:String(e.error&&e.error.stack||'').slice(0,800),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)})}).catch(function(){})}catch(_){}})</script>
@@ -417,26 +422,114 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
- return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b})};
-// Изменения доски (линии, стирание, картинки…) уходят на сервер по очереди. Если связь пропала, они ждут в очереди
-// и досылаются, когда связь вернётся, — линия не исчезает. Пролетающие сообщения (живая линия, курсор, лазер) не копим.
-const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc','timer'],outQ=[];let outBusy=false,outT=0,outBad=false;
+const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+ if(changeId)h['X-Board-Change']=changeId;
+ return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
+// Правки храним в IndexedDB до ответа сервера. Курсоры, звонок и черновые штрихи в очередь не попадают.
+const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc','timer'],outQ=[];
+const outId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+const outTabKey='board-outbox:'+(isTeacher?'teacher':'student/'+ME)+':'+room;
+let outScope='',outDb=null,outSeq=0,outBusy=false,outT=0,outBad=false,outRejected=0,outReason=0;
+const outReady=loadOutbox();
+async function loadOutbox(){
+ try{
+  let tab=sessionStorage.getItem(outTabKey);
+  if(!tab){tab=outId();sessionStorage.setItem(outTabKey,tab)}
+  outScope=outTabKey+':'+tab;
+  // При дублировании вкладки браузер копирует sessionStorage. У каждой открытой вкладки должна быть своя очередь.
+  if(navigator.locks)await new Promise((resolve,reject)=>{
+   navigator.locks.request(outScope,{ifAvailable:true},lock=>{
+    if(lock){resolve();return new Promise(()=>{})}
+    outScope=outTabKey+':'+outId();sessionStorage.setItem(outTabKey,outScope.split(':').pop());
+    navigator.locks.request(outScope,()=>{resolve();return new Promise(()=>{})}).catch(reject);
+   }).catch(reject);
+  });
+  outDb=await new Promise((resolve,reject)=>{
+   const r=indexedDB.open('uchidoska-outbox',1);
+   r.onupgradeneeded=()=>r.result.createObjectStore('changes',{keyPath:['scope','seq']});
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  const rows=await new Promise((resolve,reject)=>{
+   const store=outDb.transaction('changes').objectStore('changes');
+   const r=store.getAll(IDBKeyRange.bound([outScope,0],[outScope,Number.MAX_SAFE_INTEGER]));
+   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+  });
+  for(const row of rows){
+   if(!row.seq){outRejected=row.count;outReason=row.status;continue}
+   const o=JSON.parse(row.b);o.from=me;
+   outQ.push({seq:row.seq,id:row.id,o,b:JSON.stringify(o),saved:true});
+   outSeq=row.seq;
+  }
+  outBad=outQ.length>0;
+ }catch(e){outDb?.close();outDb=null}
+ showSaveStatus();
+}
+function outWrite(change){
+ if(!outDb)return Promise.resolve(false);
+ return new Promise(resolve=>{
+  try{
+   const tx=outDb.transaction('changes','readwrite');
+   tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);
+   change(tx.objectStore('changes'));
+  }catch(e){resolve(false)}
+ });
+}
+function savePending(q){
+ q.saved=null;
+ const writing=outWrite(store=>store.put({scope:outScope,seq:q.seq,id:q.id,b:q.b}));
+ q.writing=writing;
+ writing.then(saved=>{if(q.writing===writing){q.saved=saved;showSaveStatus()}});
+}
+function showSaveStatus(){
+ const box=$('save-status'),notice=$('save-message'),messages=[];
+ if(outRejected){
+  const reason=outReason===403?'Нет прав на это изменение.':outReason===413?'Слишком большой объём данных.':'Сервер отклонил изменение.';
+  messages.push('Не сохранено: '+outRejected+'. '+reason);
+ }
+ if(outBad&&outQ.length)messages.push('Ожидают отправки: '+outQ.length+'. Доска отправит правки при восстановлении связи.');
+ const storageFailed=outQ.some(q=>q.saved===false);
+ if(storageFailed)messages.push('Не удалось сохранить правки в браузере. Оставьте вкладку открытой до отправки.');
+ const text=messages.join(' ');
+ if(notice.textContent!==text)notice.textContent=text;
+ box.hidden=!text;box.toggleAttribute('data-error',!!outRejected||storageFailed);
+ $('save-dismiss').hidden=!outRejected;
+}
+$('save-dismiss').onclick=()=>{
+ outRejected=0;outReason=0;showSaveStatus();
+ void outWrite(store=>store.delete([outScope,0]));
+};
 const send=op=>{op.from=me;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
-  if(q.o.t===op.t&&q.o.id===op.id&&q.o.page===op.page){q.o=op;q.b=JSON.stringify(op);return Promise.resolve()}}
- outQ.push({o:op,b:JSON.stringify(op)});flushQ();return Promise.resolve()};
-function flushQ(){
- if(outBusy)return;if(!outQ.length){if(outBad){outBad=false;$('st').textContent=peersTxt||'Связь восстановлена'}return}
- outBusy=true;const q=outQ[0];
- postOp(q.o,q.b).then(r=>{
-  if(r.status>=500)throw 0; // сервер перезапускается — повторим
-  if(r.status===403)$('st').textContent='Удалять и очищать доски может только преподаватель';
-  if(outQ[0]===q)outQ.shift();outBusy=false;flushQ()})
- .catch(()=>{outBusy=false;outBad=true;$('st').textContent='Нет связи — изменений ждут отправки: '+outQ.length;clearTimeout(outT);outT=setTimeout(flushQ,2000)})}
+  if(q.o.t===op.t&&q.o.id===op.id&&q.o.page===op.page){q.o=op;q.b=JSON.stringify(op);void savePending(q);return Promise.resolve()}}
+ const q={o:op,b:JSON.stringify(op),seq:++outSeq,id:outId(),saved:null};
+ outQ.push(q);void savePending(q);
+ if(outBad)showSaveStatus();
+ void flushQ();return Promise.resolve()};
+async function flushQ(){
+ if(!initDone||outBusy||!outQ.length)return;
+ clearTimeout(outT);outBusy=true;const q=outQ[0];
+ await q.writing;
+ try{
+  const r=await postOp(q.o,q.b,q.id);
+  if(r.status>=500||[408,425,429].includes(r.status))throw new Error('Временная ошибка сохранения');
+  if(!r.ok){outRejected++;outReason=r.status}
+  await outWrite(store=>{
+   store.delete([outScope,q.seq]);
+   if(!r.ok)store.put({scope:outScope,seq:0,count:outRejected,status:outReason});
+  });
+  outQ.shift();outBusy=false;
+  if(!outQ.length)outBad=false;
+  showSaveStatus();
+  if(r.headers.get('X-Board-Change-Replayed')==='1')connectES();
+  else void flushQ();
+ }catch(e){
+  outBusy=false;outBad=true;showSaveStatus();
+  outT=setTimeout(flushQ,2000);
+ }
+}
 addEventListener('online',()=>flushQ());
-addEventListener('beforeunload',e=>{if(outQ.length){e.preventDefault();e.returnValue=''}}); // не закрывать вкладку, пока не всё отправлено
+addEventListener('beforeunload',e=>{if(outQ.some(q=>!q.saved)){e.preventDefault();e.returnValue=''}});
 function reapplyQ(){ // доска заново загрузилась с сервера — наши ещё не отправленные изменения кладём поверх, чтобы они не пропали с экрана
  outQ.forEach(q=>{const o=JSON.parse(q.b),P=o.page,ps=()=>(strokes[P]=strokes[P]||{}),is=()=>(images[P]=images[P]||{});
   if(o.t==='stroke'&&o.stroke)ps()[o.stroke.id]=o.stroke;
@@ -446,6 +539,8 @@ function reapplyQ(){ // доска заново загрузилась с сер
   else if(o.t==='erase')(o.ids||[o.id]).forEach(id=>{delete ps()[id];delete is()[id]});
   else if(o.t==='clear'){strokes[P]={};images[P]={}}
   else if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.c?{c:1}:{}));
+  else if(o.t==='delPage'&&pages.length>1){pages=pages.filter(p=>p.id!==o.id);delete strokes[o.id];delete images[o.id]}
+  else if(o.t==='pageOrder'&&o.ids.length===pages.length){const by=new Map(pages.map(p=>[p.id,p]));if(o.ids.every(id=>by.has(id)))pages=o.ids.map(id=>by.get(id))}
   else if(o.t==='title')pages.forEach(p=>{if(p.id===o.id)p.title=o.title})
   else if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name})}
   else if(o.t==='delFolder'){folders=folders.filter(x=>x.id!==o.id);pages.forEach(p=>{if(p.f===o.id)delete p.f})}
@@ -1344,11 +1439,12 @@ function onOp(o){
  if(o.t==='init'&&o.cached){ // сохранённая в браузере копия: показываем сразу, пока идёт свежая с сервера
   if(initDone)return;cacheShown=true;hmMark('lc');myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
+  reapplyQ();
   openPage(resumePage());return}
  if(o.t==='init'){const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
- reapplyQ();flushQ();
+ reapplyQ();
  const target=first?resumePage():pages.some(p=>p.id===page)?page:resumePage();
- if(first){delete views[target];hmMark('ld')}initDone=true;
+ if(first){delete views[target];hmMark('ld')}initDone=true;void flushQ();
  openPage(target);
  if(first){
   const u=new URL(location.href);
@@ -1419,6 +1515,7 @@ function bcSave(o){ // o — init с сервера; дальше копию о�
 function bcNow(){if(!initDone)return;try{bcPut({t:Date.now(),name:myName||'',group:'',s:JSON.stringify({pages,folders,strokes,images},(k,v)=>k[0]==='_'?undefined:v)})}catch(e){}}
 addEventListener('pagehide',bcNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')bcNow()});
 (async()=>{try{const db=await bcDb();const v=await new Promise(ok=>{const r=db.transaction('boards').objectStore('boards').get(bcKey());r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});db.close();
+ await outReady;
  if(v&&!initDone&&Date.now()-v.t<30*864e5){const st=JSON.parse(v.s);if(st&&Array.isArray(st.pages)&&st.pages.length)onOp({t:'init',cached:1,name:v.name,group:v.group,s:st})}}catch(e){}})();
 // ---------- «датчики»: как быстро открылась доска, успевает ли перо, подвисает ли страница, рвётся ли связь ----------
 // Раз в 5 минут и при уходе со страницы — коротко на сервер (/api/hm); владелец утром получает сводку в Telegram и видит, у кого что тормозит, раньше жалоб.
@@ -1438,7 +1535,7 @@ function hmFlush(){if(!initDone)return;try{const st=Object.keys(strokes[page]||{
  ['en','es','em','ln','lt','lm','rc'].forEach(f=>{if(HMV[f]){o[f]=Math.round(HMV[f]);HMV[f]=0;any=1}});
  if(!any)return;o.st=HMV.st;navigator.sendBeacon&&navigator.sendBeacon('/api/hm',JSON.stringify(o))}catch(e){}}
 setInterval(hmFlush,5*60e3);addEventListener('pagehide',hmFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden)hmFlush()});
-connectES();
+void outReady.then(connectES);
 setInterval(()=>{if(Object.keys(cursors).length)drawOverlay()},1000);
 // плавное движение чужих курсоров: каждый кадр подтягиваем видимое положение к последнему присланному
 let curRaf=0,curLast=0;
@@ -3973,7 +4070,7 @@ $('sletters').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(sk&&sk.k=
 $('sreset').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(sk&&sk.k==='solid')setSolid(sk,{y:-.6,p:.35},true)};
 
 // ---------- интерфейс ----------
-$('add').onclick=()=>{const id='p'+newId(),d=new Date().toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});let t=d,n=2;while(pages.some(p=>p.title===t))t=d+' ('+(n++)+')';pages.push({id:id,title:t,c:1});send({t:'addPage',id:id,title:t,c:1});openPage(id)};
+$('add').onclick=()=>{if(!initDone)return;const id='p'+newId(),d=new Date().toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});let t=d,n=2;while(pages.some(p=>p.title===t))t=d+' ('+(n++)+')';pages.push({id:id,title:t,c:1});send({t:'addPage',id:id,title:t,c:1});openPage(id)};
 $('title').onchange=()=>send({t:'title',id:page,title:$('title').value.trim()||'Без названия'});
 // ---------- панель инструментов ----------
 // значки (Tabler Icons, MIT) — встроены, чтобы не зависеть от внешних сайтов
