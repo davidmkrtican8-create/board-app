@@ -68,9 +68,11 @@ function room(id) {
     s = { pages: [{ id: 'p1', title: 'Доска 1', c: 1 }], strokes: {} };
   }
   s.images = s.images || {};
+  const acceptedChanges = new Set(Array.isArray(s._acceptedChanges) ? s._acceptedChanges.slice(-2048) : []);
+  delete s._acceptedChanges;
   for (const pg in s.strokes || {}) delete s.strokes[pg].undefined; // объекты без номера (старая ошибка правки после перезагрузки)
   const moved = imgsOut(s); // старая доска с картинками внутри — выносим их в файлы (один раз)
-  const r = rooms[id] = { id, s, clients: new Set(), timer: null, call: new Set(), last: Date.now(), pend: false };
+  const r = rooms[id] = { id, s, acceptedChanges, clients: new Set(), timer: null, call: new Set(), last: Date.now(), pend: false };
   if (moved) save(r);
   return r;
 }
@@ -105,9 +107,12 @@ function save(r) {
   clearTimeout(r.timer); r.pend = true; r.last = Date.now();
   r.timer = setTimeout(() => { r.timer = null; writeRoom(r); }, 1000);
 }
+function roomJson(r) {
+  return JSON.stringify(r.acceptedChanges.size ? { ...r.s, _acceptedChanges: [...r.acceptedChanges] } : r.s);
+}
 function writeRoom(r) { // во временный файл, потом подмена; запоздавшая старая запись новую не перетрёт
   const n = r.wn = (r.wn || 0) + 1, f = path.join(DIR, r.id + '.json'), t = f + '.' + n + '.tmp';
-  fs.writeFile(t, JSON.stringify(r.s), e => {
+  fs.writeFile(t, roomJson(r), e => {
     if (e || n !== r.wn) { fs.unlink(t, () => {}); if (e && n === r.wn) { console.error('save ' + r.id + ': ' + e.message); save(r); } return; }
     fs.rename(t, f, e2 => { if (e2) { console.error('save ' + r.id + ': ' + e2.message); save(r); } else if (n === r.wn && !r.timer) r.pend = false; });
   });
@@ -116,7 +121,7 @@ function writeRoom(r) { // во временный файл, потом подм
 function flushAll() {
   for (const id in rooms) { const r = rooms[id]; if (!r.pend) continue;
     clearTimeout(r.timer); r.timer = null; r.wn = (r.wn || 0) + 1;
-    try { writeAtomic(path.join(DIR, id + '.json'), JSON.stringify(r.s)); r.pend = false; } catch (e) { console.error('flush ' + id + ': ' + e.message); } }
+    try { writeAtomic(path.join(DIR, id + '.json'), roomJson(r)); r.pend = false; } catch (e) { console.error('flush ' + id + ': ' + e.message); } }
 }
 ['SIGTERM', 'SIGINT'].forEach(sg => process.on(sg, () => { try { flushAll(); try { hmSave(); } catch (e) {} } finally { process.exit(0); } }));
 // доски, которые 30 минут никто не держит открытыми (и всё уже записано на диск), убираем из памяти; при открытии загрузятся снова
@@ -615,10 +620,18 @@ async function backupOut(req, res, u, L) {
 }
 const json = (res, v) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
 let logMin = 0, logN = 0, hmMin = 0, hmN = 0;
-function body(req, res, lim, cb) {
-  let b = '';
-  req.on('data', c => { b += c; if (b.length > lim) req.destroy(); });
+function body(req, res, lim, cb, reportOversize = false) {
+  let b = '', oversize = false;
+  req.on('data', c => {
+    if (oversize) return;
+    b += c;
+    if (b.length <= lim) return;
+    oversize = true; b = '';
+    if (reportOversize) { res.writeHead(413, { Connection: 'close' }); res.end(); }
+    else req.destroy();
+  });
   req.on('end', () => {
+    if (oversize) return;
     let j; try { j = JSON.parse(b); } catch (e) { res.writeHead(400); return res.end(); }
     // ошибка в одном запросе (например, файл не удалось записать) не должна ронять всю доску у всех: пишем в журнал (сторож пришлёт владельцу) и отвечаем 500
     try { cb(j); } catch (e) { console.error('client-error ' + JSON.stringify({ m: 'server: ' + String(e && e.message).slice(0, 200), p: String(req.url).split('?')[0] })); try { if (!res.headersSent) res.writeHead(500); res.end(); } catch (e2) {} }
@@ -2545,14 +2558,22 @@ http.createServer((req, res) => {
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
       }
+      const changeId = String(req.headers['x-board-change'] || '');
+      const tracked = /^[a-f0-9]{32}$/.test(changeId);
+      if (tracked && r.acceptedChanges.has(changeId)) { res.writeHead(204, { 'X-Board-Change-Replayed': '1' }); return res.end(); }
       if (!apply(r.s, op)) { res.writeHead(400); return res.end(); }
+      if (tracked) { // повтор после обрыва или перезагрузки не применяет уже принятую правку снова
+        const changes = r.acceptedChanges;
+        changes.add(changeId);
+        if (changes.size > 2048) changes.delete(changes.values().next().value);
+      }
       if (op.t === 'rtc') { if (op.kind === 'hello') r.call.add(op.from); if (op.kind === 'bye') r.call.delete(op.from); }
       if (op.t === 'calc' && op.k !== 'req') r.calc = op.k === 'on';
       bcast(r, op); statOp(m[1], op);
       if (!['cursor', 'view', 'away', 'snow', 'rtc', 'au', 'calc', 'timer'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)
       if (!['live', 'rtc', 'cursor', 'laser', 'view', 'away', 'snow', 'au', 'calc', 'timer'].includes(op.t)) save(r);
       res.writeHead(204); res.end();
-    });
+    }, true);
   }
   if (u.pathname === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); } // для сервиса, который не даёт сайту «засыпать»
   const lm = u.pathname.match(/^\/(land-[a-z]+\.jpg)$/); // скриншоты для главной страницы
