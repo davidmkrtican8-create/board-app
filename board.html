@@ -378,7 +378,8 @@ let ctx=cv.getContext('2d');const rctx=rg.getContext('2d'),mctx=document.createE
 const room=location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
 const isTeacher=window.self!==window.top;let initDone=false;
 const ME=(new URLSearchParams(location.search).get('u')||'').replace(/[^a-z0-9]/g,'').slice(0,32); // ученик на доске группы: его id (кабинет и подпись — его)
-addEventListener('hashchange',()=>{const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))openPage(hp)});
+const linkedPage=()=>location.hash.match(/^#p=([\w-]+)$/)?.[1];
+addEventListener('hashchange',()=>{const hp=linkedPage();if(hp&&pages.some(p=>p.id===hp))openPage(hp)});
 let pages=[],folders=[],strokes={},images={},page=null,live={},color='#1a1a1a',bg='grid',cur=null,lastEmit=0,mine=[],redo=[];
 let cw=1,ch=1,dpr=1,view={x:0,y:0,s:1},gest=null,pan=null,space=false,holdT=0,holdA=null,holdAt=0,lastP=[0,0],editImg=null,editStroke=null,jump=null,fingerPan=false;
 let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eraseT=0,peersTxt='',msel=null; // msel — выделение рамкой: {ids,imgs,box}
@@ -492,6 +493,34 @@ const PW=1000,PH=1414,PG=28,PM=16,PS=PH+PG;
 let totH=PH;
 const fitS=()=>cw/(PW+2*PM);
 const defView=()=>({x:-PM,y:-PM,s:fitS()});
+const placeKey='board-place:'+(isTeacher?'teacher':'student/'+ME)+':'+room;
+const lastPlace=(()=>{try{const p=JSON.parse(localStorage.getItem(placeKey));if(p&&typeof p.pages==='object'&&p.pages&&!Array.isArray(p.pages))return p}catch(e){}
+ return {page:null,pages:{}}})();
+let placeTimer=0,placeDirty=false;
+function savedView(id){
+ const {x,y,z}=lastPlace.pages[id]||{};
+ return [x,y,z].every(Number.isFinite)&&z>=.6&&z<=4?{x,y,s:z*fitS()}:defView();
+}
+function trackPlace(){
+ if(!initDone||!page||cw<=1||ch<=1||!wrap.clientWidth)return;
+ const x=r2(view.x),y=r2(view.y),z=Math.min(4,Math.max(.6,Math.round(view.s/fitS()*10000)/10000)),prev=lastPlace.pages[page];
+ if(lastPlace.page===page&&prev?.x===x&&prev.y===y&&prev.z===z)return;
+ lastPlace.page=page;lastPlace.pages[page]={x,y,z};placeDirty=true;
+ if(!placeTimer)placeTimer=setTimeout(savePlace,300);
+}
+function savePlace(){
+ clearTimeout(placeTimer);placeTimer=0;if(!placeDirty)return;
+ try{localStorage.setItem(placeKey,JSON.stringify(lastPlace));placeDirty=false}catch(e){}
+}
+function flushPlace(){
+ if(page&&wrap.clientWidth){clampView();trackPlace()}
+ savePlace();
+}
+addEventListener('pagehide',flushPlace);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPlace()});
+function resumePage(){
+ return [linkedPage(),lastPlace.page,page].find(id=>id&&pages.some(p=>p.id===id))||pages[0].id;
+}
 const doneIds=new Set(); // линии, которые уже пришли целиком: запоздавший «черновик» не должен их дублировать
 function onLive(o){ // черновик чужой линии, пока её рисуют
  const pts=Array.isArray(o.pts)?o.pts:[],L=live[o.from];
@@ -525,7 +554,9 @@ function chkZoom(){ // браузерное приближение (Ctrl +) мо
 let OV=0; // запас холста сверху и снизу экрана, CSS-пиксели
 function resize(){
  rectC=rectO=null;chkZoom();
- dpr=window.devicePixelRatio||1;cw=Math.max(1,wrap.clientWidth);ch=Math.max(1,wrap.clientHeight);
+ const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h)return;
+ if(page&&w!==cw)for(const position of Object.values(views))position.s*=w/cw;
+ dpr=window.devicePixelRatio||1;cw=w;ch=h;
  OV=Math.round(ch*.6); // запас сверху и снизу: доска заранее нарисована и там, поэтому при прокрутке всё видно сразу
  cv.width=rg.width=Math.round(cw*dpr);cv.height=Math.round((ch+2*OV)*dpr);rg.height=Math.round(ch*dpr);
  cv.style.cssText+=';position:absolute;left:0;top:'+(-OV)+'px;width:'+cw+'px;height:'+(ch+2*OV)+'px'; // вне потока: высокий холст не распирает рамку доски
@@ -1010,7 +1041,7 @@ function drawPaper(){
  }finally{ctx=keep}
 }
 function moveFrame(){
- clampView();totH=totalH();
+ clampView();trackPlace();totH=totalH();
  if(!mvV){redraw();return}
  const k=view.s/mvV.s,tx=(mvV.x-view.x)*view.s,dy=(mvV.y-view.y)*view.s,ty=dy+OV*(1-k); // холст выше экрана на OV сверху и снизу
  const outY=Math.abs(dy)+(k<1?(1-k)*(ch/2+OV):0)>OV*.5,outX=Math.abs(tx)/cw+(k<1?1-k:0)>.12;
@@ -1085,7 +1116,7 @@ function redraw(lo){ // lo===true — изменились только черн
  if(lo===true&&!cv.style.transform&&pf&&pfOk()&&pf.key===pfKey()){penFast();return}
  pf=null;
  if(cv.style.transform)cv.style.transform=''; // холст снова на месте — рисуем по-настоящему
- clampView();syncBoardMotion();const n=totH=totalH(); // n — высота доски: изменилась — готовую картинку записей не дорисовываем, а рисуем заново
+ clampView();trackPlace();syncBoardMotion();const n=totH=totalH(); // n — высота доски: изменилась — готовую картинку записей не дорисовываем, а рисуем заново
  const s=view.s;
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=dark?'#12101a':'#e6e2ef';ctx.fillRect(0,0,cv.width,cv.height);
  const ty=(OV-view.y*s)*dpr,ya=view.y-OV/s,yb=view.y+(ch+OV)/s; // видимая часть вместе с запасом
@@ -1284,14 +1315,21 @@ async function delPage(id){ // удалить одну доску ученика
 }
 function removePage(id){
  pages=pages.filter(x=>x.id!==id);delete strokes[id];delete images[id];delete views[id];
+ if(Object.hasOwn(lastPlace.pages,id)){delete lastPlace.pages[id];placeDirty=true;savePlace()}
  if(page===id){page=null;openPage(pages[0].id)}else renderPages();
 }
-function openPage(id){page=id;cropM=null;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;view=views[id]||(views[id]=defView());renderPages();contUI();redraw();
+function openPage(id){
+ const hp=linkedPage();
+ if(initDone&&hp&&hp!==id){
+  const u=new URL(location.href);u.hash='';u.searchParams.delete('task');history.replaceState(null,'',u);
+ }
+ page=id;cropM=null;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;
+ view=views[id]||(views[id]=savedView(id));renderPages();contUI();redraw();
  const p=pages.filter(x=>x.id===id)[0];$('title').value=p?p.title:''}
 function focusTrainerTask(id){
  if(page!=='trainer'||!/^tr[0-9a-f]{20}$/.test(id||''))return;
  const image=(images[page]||{})[id];if(!image)return;
- view.y=image.y-40-18/view.s;view.x=0;redraw();
+ view.y=image.y-40-18/view.s;view.x=0;redraw();return true;
 }
 
 // ---------- сообщения от сервера ----------
@@ -1306,12 +1344,17 @@ function onOp(o){
  if(o.t==='init'&&o.cached){ // сохранённая в браузере копия: показываем сразу, пока идёт свежая с сервера
   if(initDone)return;cacheShown=true;hmMark('lc');myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
-  const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&pages.some(p=>p.id===hp))page=hp;
-  if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);return}
+  openPage(resumePage());return}
  if(o.t==='init'){const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();flushQ();
- const hp=(location.hash.match(/^#p=([\w-]+)$/)||[])[1];if(hp&&!initDone&&pages.some(p=>p.id===hp))page=hp;if(!initDone)hmMark('ld');initDone=true; // ссылка на конкретную доску (из кабинета ученика)
- if(!page||!pages.some(p=>p.id===page))page=pages[0].id;openPage(page);if(first)focusTrainerTask(new URLSearchParams(location.search).get('task'));return}
+ const target=first?resumePage():pages.some(p=>p.id===page)?page:resumePage();
+ if(first){delete views[target];hmMark('ld')}initDone=true;
+ openPage(target);
+ if(first){
+  const u=new URL(location.href);
+  if(focusTrainerTask(u.searchParams.get('task'))){u.searchParams.delete('task');history.replaceState(null,'',u)}
+ }
+ return}
  if(o.t==='peers'){if(TM.m&&TM.mine)setTimeout(tmrSend,500); // новый участник тоже видит таймер
   peersN=+o.n||0;if(snowOwner&&(snowOn||garOn||drOn||gfP>=0))setTimeout(()=>{drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP})},400); // новый участник тоже видит снег
  $('st').textContent=peersTxt='Онлайн: '+o.n+(o.who&&o.who.length?' · '+o.who.join(', '):'');if(lead)sendView(true);return}
@@ -2188,7 +2231,7 @@ window.addEventListener('message',e=>{
   closeCab();const hp=(u.hash.match(/^#p=([\w-]+)$/)||[])[1];
   if(hp){
    const task=u.searchParams.get('task');let n=0;
-   const tr=()=>{if(pages.some(p=>p.id===hp)&&(!task||(images[hp]||{})[task])){openPage(hp);focusTrainerTask(task);history.replaceState(null,'',task?u.pathname+u.search+u.hash:'#p='+hp)}
+   const tr=()=>{if(pages.some(p=>p.id===hp)&&(!task||(images[hp]||{})[task])){openPage(hp);focusTrainerTask(task);u.searchParams.delete('task');history.replaceState(null,'',task?u.pathname+u.search+u.hash:'#p='+hp)}
     else if(n++<40)setTimeout(tr,100);else if(pages.some(p=>p.id===hp))openPage(hp)};
    tr(); // доска или условие могли только что появиться
   }

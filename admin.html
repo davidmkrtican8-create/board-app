@@ -61,13 +61,26 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 #work iframe{flex:1;min-width:0;border:0;min-height:0}
 #tasks{width:470px;max-width:60%;border-left:1px solid var(--bd);background:var(--panel);display:flex;flex-direction:column;min-height:0}
 #tasks[hidden]{display:none}
-.tr{display:flex;gap:6px;align-items:center;padding:6px 8px;flex-wrap:wrap}
-.tr select{max-width:190px;font-size:13px}.tr button,.tr input{font-size:13px}
-#tnum{width:64px}
+#tasks{container-type:inline-size}
+.bookbar{padding:5px 7px;border-bottom:1px solid var(--bd);position:relative;z-index:4}
+.bookrow,.booksearch,.booknav{display:flex;align-items:center;gap:4px;min-width:0}
+.bookrow+.bookrow{margin-top:4px}
+.bookbar :is(button,input:not([type=checkbox],[type=file]),select,summary){box-sizing:border-box;min-height:28px;padding:3px 6px;font-size:12px;line-height:1.2}
+.bookbar select{background:var(--panel);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
+#tbook,#tol{flex:1;min-width:0}
+.booksearch{flex:0 1 124px}#tq{width:100%;min-width:44px}
+#tnum{width:52px;text-align:center;padding:3px}#tcnt{font-size:12px;white-space:nowrap}
+.booknav button,#tclose{min-width:28px}#tzlbl{min-width:43px;font-variant-numeric:tabular-nums}
+#tmore summary{display:grid;place-items:center;min-width:30px;border:1px solid var(--bd);border-radius:8px;cursor:pointer;list-style:none;font-size:17px}
+#tmore summary::-webkit-details-marker{display:none}
+.bookmore{position:absolute;right:7px;top:36px;width:min(254px,calc(100% - 14px));box-sizing:border-box;padding:7px;border:1px solid var(--bd);border-radius:10px;background:var(--panel);box-shadow:0 8px 22px #0002}
+.bookmore>button:not([hidden]),.bookmore>select{display:block;width:100%;text-align:left;margin-bottom:4px}
+#tanal{display:flex;gap:5px;align-items:center;font-size:12px;cursor:pointer}
+#tmsg{margin-top:4px;font-size:12px;color:var(--mut);overflow-wrap:anywhere}#tmsg:empty{display:none}
+@container (max-width:350px){.bookrow.navrow{flex-wrap:wrap}#tol{min-width:90px}}
 #tview{flex:1;min-height:0;overflow:auto;background:#cfc9de;padding:3px}
 #tbox{position:relative;margin:0 auto;background:#fff}
 #tcv{display:block}
-.tz{display:inline-flex;gap:2px}.tz button{min-width:30px;padding-left:6px;padding-right:6px}#tzlbl{min-width:52px;font-variant-numeric:tabular-nums}
 #tbot{display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 4px 14px}#tbot button{font-size:14px;padding:7px 14px}#tbnum{font-size:12px;color:#555}
 #tbmid{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px}
 #tocpop{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(380px,80vw);max-height:60vh;overflow:auto;background:var(--panel,#fff);border:1px solid var(--bd,#ccc);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;z-index:20}
@@ -224,10 +237,32 @@ body.nosidebar #side{display:none}
   <div id="work">
    <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write"></iframe>
    <div id="tasks" hidden>
-    <div class="tr"><select id="tbook"></select><button id="tadd">+ Сборник</button><button id="tpractice" title="Собрать пробник из открытого сборника">Пробник</button><button id="tdel" title="Убрать сборник из списка">Убрать</button><button id="ttrn" hidden title="Отправить задачи этого сборника (с ответами) в тренажёр учеников">🎯 В тренажёр</button><input type="file" id="tfile" accept=".pdf,application/pdf" multiple hidden><button id="tclose" style="margin-left:auto">✕</button></div>
-    <div class="tr"><button id="tback" title="Назад">↩</button><button id="tprev">←</button><input id="tnum" type="number" min="1"><span id="tcnt"></span><button id="tnext">→</button><span class="tz"><button id="tzout" title="Отдалить (или ⌘ + колесо мыши, щипок на тачпаде/iPad)">−</button><button id="tzlbl" title="Вернуть 100%">100%</button><button id="tzin" title="Приблизить (или ⌘ + колесо мыши, щипок на тачпаде/iPad)">+</button></span><select id="tol"><option value="">Оглавление…</option></select></div>
-    <div class="tr"><input id="tq" placeholder="Номер задачи, например 4.19" style="flex:1;min-width:120px"><button id="tfind">Найти</button><button id="tpage">Страница целиком → на доску</button></div>
-    <div class="tr" style="padding-top:0"><select id="tgap" title="Сколько свободного места оставлять под решением между задачами"><option value="120">Место под решение: мало</option><option value="350">Место под решение: среднее</option><option value="600">Место под решение: много</option></select><label id="tanal" title="Когда отправляете задачу из сборника на доску, её аналог (случайный, ещё не задававшийся этому ученику) сам добавляется в черновик домашки. В конце урока: «Домашка» → «Продолжить черновик» → «Отправить»." style="display:inline-flex;gap:5px;align-items:center;font-size:13px;white-space:nowrap;cursor:pointer"><input type="checkbox" id="tanalc"> 🪄 Аналог в домашку</label><span id="tmsg" style="font-size:12px;color:var(--mut)"></span></div>
+    <div class="bookbar">
+     <div class="bookrow">
+      <select id="tbook" aria-label="Сборник"></select>
+      <div class="booksearch"><input id="tq" placeholder="№ задачи" aria-label="Номер задачи"><button id="tfind">Найти</button></div>
+      <details id="tmore"><summary aria-label="Ещё действия со сборником" title="Ещё действия со сборником">⋯</summary>
+       <div class="bookmore">
+        <button id="tadd">+ Сборник</button>
+        <button id="tpractice" title="Собрать пробник из открытого сборника">Пробник</button>
+        <button id="tpage">Страница целиком → на доску</button>
+        <button id="ttrn" hidden title="Отправить задачи этого сборника (с ответами) в тренажёр учеников">🎯 В тренажёр</button>
+        <button id="tdel">Убрать сборник из списка</button>
+        <select id="tgap" aria-label="Место под решение" title="Сколько свободного места оставлять под решением между задачами"><option value="120">Место под решение: мало</option><option value="350">Место под решение: среднее</option><option value="600">Место под решение: много</option></select>
+        <label id="tanal" title="При переносе задачи на доску её аналог автоматически добавится в черновик домашки"><input type="checkbox" id="tanalc"> Аналог в домашку</label>
+       </div>
+      </details>
+      <input type="file" id="tfile" accept=".pdf,application/pdf" multiple hidden><button id="tclose" aria-label="Закрыть сборник" title="Закрыть сборник">✕</button>
+     </div>
+     <div class="bookrow navrow">
+      <div class="booknav">
+       <button id="tback" title="Назад по истории">↩</button><button id="tprev" aria-label="Предыдущая страница">←</button><input id="tnum" type="number" min="1" aria-label="Страница"><span id="tcnt"></span><button id="tnext" aria-label="Следующая страница">→</button>
+       <button id="tzout" title="Отдалить">−</button><button id="tzlbl" title="Вернуть 100%">100%</button><button id="tzin" title="Приблизить">+</button>
+      </div>
+      <select id="tol" aria-label="Оглавление"><option value="">Оглавление…</option></select>
+     </div>
+     <div id="tmsg" role="status"></div>
+    </div>
     <div id="tview"><div id="tbox"><canvas id="tcv"></canvas><div id="tov"></div></div><div id="tbot"><button id="tbprev">← Предыдущая</button><div id="tbmid"><button id="tbtoc">☰ Оглавление</button><span id="tbnum"></span><div id="tocpop" hidden></div></div><button id="tbnext">Следующая →</button></div></div>
    </div>
   </div>
@@ -291,7 +326,10 @@ async function load(){
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
- if(!Array.isArray(me.subj))setTimeout(()=>subjDlg(true),600); // предметы ещё не выбраны — спрашиваем при входе
+ const account=me;
+ if(!account.subj?.length&&!account.subjPromptDismissed)setTimeout(()=>{
+  if(me===account&&!account.subj?.length&&!account.subjPromptDismissed&&!$('app').hidden)subjDlg(true);
+ },600);
  chanAsk();$('myring').hidden=me.role!=='owner'; // звук звонка — пока только у владельца
  $('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
 $('sch').hidden=false;schLoad(); // расписание — у всех репетиторов (у каждого своё, только свои ученики)
@@ -1077,10 +1115,21 @@ function subjDlg(first){if(document.querySelector('.dlg.subj'))return;const d=dl
   box.append(el('label',{style:'display:flex;gap:10px;align-items:center;justify-content:flex-start;font-size:16px;cursor:pointer;width:auto'},c,el('span',{textContent:SUBJN[k]})));return c});
  const er=el('div',{className:'err',style:'min-height:18px;font-size:13px'});
  d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Можно отметить несколько. Если среди них физика или химия — у всех ваших учеников на доске будет калькулятор 🧮. Иначе ученик просит калькулятор, а вы разрешаете на доске.'}),box,er);
- const sv=el('button',{className:'pri',textContent:'Сохранить',onclick:async()=>{const v=cbs.filter(c=>c.checked).map(c=>c.dataset.k);if(!v.length){er.textContent='Отметьте хотя бы один предмет';return}
-  sv.disabled=true;const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'mysubj',subj:v})}),j=r.ok?await r.json():{error:'Не получилось сохранить'};sv.disabled=false;
-  if(j.error){er.textContent=j.error;return}me.subj=j.subj;d.close()}});
- d.b.append(el('div',{className:'row',style:'border:0;justify-content:flex-end;gap:8px'},el('button',{textContent:first?'Позже':'Отмена',onclick:d.close}),sv))}
+ const save=async skip=>{
+  const subj=cbs.filter(c=>c.checked).map(c=>c.dataset.k);
+  if(!skip&&!subj.length){er.textContent='Отметьте хотя бы один предмет';return}
+  sv.disabled=other.disabled=true;er.textContent='';
+  try{
+   const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'mysubj',subj,skip})});
+   if(!r.ok)throw Error();
+   const j=await r.json();if(j.error){er.textContent=j.error;return}
+   me.subj=j.subj;me.subjPromptDismissed=j.subjPromptDismissed;d.close();
+  }catch(e){er.textContent='Не удалось сохранить выбор. Попробуйте ещё раз.'}
+  finally{sv.disabled=other.disabled=false}
+ };
+ const sv=el('button',{className:'pri',textContent:'Сохранить',onclick:()=>save(false)});
+ const other=el('button',{textContent:first?'Больше не спрашивать':'Отмена',onclick:first?()=>save(true):d.close});
+ d.b.append(el('div',{className:'row',style:'border:0;justify-content:flex-end;gap:8px'},other,sv))}
 $('mysubj').onclick=()=>subjDlg(false);
 // звук звонка: встроенные мелодии (/ring.js) или свой файл (например, смешной мем) — слышно у всех на ваших досках
 let ringAC=null;const ringLoad=()=>window.uchiRing?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='/ring.js';sc.onload=ok;sc.onerror=no;document.head.append(sc)});
@@ -1526,7 +1575,12 @@ $('tk').onclick=()=>{
  if(open&&!inited){inited=true;refresh()}else if(open&&pdf)render();
 };
 window.hwTasksRedraw=()=>{if(pdf&&!$('tasks').hidden)render()};window.hwOpenTasks=()=>{if($('tasks').hidden)$('tk').click()};
-$('tclose').onclick=()=>{$('tasks').hidden=true};
+const bookMore=$('tmore');
+const closeBookMenu=()=>{bookMore.open=false};
+$('tclose').onclick=()=>{closeBookMenu();$('tasks').hidden=true};
+bookMore.addEventListener('click',e=>{if(e.target.closest('button'))closeBookMenu()});
+document.addEventListener('pointerdown',e=>{if(bookMore.open&&!bookMore.contains(e.target))closeBookMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&bookMore.open){closeBookMenu();bookMore.querySelector('summary').focus()}});
 $('tgap').value=localStorage.getItem('tgap')||'350';if(!$('tgap').value)$('tgap').value='350';$('tgap').onchange=()=>localStorage.setItem('tgap',$('tgap').value);
 $('tadd').onclick=()=>$('tfile').click();
 $('tfile').onchange=async()=>{

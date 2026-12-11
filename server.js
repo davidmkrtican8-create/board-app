@@ -320,7 +320,7 @@ const eq = (a, b) => { const h = x => crypto.createHash('sha256').update(String(
 const teachersOnly = () => T.teachers.filter(t => t.id !== 'owner');
 function owner() {
   const o = T.teachers.find(t => t.id === 'owner') || {};
-  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '', subj: o.subj, ring: o.ring, ringf: o.ringf, ringn: o.ringn };
+  return { id: 'owner', role: 'owner', login: o.login || 'admin', name: o.name || 'Владелец', salt: o.salt, hash: o.hash, pv: o.pv || 0, email: o.email || '', subj: o.subj, subjPromptDismissed: o.subjPromptDismissed, ring: o.ring, ringf: o.ringf, ringn: o.ringn };
 }
 const byId = id => id === 'owner' ? owner() : teachersOnly().find(t => t.id === id);
 function byLogin(l) { l = String(l || '').trim().toLowerCase(); return owner().login === l ? owner() : teachersOnly().find(t => t.login === l); }
@@ -356,7 +356,7 @@ const MF = path.join(DIR, '_models.json');
 let MOD = { v: 0 }; try { MOD = Object.assign(MOD, JSON.parse(fs.readFileSync(MF, 'utf8'))); } catch (e) {}
 const modelCode = () => sign('airport.' + MOD.v).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20);
 const validInvite = c => T.invites.find(i => i.code === String(c || '') && !i.used && Date.now() - i.created < 14 * 864e5);
-const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '', subj: Array.isArray(t.subj) ? t.subj : null, ring: ringK(t) });
+const who = t => ({ name: t.name, login: t.login, role: t.role || 'teacher', email: t.email || '', subj: Array.isArray(t.subj) ? t.subj : null, subjPromptDismissed: !!t.subjPromptDismissed, ring: ringK(t) });
 // звук звонка репетитора (выбирает в кабинете «🔔 Звук звонка»): встроенный (собирается в браузере, ring.js) или свой файл ring/<id>.<ext>
 const RING_ON = t => !!t && t.id === 'owner'; // выбор звука звонка — пока только у владельца, у остальных обычные гудки
 const RINGS = ['classic', 'phone', 'marimba', 'bells', 'retro', 'domofon', 'cuckoo', 'drops', 'harp'], RINGT = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', webm: 'audio/webm' };
@@ -2274,14 +2274,18 @@ function admin(req, res, u) {
       rec.ring = k; saveT(); return json(res, ringBcast(me.id));
     }
     if (j.t === 'mysubj') { // какие предметы ведёт репетитор (можно несколько)
+      const skip = j.skip === true;
       const sj = (Array.isArray(j.subj) ? j.subj : []).map(String).filter((x, i, a) => SUBJ.includes(x) && a.indexOf(x) === i);
-      if (!sj.length) return json(res, { error: 'Отметьте хотя бы один предмет' });
-      let rec = T.teachers.find(x => x.id === me.id);
-      if (!rec && me.id === 'owner') { rec = { id: 'owner', login: 'admin' }; T.teachers.push(rec); }
-      if (!rec) return json(res, { error: 'Не получилось' });
-      rec.subj = sj; saveT();
-      index.students.filter(x => x.owner === me.id).forEach(x => { const r = rooms[x.id]; if (r) bcast(r, { t: 'calc', k: 'all', on: calcAll(x.id) }); }); // открытые доски учеников узнают сразу
-      return json(res, { subj: sj });
+      if (!skip && !sj.length) return json(res, { error: 'Отметьте хотя бы один предмет' });
+      const rec = T.teachers.find(x => x.id === me.id);
+      if (!rec && !isOwner) return json(res, { error: 'Не получилось' });
+      const updated = { ...(rec || { id: me.id, login: me.login }), subjPromptDismissed: true };
+      if (!skip) updated.subj = sj;
+      const next = { ...T, teachers: rec ? T.teachers.map(x => x === rec ? updated : x) : [...T.teachers, updated] };
+      try { writeAtomic(TF, JSON.stringify(next)); } catch (e) { res.writeHead(503); return res.end(); }
+      T = next;
+      if (!skip) index.students.filter(x => x.owner === me.id).forEach(x => { const r = rooms[x.id]; if (r) bcast(r, { t: 'calc', k: 'all', on: calcAll(x.id) }); });
+      return json(res, { subj: updated.subj || null, subjPromptDismissed: true });
     }
     if (['invite', 'invite-del', 'teacher-del', 'teacher-reset'].includes(j.t)) {
       if (!isOwner) { res.writeHead(403); return res.end(); }
