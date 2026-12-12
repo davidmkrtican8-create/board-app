@@ -2912,18 +2912,59 @@ function snowSet(on,gOn,dOn){ // три отдельные кнопки: сне�
 const snowMk=top=>{const SP=snowSprites(),z=Math.random(),cr=Math.random()<.55; // z — «глубина»: ближние крупнее и быстрее; падают медленно и покачиваются — как снег, а не дождь
  return{x:Math.random(),y:top?Math.random():-.06,sz:cr?10+z*13:6+z*6,v:.012+z*.022,w:Math.random()*6.28,ws:.5+Math.random()*.9,sw:.008+Math.random()*.018,rot:Math.random()*6.28,rs:(Math.random()-.5)*1.2,a:.8+z*.2,spr:cr?SP.cr[Math.floor(Math.random()*3)]:SP.fl[Math.floor(Math.random()*2)],py:null}};
 let wind=0,windT=0,slow=0,decoVk='';
+// Рисуем только над кромкой. Даже обводка не должна заходить внутрь фото.
+function drawDrift(g,d,left,right,edge,s,limit){
+ const height=Math.min(32,limit*s),step=(right-left)/d.length;
+ if(!(step>0&&height>0)||!d.some(v=>v>=.5))return;
+ const y=i=>edge-Math.min(height,Number.isFinite(d[i])?Math.max(0,d[i])*s:0);
+ g.save();
+ g.beginPath();g.rect(left,edge-height,right-left,height);g.clip();
+ g.beginPath();g.moveTo(left,edge);
+ for(let i=0;i<d.length;i++){
+  const x=left+(i+1)*step,top=y(i);
+  g.quadraticCurveTo(x-step/2,top,x,i+1===d.length?edge:(top+y(i+1))/2);
+ }
+ const gr=g.createLinearGradient(0,edge-height,0,edge);
+ gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#e4ecf8');
+ g.fillStyle=gr;g.fill();
+ g.strokeStyle='rgba(120,155,210,.85)';g.lineWidth=1.2;g.stroke();
+ g.restore();
+}
+function drawDrifts(g,s,SX,SY,W,H,q,inf){
+ const dp=inf?{}:drifts[page]||{},ip=imDr[page]||{},ims=images[page]||{};
+ for(const k in dp){
+  const edge=SY(k*PS);
+  if(edge>0&&edge<H+32)drawDrift(g,dp[k],SX(0),SX(PW),edge,s,DMAX);
+ }
+ for(const id in ip){
+  const G=ims[id];if(!imDrOk(id,G))continue;
+  const edge=SY(G.y),left=SX(G.x),right=SX(G.x+G.w);
+  if(edge<=0||edge>=H+32||right<=0||left>=W)continue;
+  drawDrift(g,imDrOf(page,id,G),left,right,edge,s,IMAX);
+ }
+ // Если картинки вплотную, сугроб нижней не должен закрывать верхнюю.
+ // Очищаем только слой сугробов, до отрисовки падающих снежинок.
+ g.save();g.setTransform(1,0,0,1,0,0);
+ for(const id in ims){
+  const G=ims[id],x=Math.floor(SX(G.x)*q),y=Math.floor(SY(G.y)*q);
+  const r=Math.ceil(SX(G.x+G.w)*q),b=Math.ceil(SY(G.y+G.h)*q);
+  if(x<W*q&&y<H*q&&r>0&&b>0)g.clearRect(x,y,r-x,b-y);
+ }
+ g.restore();
+}
 function decoTick(t){
  snowRaf=requestAnimationFrame(decoTick);if(document.hidden)return;
  const vk=view.x+'|'+view.y+'|'+view.s+'|'+wrap.clientWidth+'|'+wrap.clientHeight;
  if(t-snowT<(snowOn?30:50)&&vk===decoVk)return;decoVk=vk;/* доску листают, приближают или меняют её размер — рисуем в каждом кадре, чтобы сугробы и гирлянда не отставали от листа */const c=$('snowc'),g=c.getContext('2d');
  const fr=t-snowT;if(snowOn&&!snowWeak){if(fr>80){if(++slow>20){slow=0;snowF.length=Math.floor(snowF.length*.6);if(snowF.length<12){snowWeak=true;snowF=[];$('st').textContent='Снег выключен у вас: устройство не успевает его рисовать'}}}else if(slow)slow--}
- const dt=Math.min(.05,fr/1000);snowT=t;const W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
+ const dt=Math.max(0,Math.min(.05,fr/1000));snowT=t;const W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
  const q=Math.min(2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
  g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,W,H);
  // вид берём уже «упёртым» в края (как его покажет доска): иначе при отдалении и листании вбок гирлянда и сугробы гуляли
  const inf=isInfinite(),s=limitScale(view.s),vw=cw/s,vh=ch/s,vx=inf?view.x:vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x)),vy=inf?view.y:Math.max(-PM,Math.min(Math.max(-PM,totH+PM-vh),view.y));
  const SX=X=>(X-vx)*s,SY=Y=>(Y-vy)*s;
  if(snowOn&&!snowWeak&&page){
+  if(drOn)drawDrifts(g,s,SX,SY,W,H,q,inf);
   windT+=dt;wind=Math.sin(windT*.25)*.006; // лёгкий ветер то влево, то вправо
   const tops=[];if(drOn){const ims=images[page]||{};for(const id in ims){const g=ims[id];if(imDrOk(id,g)){const sy=SY(g.y);if(sy>-20&&sy<H+IMAX*s+20&&SX(g.x+g.w)>0&&SX(g.x)<W)tops.push([id,g])}}}
   for(const f of snowF){f.y+=f.v*dt*(H>0?600/H:1);f.w+=f.ws*dt;f.rot+=f.rs*dt;f.x+=wind*dt;if(f.x<-.05)f.x+=1.1;else if(f.x>1.05)f.x-=1.1;
@@ -2936,7 +2977,7 @@ function decoTick(t){
    if(drOn&&f.py!=null&&f.land&&tops.length){const PY=vy+f.py/s;let hit=false;for(const [id,g] of tops){
     if(BX<=g.x||BX>=g.x+g.w)continue;
     const d=imDrOf(page,id,g);if(!d)continue;
-    const i=Math.min(d.length-1,Math.floor((BX-g.x)*d.length/g.w)),top=g.y-d[i];
+    const i=Math.min(d.length-1,Math.floor((BX-g.x)*d.length/g.w)),top=g.y-Math.min(32/s,Math.max(0,d[i]));
     if(PY<top&&BY>=top){
      if(isTeacher||Date.now()-drRx>8000){
       const profile=imProfOf(id,d.length);
@@ -2954,23 +2995,7 @@ function decoTick(t){
    for(const k in dp0){const a=Array.from(dp0[k],v=>Math.round(v));if(a.some(v=>v>0))dd[k]=a}
    const di={},ip=imDr[page]||{};for(const id in ip){const a=Array.from(ip[id],v=>Math.round(v));if(a.some(v=>v>0))di[id]=a}
    send({t:'snow',on:snowOn,gar:garOn,dr:drOn,dp:page,dd,di,sp:page,sm:smPack(page)})}
-  // сугробы на видимых верхних краях листов
-  const dp=drOn&&!inf?(drifts[page]||{}):{};
-  for(const k in dp){const Y=k*PS,sy=SY(Y);if(sy<-40||sy>H+10)continue;const d=dp[k];let mx=0;for(let i=0;i<DNB;i++)mx=Math.max(mx,d[i]);if(mx<.5)continue;
-   g.beginPath();g.moveTo(SX(0)-2,sy+1);
-   for(let i=0;i<DNB;i++){const x0=SX(i*DBW+DBW/2),y0=sy-d[i]*s;if(i===0)g.lineTo(SX(0),sy-d[0]*s*.6);const xn=SX((i+1)*DBW+DBW/2),yn=sy-(i+1<DNB?d[i+1]:d[i]*.6)*s;g.quadraticCurveTo(x0,y0,(x0+xn)/2,(y0+yn)/2)}
-   g.lineTo(SX(PW)+2,sy+1);g.closePath();
-   const gr=g.createLinearGradient(0,sy-DMAX*s,0,sy);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#e4ecf8');g.fillStyle=gr;g.fill();
-   g.strokeStyle='rgba(120,155,210,.85)';g.lineWidth=1.2;g.stroke()}
-  // сугробы на верхних краях картинок
-  const ip=drOn?(imDr[page]||{}):{},ims=images[page]||{};
-  for(const id in ip){const G=ims[id];if(!imDrOk(id,G))continue;const sy=SY(G.y);if(sy<-40||sy>H+IMAX*s+2||SX(G.x+G.w)<0||SX(G.x)>W)continue;
-   const d=imDrOf(page,id,G),n=d.length,bw=G.w/n;let mx=0;for(let i=0;i<n;i++)mx=Math.max(mx,d[i]);if(mx<.5)continue;
-   g.beginPath();g.moveTo(SX(G.x)-1,sy+1);
-   for(let i=0;i<n;i++){const x0=SX(G.x+i*bw+bw/2),y0=sy-d[i]*s;if(i===0)g.lineTo(SX(G.x),sy-d[0]*s*.6);const xn=SX(G.x+(i+1)*bw+bw/2),yn=sy-(i+1<n?d[i+1]:d[i]*.6)*s;g.quadraticCurveTo(x0,y0,(x0+xn)/2,(y0+yn)/2)}
-   g.lineTo(SX(G.x+G.w)+1,sy+1);g.closePath();
-   const gr=g.createLinearGradient(0,sy-IMAX*s,0,sy);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#e4ecf8');g.fillStyle=gr;g.fill();
-   g.strokeStyle='rgba(120,155,210,.85)';g.lineWidth=1.2;g.stroke()}
+
  }
  if(snowOn&&!snowWeak&&page&&drOn)smDraw(g,s,SX,SY); // снежные комья и снеговики
  // комья снега, сметённые с сугроба, — падают вниз
@@ -3008,12 +3033,12 @@ function driftRx(pg,dd,di){ // сугробы от репетитора
  for(const k in dd){const a=dd[k];if(!/^\d{1,4}$/.test(k)||!Array.isArray(a)||a.length!==DNB)continue;o[k]=Float32Array.from(a,v=>Math.max(0,Math.min(DMAX,+v||0)))}
  if(!isTeacher||pg!==page)drifts[pg]=isInfinite(pg)?{}:o}
 // сугроб под точкой: щелчок — снег осыпается, провести — скатывается в ком (smRoll)
-function driftAt(p){if(!snowOn||!drOn||!page)return null;
+function driftAt(p){if(!snowOn||!drOn||!page||imgAt(...p))return null;
  {const ip=imDr[page],ims=images[page]||{};if(ip)for(const id in ip){const G=ims[id],d=ip[id];if(!imDrOk(id,G)||p[0]<G.x||p[0]>G.x+G.w)continue; // сугроб на картинке
-  const n=d.length,i=Math.floor((p[0]-G.x)*n/G.w);let h=0;for(let j=i-3;j<=i+3;j++)if(j>=0&&j<n)h=Math.max(h,d[j]);if(h>=2&&p[1]>=G.y-h-12&&p[1]<=G.y+4)return 'i:'+id}}
+  const n=d.length,i=Math.floor((p[0]-G.x)*n/G.w);let h=0;for(let j=i-3;j<=i+3;j++)if(j>=0&&j<n)h=Math.max(h,d[j]);if(h>=2&&p[1]>=G.y-Math.min(h,32/view.s)-12/view.s&&p[1]<=G.y)return 'i:'+id}}
  if(isInfinite()||p[0]<0||p[0]>PW)return null;const k=Math.round(p[1]/PS),Y=k*PS,dp=drifts[page]||{},d=dp[k];if(!d)return null;
  const i=Math.floor(p[0]/DBW);let h=0;for(let j=i-4;j<=i+4;j++)if(j>=0&&j<DNB)h=Math.max(h,d[j]);if(h<2)return null;
- return p[1]>=Y-h-14&&p[1]<=Y+8?k:null}
+ return p[1]>=Y-Math.min(h,32/view.s)-14/view.s&&p[1]<=Y+8?k:null}
 function imDrClear(pg,id,a,b,dx,quiet){const d=(imDr[pg]||{})[id],G=(images[pg]||{})[id];if(!d||!G)return 0;const bw=G.w/d.length;let any=0; // quiet — снег собрали в ком: не осыпается; возвращает, сколько снега убрали
  for(let i=Math.max(0,a);i<=Math.min(d.length-1,b);i++){if(d[i]<.3)continue;const h=d[i];d[i]=0;any+=h*bw;if(pg!==page||quiet)continue;
   for(let n=0;n<Math.ceil(h/5);n++)chunks.push({x:G.x+i*bw+Math.random()*bw,y:G.y-Math.random()*h,r:2+Math.random()*3.5,vx:dx*8+(Math.random()-.5)*60,vy:-60-Math.random()*90,life:1.4+Math.random()*.6})}
