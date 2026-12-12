@@ -1960,6 +1960,9 @@ const boardOpen=()=>($('fr').getAttribute('src')||'').startsWith('/b/');
 document.addEventListener('paste',e=>{
  const dt=e.clipboardData,a=document.activeElement;if(!dt||!boardOpen())return;
  if(a?.isContentEditable&&a!==pcatch||isInp(a)&&dt.getData('text/plain'))return;
+ if(!window.hwDraft&&!isInp(a)&&$('fr').contentWindow?.pasteBoardClip?.(dt)){
+  e.preventDefault();$('fr').focus();return
+ }
  let f=null;const it=dt.items||[];
  for(let i=0;i<it.length&&!f;i++)if(it[i].kind==='file'&&/^image\//.test(it[i].type))f=it[i].getAsFile();
  if(!f)for(const x of (dt.files||[]))if(/^image\/|\.(heic|heif)$/i.test(x.type||x.name)){f=x;break}
