@@ -58,3 +58,36 @@ test('new eraser marks preserve typed text without changing legacy marks', async
     assert.equal(app.state().strokes.p1[id].s,stroke.s);
   }
 });
+
+test('card and image order survives a save and resize', async t => {
+  const { png } = require('./server-fixture');
+  const app = fixture(t);
+  const card = {id:'c', k:'card', pts:[1,1,200,200], c:'#53d781', w:1, s:'', z:1};
+  const img = {id:'i',src:png,x:10,y:15,w:100,h:50,z:2};
+  for (const op of [
+    {t:'stroke',stroke:card}, {t:'image',img},
+    {t:'strokeset',id:'c',pts:[0,0,350,400]},
+    {t:'imgset',id:'i',x:10,y:15,w:120,h:60}
+  ]) assert.equal((await app.post({...op,page:'p1'})).status,204);
+  const state = app.state();
+  assert.equal(state.strokes.p1.c.z,1);
+  assert.equal(state.images.p1.i.z,2);
+});
+
+test('cards cover earlier answers but allow new images and independent text above them', () => {
+  const html = require('node:fs').readFileSync(require.resolve('../board.html'),'utf8');
+  const code = html.slice(html.indexOf('function printItems('),html.indexOf('function exportInk('));
+  const order = [];
+  const { printItems, sortedImages, drawBase } = require('node:vm').runInNewContext(
+    code+';({ printItems, sortedImages, drawBase })', {
+      printedLayer(items){ for(const item of items)order.push(item.s) },
+      drawCard(card){ order.push(card.c) }
+    });
+  const strokes = {
+    a:{k:'text',s:'answer'}, b:{k:'card',c:'green'},
+    c:{k:'text',s:'hint'}, d:{k:'card',c:'yellow',z:3}, e:{k:'text',s:'question'}
+  };
+  const photos = {newest:{z:4},old:{},newer:{z:2}};
+  drawBase(printItems(strokes,Object.keys(strokes)),photos,sortedImages(photos),1,1,[],id=>order.push(id));
+  assert.deepEqual(order,['old','answer','green','newer','hint','yellow','newest','question']);
+});

@@ -157,6 +157,7 @@ function apply(s, op) {
         o.s = k.s; o.w = num(k.w, 6, 300, 36);
       }
       if (kind === 'card') {
+        if (Number.isSafeInteger(k.z) && k.z > 0) o.z = k.z;
         if (typeof k.s !== 'string' || k.s.length > 600 || !/^#[0-9a-f]{6}$/i.test(k.c)) return false;
         o.s = k.s;
       }
@@ -197,6 +198,7 @@ function apply(s, op) {
       const ref = imgStore(g.src); if (!ref) return false; g.src = ref; // другим участникам уходит уже ссылка, а не сама картинка
       const limit = imageLimit(s, op.page);
       m[g.id] = { src: g.src, x: num(g.x, -limit, limit, 0), y: num(g.y, -limit, limit, 0), w: num(g.w, 1, 1e5, 200), h: num(g.h, 1, 1e5, 200) };
+      if (Number.isSafeInteger(g.z) && g.z > 0) m[g.id].z = g.z;
       if (g.anim) m[g.id].anim = g.anim;
       return true;
     }

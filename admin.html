@@ -1959,16 +1959,19 @@ const isInp=x=>!!x&&(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&/^(text|numbe
 const boardOpen=()=>($('fr').getAttribute('src')||'').startsWith('/b/');
 document.addEventListener('paste',e=>{
  const dt=e.clipboardData,a=document.activeElement;if(!dt||!boardOpen())return;
- if(isInp(a)&&dt.getData('text/plain'))return;
+ if(a?.isContentEditable&&a!==pcatch||isInp(a)&&dt.getData('text/plain'))return;
  let f=null;const it=dt.items||[];
  for(let i=0;i<it.length&&!f;i++)if(it[i].kind==='file'&&/^image\//.test(it[i].type))f=it[i].getAsFile();
  if(!f)for(const x of (dt.files||[]))if(/^image\/|\.(heic|heif)$/i.test(x.type||x.name)){f=x;break}
  if(!f){ // скопировали кусок страницы сайта (HTML со ссылкой на картинку) — доска сама скачает её через сервер
-  if(window.hwDraft)return;const h=dt.getData('text/html')||'',t=(dt.getData('text/plain')||'').trim();
-  if(!/<img\b/i.test(h)&&!/^https?:\/\/\S+\.(png|jpe?g|gif|webp|avif|bmp)(\?\S*)?$/i.test(t))return;
-  e.preventDefault();if(a&&a!==document.body)a.blur();
-  const fake={getData:k=>k==='text/html'?h:k==='text/plain'?t:''},w=$('fr').contentWindow;
-  try{const u=w.clipUrlFrom?w.clipUrlFrom(fake):null;if(u)w.postMessage({t:'pasteurl',url:u},location.origin)}catch(er){}
+  if(window.hwDraft)return;const t=(dt.getData('text/plain')||'').trim();
+  const w=$('fr').contentWindow;
+  try{
+   const u=w.clipUrlFrom?.(dt);
+   if(!u&&!t)return;
+   e.preventDefault();if(a&&a!==document.body)a.blur();
+   w.postMessage(u?{t:'pasteurl',url:u}:{t:'pastetext',text:dt.getData('text/plain')},location.origin);
+  }catch(er){return}
   $('fr').focus();return}
  e.preventDefault();if(a&&a!==document.body)a.blur();
  if(window.hwDraft&&window.hwAddFile){window.hwAddFile(f);return} // собираем домашку
