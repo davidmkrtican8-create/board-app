@@ -135,6 +135,7 @@ function bcast(r, msg) {
 }
 const num = (v, a, b, d) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : d));
 
+const imageLimit = (s, page) => s.pages.find(p => p.id === page)?.infinite ? 1e14 : 1e6;
 function apply(s, op) {
   const st = s.strokes, im = s.images;
   if (!op || typeof op !== 'object' || Array.isArray(op)) return false;
@@ -189,7 +190,8 @@ function apply(s, op) {
       const m = (im[op.page] = im[op.page] || {});
       if (!m[g.id] && Object.keys(m).length >= 300) return false; // до 300 картинок на доске
       const ref = imgStore(g.src); if (!ref) return false; g.src = ref; // другим участникам уходит уже ссылка, а не сама картинка
-      m[g.id] = { src: g.src, x: num(g.x, -1e6, 1e6, 0), y: num(g.y, -1e6, 1e6, 0), w: num(g.w, 1, 1e5, 200), h: num(g.h, 1, 1e5, 200) };
+      const limit = imageLimit(s, op.page);
+      m[g.id] = { src: g.src, x: num(g.x, -limit, limit, 0), y: num(g.y, -limit, limit, 0), w: num(g.w, 1, 1e5, 200), h: num(g.h, 1, 1e5, 200) };
       if (g.anim) m[g.id].anim = g.anim;
       return true;
     }
@@ -206,7 +208,8 @@ function apply(s, op) {
     case 'imgset': {
       if (!validId(op.id)) return false;
       const g = (im[op.page] || {})[op.id];
-      if (g) { g.x = num(op.x, -1e6, 1e6, g.x); g.y = num(op.y, -1e6, 1e6, g.y); g.w = num(op.w, 1, 1e5, g.w); g.h = num(op.h, 1, 1e5, g.h); }
+      const limit = imageLimit(s, op.page);
+      if (g) { g.x = num(op.x, -limit, limit, g.x); g.y = num(op.y, -limit, limit, g.y); g.w = num(op.w, 1, 1e5, g.w); g.h = num(op.h, 1, 1e5, g.h); }
       return true;
     }
     case 'erase': { // одно или сразу несколько (ids)
@@ -218,8 +221,9 @@ function apply(s, op) {
     case 'clear': st[op.page] = {}; im[op.page] = {}; return true;
     case 'addPage':
       if (!validId(op.id) || s.pages.length >= 200) return false;
+      if (op.infinite === true) op.c = 1; else delete op.infinite;
       if (op.c !== 0) op.c = 1; else delete op.c; // с 03.12 новые доски — «сплошной лист» (c:0 — листами А4); op.c уходит и другим на доске
-      if (!s.pages.some(p => p.id === op.id)) s.pages.push(Object.assign({ id: op.id, title: String(op.title || '').slice(0, 80) }, op.c ? { c: 1 } : {}));
+      if (!s.pages.some(p => p.id === op.id)) s.pages.push(Object.assign({ id: op.id, title: String(op.title || '').slice(0, 80) }, op.infinite ? { c: 1, infinite: true } : op.c ? { c: 1 } : {}));
       return true;
     case 'delPage': { // удалить одну доску ученика (последнюю удалить нельзя)
       const i = s.pages.findIndex(p => p.id === op.id);
@@ -255,6 +259,7 @@ function apply(s, op) {
     }
     case 'pageCont': { // «Сплошной лист» у доски: один длинный лист без разрывов
       const p = s.pages.find(p => p.id === op.id); if (!p) return false;
+      if (p.infinite) return false;
       if (op.on) p.c = 1; else delete p.c;
       return true;
     }
@@ -2343,8 +2348,8 @@ function admin(req, res, u) {
       if (rb.s.pages.length >= 200) return json(res, { error: 'У ученика уже 200 досок' });
       const nid = 'p' + crypto.randomBytes(5).toString('hex'), title = String(pg.title || 'Доска').slice(0, 80);
       const st = JSON.parse(JSON.stringify(ra.s.strokes[pg.id] || {})), im = JSON.parse(JSON.stringify(ra.s.images[pg.id] || {}));
-      rb.s.pages.push(Object.assign({ id: nid, title }, pg.c ? { c: 1 } : {})); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
-      bcast(rb, { t: 'addPage', id: nid, title, c: pg.c ? 1 : 0 }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
+      rb.s.pages.push(Object.assign({ id: nid, title }, pg.infinite ? { c: 1, infinite: true } : pg.c ? { c: 1 } : {})); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
+      bcast(rb, { t: 'addPage', id: nid, title, c: pg.c ? 1 : 0, infinite: pg.infinite }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
       return json(res, { ok: true, page: nid, name: b.name });
     } else if (j.t === 'rename' && nm) {
       const s = own(j.id); if (s) { s.name = nm; saveIndex(); }
