@@ -10,7 +10,7 @@ const ID = /^[\w-]{1,40}$/, RID = /^[a-z0-9]{4,32}$/;
 // Идентификатор не должен обращаться к прототипу вместо своей записи в словаре.
 const RESERVED_IDS = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype)]);
 const validId = v => typeof v === 'string' && ID.test(v) && !RESERVED_IDS.has(v);
-const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl', 'note'];
+const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl', 'note', 'card'];
 const SOLIDS = ['cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere']; // вращаемые 3D-тела
 // готовые фигуры: плоские и объёмные (школьная программа)
 const SHAPES = ['tri', 'rtri', 'square', 'circle', 'para', 'trap', 'rhomb', 'hex', 'cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere',
@@ -156,6 +156,10 @@ function apply(s, op) {
         if (typeof k.s !== 'string' || !k.s.trim() || k.s.length > 800) return false;
         o.s = k.s; o.w = num(k.w, 6, 300, 36);
       }
+      if (kind === 'card') {
+        if (typeof k.s !== 'string' || k.s.length > 600 || !/^#[0-9a-f]{6}$/i.test(k.c)) return false;
+        o.s = k.s;
+      }
       if (kind === 'note') { // 📌 заметка-стикер на доске (видят и репетитор, и ученик)
         if (typeof k.s !== 'string' || !k.s.trim() || k.s.length > 600) return false;
         o.s = k.s; o.w = num(k.w, 10, 60, 20);
@@ -177,6 +181,7 @@ function apply(s, op) {
         if (kind === 'solid' && (!SOLIDS.includes(j.t) || !Number.isFinite(+j.y) || !Number.isFinite(+j.p))) return false;
         o.s = k.s;
       }
+      if (kind === 'ers' && k.s === 'ink') o.s = 'ink';
       if (kind === 'line' && k.d) o.d = 1; // пунктирная линия
       if (['line', 'arrow', 'rect', 'ellipse', 'poly', 'shape'].includes(kind) && Number.isFinite(+k.a) && +k.a) o.a = num(k.a, -7, 7, 0); // поворот фигуры, радианы
       if (kind === 'pen' && Array.isArray(k.pr) && k.pr.length === pts.length / 2 && k.pr.every(v => typeof v === 'number' && v >= 0 && v <= 1)) o.pr = k.pr.map(v => Math.round(v * 100) / 100); // нажим пера
@@ -255,6 +260,15 @@ function apply(s, op) {
       const p = s.pages.find(p => p.id === op.id); if (!p) return false;
       if (op.f && !(s.folders || []).some(x => x.id === op.f)) return false;
       if (op.f) p.f = op.f; else delete p.f;
+      return true;
+    }
+    case 'pagePaper': {
+      const p = s.pages.find(p => p.id === op.id);
+      if (!p || (op.paper === undefined && op.ruling === undefined)) return false;
+      if (op.paper !== undefined && !['white', 'cream', 'mint', 'sky', 'lilac', 'rose', 'gray'].includes(op.paper)) return false;
+      if (op.ruling !== undefined && !['grid', 'line', 'none'].includes(op.ruling)) return false;
+      if (op.paper === 'white') delete p.paper; else if (op.paper) p.paper = op.paper;
+      if (op.ruling === 'grid') delete p.ruling; else if (op.ruling) p.ruling = op.ruling;
       return true;
     }
     case 'pageCont': { // «Сплошной лист» у доски: один длинный лист без разрывов
@@ -2348,8 +2362,8 @@ function admin(req, res, u) {
       if (rb.s.pages.length >= 200) return json(res, { error: 'У ученика уже 200 досок' });
       const nid = 'p' + crypto.randomBytes(5).toString('hex'), title = String(pg.title || 'Доска').slice(0, 80);
       const st = JSON.parse(JSON.stringify(ra.s.strokes[pg.id] || {})), im = JSON.parse(JSON.stringify(ra.s.images[pg.id] || {}));
-      rb.s.pages.push(Object.assign({ id: nid, title }, pg.infinite ? { c: 1, infinite: true } : pg.c ? { c: 1 } : {})); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
-      bcast(rb, { t: 'addPage', id: nid, title, c: pg.c ? 1 : 0, infinite: pg.infinite }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
+      rb.s.pages.push(Object.assign({ id: nid, title }, pg.paper ? { paper: pg.paper } : {}, pg.ruling ? { ruling: pg.ruling } : {}, pg.infinite ? { c: 1, infinite: true } : pg.c ? { c: 1 } : {})); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
+      bcast(rb, { t: 'addPage', id: nid, title, c: pg.c ? 1 : 0, infinite: pg.infinite, paper: pg.paper, ruling: pg.ruling }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
       return json(res, { ok: true, page: nid, name: b.name });
     } else if (j.t === 'rename' && nm) {
       const s = own(j.id); if (s) { s.name = nm; saveIndex(); }
@@ -2555,7 +2569,7 @@ http.createServer((req, res) => {
       return;
     }
     if (m[2] === 'op' && req.method === 'POST') return body(req, res, 1.2e6, op => {
-      if (op && ['delPage', 'clear', 'folder', 'delFolder', 'pageFolder', 'pageCont'].includes(op.t)) { // удалить или очистить доску, разложить по папкам может только её репетитор, не ученик
+      if (op && ['delPage', 'clear', 'folder', 'delFolder', 'pageFolder', 'pageCont', 'pagePaper'].includes(op.t)) { // удалить или очистить доску, разложить по папкам может только её репетитор, не ученик
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
       }

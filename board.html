@@ -127,6 +127,7 @@ body.focus #main{padding:4px;gap:4px}
 #set{position:absolute;right:10px;top:54px;z-index:10;width:300px;max-width:calc(100% - 20px);max-height:calc(100% - 70px);overflow:auto;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:14px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:9px}
 #set h3{margin:0;font-size:16px}#set label{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px}
 #hkl .hr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0;color:var(--tx);font-size:14px}#hkl .hr button,#hkr{min-width:64px;padding:4px 8px;border:1px solid var(--bd);border-radius:7px;background:var(--bg,#fff);color:var(--tx);font:600 13px/1.2 inherit;cursor:pointer}#hkl .hr button.wait{border-color:#6a3fc4;color:#6a3fc4}#hkr{margin-top:6px;font-weight:400}
+#set select{min-width:0;max-width:60%}
 #set label.c{justify-content:flex-start}#set details{font-size:13px;color:var(--mut)}#set summary{cursor:pointer}#set p{margin:6px 0 0}
 .mo{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
 .mc{background:var(--panel);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;max-width:340px;width:calc(100% - 30px)}
@@ -148,6 +149,14 @@ body.focus #main{padding:4px;gap:4px}
 #thl i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 #ersp,#lzp{position:absolute;z-index:10;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:2px;min-width:250px}
 #stkp{position:absolute;z-index:10;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);width:300px;max-height:min(420px,70vh);overflow:auto}
+#paperSettings{font-size:14px}
+.swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;margin:9px 3px}
+.swatches button{padding:0;min-width:0;aspect-ratio:1;border:1px solid #0002;border-radius:6px;box-shadow:0 2px 3px #0001}
+.swatches button:hover,.swatches button[aria-pressed=true]{outline:2px solid var(--ac);outline-offset:2px}
+#stkp .cardTip{font-size:12px;color:var(--mut);margin:6px 4px 12px;line-height:1.4}
+#cardEdit{position:absolute;z-index:3;white-space:nowrap}
+.ntf textarea.cardInput{color:#202337;resize:vertical;min-height:130px;text-align:center;padding:18px 12px;font-size:17px}
+.cardInput::placeholder{color:#282436aa}
 #stkp h4{margin:2px 4px 6px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}#stkp .sg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:8px}
 #stkp .sg button{font-size:24px;line-height:1;padding:5px 0;border:0;background:none;border-radius:8px}#stkp .sg button:hover,#stkp .st button:hover{background:color-mix(in srgb,var(--ac) 12%,transparent)}
 #stkp .st{display:flex;flex-wrap:wrap;gap:6px}#stkp .st button{border:0;background:none;padding:2px;border-radius:8px}#stkp .st canvas{display:block;height:30px}
@@ -349,7 +358,8 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
  <div id="set" hidden>
   <h3>Настройки</h3>
   <label>Тема <select id="theme"><option value="auto">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
-  <label>Фон листа <select id="bgs"><option value="grid">Клетка</option><option value="line">Линейка</option><option value="none">Чистый</option></select></label>
+  <div id="paperSettings" hidden>Цвет листа<div class="swatches" id="paperColors"></div></div>
+  <label>Разметка <select id="bgs"><option value="grid">Клетка</option><option value="line">Линейка</option><option value="none">Чистый</option></select></label>
   <label>Шумоподавление в звонке <select id="nrs"><option value="strong">Сильное — убирает скрип пера и шорохи</option><option value="normal">Обычное</option><option value="off">Выключено</option></select></label>
   <label>Микрофон для звонка <select id="mics"><option value="">Как в системе</option></select></label>
   <div id="micw" hidden style="font-size:12.5px;line-height:1.35;color:#b45309;margin:-4px 0 6px"></div>
@@ -368,7 +378,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
    <p><b>Android:</b> меню браузера ⋮ → «Установить приложение» или «Добавить на главный экран».</p>
   </details>
  </div>
- <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать картинкой в буфер обмена (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Текст и цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
  <div id="save-status" hidden><span id="save-message" role="status"></span><button id="save-dismiss" type="button" hidden>Понятно</button></div>
 </div>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
@@ -386,7 +396,7 @@ const isTeacher=window.self!==window.top;let initDone=false;
 const ME=(new URLSearchParams(location.search).get('u')||'').replace(/[^a-z0-9]/g,'').slice(0,32); // ученик на доске группы: его id (кабинет и подпись — его)
 const linkedPage=()=>location.hash.match(/^#p=([\w-]+)$/)?.[1];
 addEventListener('hashchange',()=>{const hp=linkedPage();if(hp&&pages.some(p=>p.id===hp))openPage(hp)});
-let pages=[],folders=[],strokes={},images={},page=null,live={},color='#1a1a1a',bg='grid',cur=null,lastEmit=0,mine=[],redo=[];
+let pages=[],folders=[],strokes={},images={},page=null,live={},color='#1a1a1a',cur=null,lastEmit=0,mine=[],redo=[];
 let cw=1,ch=1,dpr=1,view={x:0,y:0,s:1},gest=null,pan=null,space=false,holdT=0,holdA=null,holdAt=0,lastP=[0,0],editImg=null,editStroke=null,jump=null,fingerPan=false;
 let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eraseT=0,peersTxt='',msel=null; // msel — выделение рамкой: {ids,imgs,box}
 const PEN_KEEP=10*60e3; // стилус писал меньше 10 мин назад — палец только листает; дольше (стилус сел, его убрали) — палец снова пишет
@@ -423,7 +433,7 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont','pagePaper'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
  if(changeId)h['X-Board-Change']=changeId;
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
 // Правки храним в IndexedDB до ответа сервера. Курсоры, звонок и черновые штрихи в очередь не попадают.
@@ -539,19 +549,20 @@ function reapplyQ(){ // доска заново загрузилась с сер
   else if(o.t==='imgset'&&is()[o.id])Object.assign(is()[o.id],{x:o.x,y:o.y,w:o.w,h:o.h});
   else if(o.t==='erase')(o.ids||[o.id]).forEach(id=>{delete ps()[id];delete is()[id]});
   else if(o.t==='clear'){strokes[P]={};images[P]={}}
-  else if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.infinite===true?{c:1,infinite:true}:o.c?{c:1}:{}));
+  else if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.paper?{paper:o.paper}:{},o.ruling?{ruling:o.ruling}:{},o.infinite===true?{c:1,infinite:true}:o.c?{c:1}:{}));
   else if(o.t==='delPage'&&pages.length>1){pages=pages.filter(p=>p.id!==o.id);delete strokes[o.id];delete images[o.id]}
   else if(o.t==='pageOrder'&&o.ids.length===pages.length){const by=new Map(pages.map(p=>[p.id,p]));if(o.ids.every(id=>by.has(id)))pages=o.ids.map(id=>by.get(id))}
   else if(o.t==='title')pages.forEach(p=>{if(p.id===o.id)p.title=o.title})
   else if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name})}
   else if(o.t==='delFolder'){folders=folders.filter(x=>x.id!==o.id);pages.forEach(p=>{if(p.f===o.id)delete p.f})}
   else if(o.t==='pageFolder')pages.forEach(p=>{if(p.id===o.id){if(o.f)p.f=o.f;else delete p.f}})
+  else if(o.t==='pagePaper')applyPaper(o)
   else if(o.t==='pageCont')pages.forEach(p=>{if(p.id===o.id){if(o.on)p.c=1;else delete p.c}})})}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const r2=v=>Math.round(v*100)/100;
 
 // ---------- настройки ----------
-const DEF={mic:'',speaker:'',nr:'strong',theme:'auto',bg:'grid',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
+const DEF={mic:'',speaker:'',nr:'strong',theme:'auto',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('bset')||'{}'))}catch(e){}
 const saveS=()=>{try{localStorage.setItem('bset',JSON.stringify(S))}catch(e){}};
@@ -575,7 +586,7 @@ const PENW=[1,2,3,4,5.5,7,9,11.5,14,18],TXTW=[18,24,30,36,42,50,60,72,86,100];
 const lvl=()=>Math.max(1,Math.min(10,+S.wl||4))-1,penW=()=>PENW[lvl()],textSize=()=>TXTW[lvl()];
 let penEr=false,lastPenT=0,midHeld=null; // зажата кнопка стилуса (ластик на время); когда последний раз было перо над доской
 const isEr=t=>t==='er'||t==='ers',ersTool=()=>S.ers==='obj'?'er':'ers',ersW=()=>+S.ers||25;
-bg=S.bg;
+
 const DARKMAP={'#1a1a1a':'#f1eef8','#d32f2f':'#ff6b6b','#1565c0':'#6aa8ff','#2e7d32':'#5fd068','#ef6c00':'#ffa040','#7b1fa2':'#d28bf0'};
 const inkCol=c=>dark?(DARKMAP[c]||c):c;
 function applyTheme(){
@@ -664,6 +675,110 @@ function resize(){
 // ---------- рисование объектов ----------
 const FONT='system-ui,-apple-system,Arial,sans-serif';
 // ---------- 📌 заметка-стикер на доске: «вернуться к теме…», «из этой темы выросла следующая» ----------
+// Одна и та же палитра для листа, быстрого добавления и редактора карточки.
+function swatches(root,options,choose,selected){
+ root.replaceChildren();
+ for(const [key,[name,color]] of Object.entries(options)){
+  const b=document.createElement('button');b.type='button';b.title=name;b.setAttribute('aria-label',name);
+  b.style.background=color;
+  if(selected)b.setAttribute('aria-pressed',String(key===selected));
+  b.onclick=()=>choose(key);root.append(b);
+ }
+}
+const PAPERS={
+ white:['Белый','#ffffff','#1e1a2a'],cream:['Кремовый','#fff6da','#30291e'],
+ mint:['Мятный','#e2f7ec','#172d28'],sky:['Голубой','#e4f2ff','#17283e'],
+ lilac:['Сиреневый','#f0eaff','#282040'],rose:['Розовый','#ffeaf0','#37212c'],
+ gray:['Серый','#edf0f4','#242932']
+};
+const ruling=pid=>pages.find(p=>p.id===pid)?.ruling||'grid';
+const paperKey=pid=>pages.find(p=>p.id===pid)?.paper||'white';
+const paperColor=(pid=page)=>(PAPERS[paperKey(pid)]||PAPERS.white)[dark?2:1];
+function applyPaper(o){
+ const pg=pages.find(p=>p.id===o.id);
+ if(!pg)return;
+ if(o.paper==='white')delete pg.paper;else if(o.paper)pg.paper=o.paper;
+ if(o.ruling==='grid')delete pg.ruling;else if(o.ruling)pg.ruling=o.ruling;
+}
+function paperUI(){
+ $('bgs').value=ruling(page);
+ $('bgs').disabled=!isTeacher;
+ $('bgs').title=isTeacher?'Разметка для всех на этой доске':'Разметку выбирает преподаватель';
+ $('paperSettings').hidden=!isTeacher;
+ if(!isTeacher)return;
+ swatches($('paperColors'),PAPERS,paper=>{
+  if(!page||viewOnly||paper===paperKey(page))return;
+  const op={t:'pagePaper',id:page,paper};
+  applyPaper(op);send(op);paperUI();redraw();
+ },paperKey(page));
+}
+const CARDS={
+ yellow:['Лимонная','#ffef91'],orange:['Персиковая','#ffbb86'],pink:['Розовая','#ffaacb'],
+ lilac:['Сиреневая','#cbb3ff'],blue:['Голубая','#91cdff'],mint:['Мятная','#8ce6d3'],green:['Зелёная','#53d781']
+};
+function cardLayout(text,w,h){
+ // Подбираем размер шрифта по обеим сторонам прямоугольника.
+ let lo=0,hi=Math.min(w*.24,h*.5,42),best;
+ for(let i=0;i<11;i++){
+  const size=(lo+hi)/2,lines=wrapText(text,size,w*.86).split('\n');
+  if(lines.length*size*1.22<=h*.86&&lines.every(line=>mctx.measureText(line).width<=w*.86)){
+   best={size,lines};lo=size;
+  }else hi=size;
+ }
+ return best||{size:Math.min(w,h)/Math.max(1,text.length*2),lines:text.split('\n')};
+}
+function drawCard(sk){
+ const [x,y,r,b]=bbox(sk),w=r-x,h=b-y;if(w<=0||h<=0)return;
+ ctx.save();ctx.fillStyle=sk.c;
+ ctx.shadowColor='rgba(25,26,52,.18)';ctx.shadowBlur=6;ctx.shadowOffsetY=3;
+ ctx.fillRect(x,y,w,h);ctx.shadowColor='transparent';
+ ctx.strokeStyle='rgba(0,0,0,.13)';ctx.lineWidth=Math.min(w,h)*.006;ctx.strokeRect(x,y,w,h);
+ if(sk.s){
+  const key=w+'|'+h+'|'+sk.s;
+  if(sk._card?.key!==key)sk._card={key,...cardLayout(sk.s,w,h)};
+  const {size,lines}=sk._card;
+  ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+  ctx.fillStyle='#202337';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=size+'px '+FONT;
+  lines.forEach((line,i)=>ctx.fillText(line,x+w/2,y+h/2+(i-(lines.length-1)/2)*size*1.22,w*.9));
+ }
+ ctx.restore();
+}
+function addCard(key){
+ if(!page||viewOnly)return;
+ $('stkp').hidden=true;
+ const size=Math.min(210,cw*.48,ch*.48)/view.s;
+ let x=view.x+(cw/view.s-size)/2,y=view.y+(ch/view.s-size)/2;
+ const side=isInfinite()?size:Math.min(420,size);
+ if(!isInfinite()){
+  x=Math.max(0,Math.min(PW-side,view.x+(cw/view.s-side)/2));
+  y=Math.max(0,Math.min(totalH()-side,view.y+(ch/view.s-side)/2));
+  if(!isCont()){const top=Math.floor((y+side/2)/PS)*PS;y=Math.max(top,Math.min(top+PH-side,y))}
+ }
+ const id=newId();editImg=null;msel=null;cropM=null;setTool('mv');
+ addObj({id,k:'card',pts:[x,y,x+side,y+side].map(r2),c:CARDS[key][1],w:1,s:''});
+ editStroke=id;redraw();
+}
+async function cardEdit(id){
+ const pg=page,old=strokes[pg]?.[id];if(viewOnly||old?.k!=='card')return;
+ const form=document.createElement('div'),ta=document.createElement('textarea'),row=document.createElement('div');
+ form.className='ntf';row.className='swatches';ta.className='cardInput';ta.maxLength=600;
+ ta.value=old.s;ta.placeholder='Введите текст или оставьте карточку пустой';form.append(ta,row);
+ let col=old.c;
+ function pick(key){
+  col=CARDS[key][1];ta.style.background=col;swatches(row,CARDS,pick,key);
+ }
+ pick(Object.keys(CARDS).find(k=>CARDS[k][1]===col)||'yellow');
+ const result=modal('Карточка',{body:form,ok:'Сохранить'});
+ ta.focus();ta.onkeydown=e=>{
+  if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.preventDefault();form.closest('.mc').querySelector(e.key==='Escape'?'.mr button':'.pri').click()}
+ };
+ if(!await result||page!==pg||viewOnly)return;
+ const sk=strokes[pg]?.[id];if(sk?.k!=='card')return;
+ const before=edSnap([id]);sk.s=ta.value.trim();sk.c=col;
+ edDone(before);send({t:'stroke',page:pg,stroke:clean(sk)});
+ if(inkC)inkC.key=null;redraw();
+}
+$('cardEdit').onclick=()=>cardEdit(editStroke);
 const NOTEC=['#fff1a8','#ffd6e0','#cdeffd','#d6f5d6','#eadcff'];
 function noteLines(s){const w=s.w,max=w*14;mctx.font=w+'px '+FONT;const out=[];
  for(const para of s.s.split('\n')){let line='';for(const word of para.split(' ')){const t=line?line+' '+word:word;if(mctx.measureText(t).width>max&&line){out.push(line);line=word}else line=t}out.push(line)}return out.slice(0,30)}
@@ -684,7 +799,7 @@ function linkRel(s){ // где ссылки относительно начал�
 function linkAt(x,y){ // ссылка под точкой доски
  const ps=strokes[page]||{},z=4/view.s;
  for(const id in ps){const s=ps[id];if(s.k!=='text'||!s.s)continue;const L=linkRel(s);if(!L)continue;const b=textBox(s);if(x<b[0]-z||x>b[2]+z||y<b[1]-z||y>b[3]+z)continue;
-  for(const q of L){const x0=s.pts[0]+q.x,y0=s.pts[1]+q.i*s.w*1.25;if(x>=x0-z&&x<=x0+q.w+z&&y>=y0-z&&y<=y0+s.w*1.2+z)return q.u}}
+  for(const q of L){const x0=s.pts[0]+q.x,y0=s.pts[1]+q.i*s.w*1.25;if(x>=x0-z&&x<=x0+q.w+z&&y>=y0-z&&y<=y0+s.w*1.2+z)return strokeAt(x,y,true,true)===id?q.u:null}}
  return null}
 function linkOpen(u){const h=/^https?:\/\//i.test(u)?u:'https://'+u;try{window.open(h,'_blank','noopener')}catch(e){}}
 function textBox(s){ // рамка текста (кэшируется)
@@ -788,7 +903,18 @@ function drawShape(s,col){
  ctx.restore();
 }
 // обычный ластик: штрих, который вырезает чернила (картинки и задачи под ним не стираются)
-function drawErs(s){ctx.save();ctx.globalCompositeOperation='destination-out';drawPen({pts:s.pts,w:s.w},'#000');ctx.restore();
+let cardMasks=null;
+function drawErs(s){
+ ctx.save();
+ // Обычный ластик не прорезает карточку и не открывает ответ.
+ if(cardMasks?.length){
+  const tf=ctx.getTransform();
+  for(const [x,y,r,b] of cardMasks){
+   ctx.beginPath();ctx.setTransform(1,0,0,1,0,0);ctx.rect(0,0,ctx.canvas.width,ctx.canvas.height);
+   ctx.setTransform(tf);ctx.rect(x,y,r-x,b-y);ctx.clip('evenodd');
+  }
+ }
+ ctx.globalCompositeOperation='destination-out';drawPen({pts:s.pts,w:s.w},'#000');ctx.restore();
  if(hlx&&hlUsed){const keep=ctx;ctx=hlx;ctx.save();ctx.globalCompositeOperation='destination-out';drawPen({pts:s.pts,w:s.w},'#000');ctx.restore();ctx=keep}} // ластик стирает и маркер
 // маркер: полупрозрачная широкая полоса; «умножение» — текст под ним остаётся чётким
 function drawHl(s){ctx.save();ctx.globalAlpha=.42;ctx.globalCompositeOperation='multiply';drawPen({pts:s.pts,w:s.w},s.c);ctx.restore()}
@@ -804,6 +930,7 @@ function drawStroke0(s){
   s.s.split('\n').forEach((l,i)=>{const y=p[1]+i*s.w*1.25,L=lk&&lk.filter(q=>q.i===i);if(!L||!L.length){ctx.fillText(l,p[0],y);return}
    let at=0;for(const q of L){if(q.a>at){ctx.fillStyle=col;ctx.fillText(l.slice(at,q.a),p[0]+mctxW(s,l.slice(0,at)),y)}ctx.fillStyle=dark?'#8ab4ff':'#1a56d6';ctx.fillText(q.u,p[0]+q.x,y);ctx.fillRect(p[0]+q.x,y+s.w*1.02,q.w,Math.max(1,s.w*.06));at=q.a+q.u.length}
    if(at<l.length){ctx.fillStyle=col;ctx.fillText(l.slice(at),p[0]+mctxW(s,l.slice(0,at)),y)}});return} // ссылки — синие с подчёркиванием, по щелчку открываются
+ if(k==='card'){if(cardMasks)cardMasks.push(bbox(s));drawCard(s);return}
  if(k==='note'){drawNote(s);return}
  if(k==='axes'){if(s.s)drawAxes(s,col);return}
  if(k==='pen'){drawPen(s,col);return}
@@ -839,6 +966,7 @@ function samples0(s){ // контур объекта точками (ласти�
  const o=[],seg=(ax,ay,bx,by)=>{for(let i=0;i<=12;i++){const t=i/12;o.push(ax+(bx-ax)*t,ay+(by-ay)*t)}};
  const rect=b=>{seg(b[0],b[1],b[2],b[1]);seg(b[2],b[1],b[2],b[3]);seg(b[2],b[3],b[0],b[3]);seg(b[0],b[3],b[0],b[1])};
  if(k==='text'){if(!s.s)return p;rect(textBox(s));return o}
+ if(k==='card'){rect(p);return o}
  if(k==='note'){rect(noteBox(s));return o}
  if(k==='axes'){if(!s.s)return p;const b=axesBox(s),c=axesCfg(s);rect(b);seg(b[0],c.oy,b[2],c.oy);seg(c.ox,b[1],c.ox,b[3]);return o}
  if(k==='plot'){const ps=plotPolys(s,160);return ps.length?[].concat(...ps):[]}
@@ -941,13 +1069,16 @@ function placeDone(){ // кнопки рядом с редактируемой �
  if(g)rc=[g.x,g.y,g.x+g.w,g.y+g.h];
  else{const sk=editStroke&&(strokes[page]||{})[editStroke];if(sk)rc=strokeBox(sk)}
  if(!rc&&msel)rc=msel.box;
- const dl=$('edel'),cp=$('ecopy'),ro=$('erot'),cr=$('ecrop'),rn=$('ernd'),all=[b,dl,cp,ro,cr,rn];
+ const dl=$('edel'),cp=$('ecopy'),ro=$('erot'),cr=$('ecrop'),rn=$('ernd'),ce=$('cardEdit'),all=[b,ce,dl,cp,ro,cr,rn];
  if(!rc){all.forEach(x=>x.hidden=true);$('rndp').hidden=true;return}
  const crop=!!(cropM&&g&&cropM.id===editImg),one=!!g&&!g.anim&&!viewOnly; // повернуть/обрезать/скруглить — только одну картинку
  b.textContent=crop?'✓ Обрезать':'✓ Готово';cr.textContent=crop?'✕ Отмена':'✂ Обрезать';
+ ce.hidden=viewOnly||!!g||!editStroke||strokes[page]?.[editStroke]?.k!=='card';
  b.hidden=false;dl.hidden=viewOnly||crop;cp.hidden=crop;ro.hidden=!one||crop;cr.hidden=!one;rn.hidden=!one||crop;if(rn.hidden)$('rndp').hidden=true;
  const s=view.s;let y=(rc[3]-view.y)*s+8,x=(rc[2]-view.x)*s;x=Math.max(6,Math.min(cw-6,x));
- const vis=all.filter(q=>!q.hidden);let rx=x,row=0;y=Math.max(6,Math.min(ch-2*(b.offsetHeight+8)-6,y));
+ const vis=all.filter(q=>!q.hidden);
+ if(!ce.hidden)x=Math.min(cw-6,Math.max(x,vis.reduce((n,q)=>n+q.offsetWidth+8,0)));
+ let rx=x,row=0;y=Math.max(6,Math.min(ch-2*(b.offsetHeight+8)-6,y));
  for(const q of vis){let lx=rx-q.offsetWidth;if(lx<6&&rx!==x){row++;rx=x;lx=rx-q.offsetWidth}lx=Math.max(6,lx);q.style.left=lx+'px';q.style.top=(y+row*(b.offsetHeight+8))+'px';rx=lx-8}
 }
 // поворот картинки на 90° по часовой: перерисовываем её повёрнутой и заменяем (центр на месте); Ctrl+Z — вернуть как было
@@ -1034,7 +1165,7 @@ function rotHandle(sk){ // где ручка поворота: над рамко
 }
 const onRotHandle=(sk,p)=>{const h=rotHandle(sk);return!!h&&Math.hypot(p[0]-h[0],p[1]-h[1])<18/view.s};
 // размер фигуры после добавления: кружки в углах рамки (как у картинок); у 3D-тела левый верхний угол занят ручкой «перенести»
-const RSZK=['line','arrow','rect','ellipse','poly','shape','solid','text'];
+const RSZK=['card','line','arrow','rect','ellipse','poly','shape','solid','text'];
 const rszCorners=sk=>{const b=strokeBox(sk);return[['nw',b[0],b[1]],['ne',b[2],b[1]],['sw',b[0],b[3]],['se',b[2],b[3]]].filter(c=>!(sk.k==='solid'&&c[0]==='nw'))};
 const rszOk=sk=>!!sk&&!viewOnly&&RSZK.includes(sk.k)&&!(sk.k==='text'&&!sk.s);
 function rszAt(sk,p){if(!rszOk(sk))return null;const z=HZ()*.75;
@@ -1097,7 +1228,7 @@ function clampView(){
 // Рисуем только область экрана, включая запас для плавной прокрутки.
 function infinitePaper(s,ya,yb){
  const xa=view.x,xb=xa+cw/s;
- ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(xa-1,ya-1,xb-xa+2,yb-ya+2);
+ ctx.fillStyle=paperColor();ctx.fillRect(xa-1,ya-1,xb-xa+2,yb-ya+2);
  sheetGrid(0,s,{xa,xb,ya,yb});
 }
 function clipSheets(vis){
@@ -1107,9 +1238,10 @@ function clipSheets(vis){
 function sheetNum(y0,s,light){ // номер листа — мелко и бледно в левом нижнем углу (на доске и в PDF-конспекте); на экране не мельче 11 px
  const f=Math.max(19,11/s);ctx.save();ctx.font='600 '+f+'px '+FONT;ctx.textBaseline='alphabetic';ctx.textAlign='left';
  ctx.fillStyle=dark&&!light?'#6b6580':'#aaa3bf';ctx.fillText(String(Math.round(y0/PS)+1),f*1.2,y0+PH-f);ctx.restore()}
-function sheetGrid(y0,s,e){
+function sheetGrid(y0,s,e,pid=page){
  if(!(s>0)||Math.max(Math.abs(e.xa),Math.abs(e.ya),Math.abs(e.xb),Math.abs(e.yb))>1e14)return;
- ctx.lineWidth=1/s;ctx.strokeStyle=dark?'#2e2a42':'#dfe6f2';ctx.beginPath();
+ ctx.lineWidth=1/s;ctx.strokeStyle=paperKey(pid)==='white'?(dark?'#2e2a42':'#dfe6f2'):(dark?'rgba(210,220,255,.13)':'rgba(55,78,130,.14)');ctx.beginPath();
+ const bg=ruling(pid);
  if(bg==='grid'){let st=24;while(st*s<5)st*=2;
   for(let x=Math.ceil(e.xa/st)*st;x<=e.xb;x+=st){ctx.moveTo(x,e.ya);ctx.lineTo(x,e.yb)}
   for(let y=y0+Math.ceil((e.ya-y0)/st)*st;y<=e.yb;y+=st){ctx.moveTo(e.xa,y);ctx.lineTo(e.xb,y)}}
@@ -1119,13 +1251,36 @@ function sheetGrid(y0,s,e){
 }
 const ink=document.createElement('canvas'),ictx=ink.getContext('2d');
 const hlc=document.createElement('canvas'),hctx=hlc.getContext('2d');let hlx=null,hlUsed=false,hlDirty=true,inkC=null; // inkC — готовые записи на время рисования линии
+// Печатный текст лежит поверх фотографий, под чернилами. Старые следы
+// ластика воспроизводим и на тексте, чтобы ранее стёртые слова не вернулись.
+function printedLayer(items,w,h,tf){
+ if(!items.length)return;
+ if(!items.some(sk=>sk.k==='ers')){
+  ctx.save();for(const sk of items)drawStroke(sk);ctx.restore();return;
+ }
+ const text=inkLayer(w,h,tf,()=>{for(const sk of items)drawStroke(sk)});
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(text,0,0);ctx.restore();
+}
+function printItems(ps,ids){
+ const items=[];
+ for(const id of ids){
+  const sk=ps[id];
+  if(sk.k==='text'||(items.length&&sk.k==='ers'&&sk.s!=='ink'))items.push(sk);
+ }
+ return items;
+}
+function exportInk(ps,ids,w,h,tf){
+ printedLayer(printItems(ps,ids),w,h,tf);
+ return inkLayer(w,h,tf,()=>{for(const id of ids)if(ps[id].k!=='text')drawStroke(ps[id])});
+}
 function inkLayer(w,h,tf,draw){
  if(ink.width!==w||ink.height!==h){ink.width=w;ink.height=h}
  if(hlc.width!==w||hlc.height!==h){hlc.width=w;hlc.height=h;hlDirty=false}
  if(hlDirty){hctx.setTransform(1,0,0,1,0,0);hctx.clearRect(0,0,w,h);hlDirty=false}
  hctx.setTransform(...tf);hlx=hctx;hlUsed=false;
  const keep=ctx;ctx=ictx;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);ctx.setTransform(...tf);ctx.imageSmoothingQuality='high';
- try{draw()}finally{ctx=keep;hlx=null}
+ cardMasks=[];
+ try{draw()}finally{ctx=keep;hlx=null;cardMasks=null}
  if(hlUsed){hlDirty=true;ictx.save();ictx.setTransform(1,0,0,1,0,0);ictx.globalCompositeOperation='destination-over';ictx.globalAlpha=.42;ictx.drawImage(hlc,0,0);ictx.restore()}
  return ink;
 }
@@ -1151,7 +1306,7 @@ function drawPaper(){
   if(isInfinite())return infinitePaper(s,view.y,view.y+ch/s);
   const cn=isCont();
   for(const [y0,hh] of paperSegs()){if(y0+hh<view.y||y0>view.y+ch/s)continue;
-   ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(0,y0,PW,hh);
+   ctx.fillStyle=paperColor();ctx.fillRect(0,y0,PW,hh);
    sheetGrid(y0,s,{xa:Math.max(0,view.x),xb:Math.min(PW,view.x+cw/s),ya:Math.max(y0,view.y),yb:Math.min(y0+hh,view.y+ch/s)});
    ctx.strokeStyle=dark?'#3a3450':'#cfc8e0';ctx.lineWidth=1/s;ctx.strokeRect(0,y0,PW,hh);if(!cn)sheetNum(y0,s)}
  }finally{ctx=keep}
@@ -1240,7 +1395,7 @@ function redraw(lo){ // lo===true — изменились только черн
  ctx.imageSmoothingQuality='high';
  const cn=isCont(),vis=paperSegs().filter(([y0,hh])=>y0+hh>=ya&&y0<=yb);
  if(isInfinite())infinitePaper(s,ya,yb);
- vis.forEach(([y0,hh])=>{ctx.fillStyle=dark?'#1e1a2a':'#fff';ctx.fillRect(0,y0,PW,hh);
+ vis.forEach(([y0,hh])=>{ctx.fillStyle=paperColor();ctx.fillRect(0,y0,PW,hh);
   sheetGrid(y0,s,{xa:Math.max(0,view.x),xb:Math.min(PW,view.x+cw/s),ya:Math.max(y0,ya),yb:Math.min(y0+hh,yb)});
   ctx.strokeStyle=dark?'#3a3450':'#cfc8e0';ctx.lineWidth=1/s;ctx.strokeRect(0,y0,PW,hh);if(!cn)sheetNum(y0,s)});
  ctx.save();clipSheets(vis);
@@ -1253,25 +1408,34 @@ function redraw(lo){ // lo===true — изменились только черн
   if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e):/^tg/.test(id)&&dark?tgInk(e):e,g.x,g.y,g.w,g.h)} // окружность №13 — цветом чернил темы; tg… — тригонометрическая: в тёмной теме чёрное светлеет
  if(mvq)ctx.imageSmoothingQuality='high';
  const ps=strokes[page]||{},vx0=view.x-60,vx1=view.x+cw/s+60,vy0=ya-60,vy1=yb+60;
- const L=inkLayer(cv.width,cv.height,[dpr*s,0,0,dpr*s,-view.x*s*dpr,ty],()=>{ // чернила на отдельном слое: ластик стирает только их
   // пока рисуем линию, уже готовые записи не перерисовываем каждый кадр, а берём их готовой картинкой (iPad не «заедает» на заполненной доске)
   const ckey=page+'|'+view.x+'|'+view.y+'|'+s+'|'+cv.width+'|'+cv.height+'|'+dark,drawing=!!(cur&&cur.pts&&cur.id);
   // то же, когда рисует другой участник: его черновик ложится поверх готовой картинки, а сотни старых линий не перерисовываются 30 раз в секунду
   // переносят или растягивают картинку — записи те же, берём их готовыми.
   // Записи, которые едут вместе с картинкой (cur.os), в готовую картинку не входят (inkC.cx) и рисуются каждый кадр отдельно:
   // раньше их перенос заставлял перерисовывать на каждом кадре все тысячи записей листа — скриншот с записями двигался рывками. Так же при переносе выделенного (gmv) и одной фигуры/линии (mvs)
-  const carry=cur&&(cur.mv||cur.gmv)&&cur.os?cur.os:cur&&cur.mvs?(cur._cx||(cur._cx={[cur.mvs]:1})):null,drawCarry=()=>{if(carry)for(const id in carry)if(ps[id])drawStroke(ps[id])};
-  if(inkC&&inkC.key===ckey&&(carry?inkC.cx===carry:!inkC.cx&&(lo===true||(drawing&&inkC.cid===cur.id)||(cur&&cur.mv)))){
+  const carry=cur&&(cur.mv||cur.gmv)&&cur.os?cur.os:cur&&cur.mvs?(cur._cx||(cur._cx={[cur.mvs]:1})):null,drawCarry=()=>{if(carry)for(const id in carry)if(ps[id]&&ps[id].k!=='text')drawStroke(ps[id])};
+  const cached=inkC&&inkC.key===ckey&&(carry?inkC.cx===carry:!inkC.cx&&(lo===true||(drawing&&inkC.cid===cur.id)||(cur&&cur.mv)));
+ const tf=[dpr*s,0,0,dpr*s,-view.x*s*dpr,ty];
+ const ids=cached?null:Object.keys(ps);
+ const printed=cached?inkC.printed:printItems(ps,ids);
+ printedLayer(printed.filter(sk=>{
+  const B=bbox(sk),pad=sk.k==='ers'?sk.w:0;
+  return B[2]+pad>=vx0&&B[0]-pad<=vx1&&B[3]+pad>=vy0&&B[1]-pad<=vy1;
+ }),cv.width,cv.height,tf);
+ const L=inkLayer(cv.width,cv.height,tf,()=>{
+  if(cached){
+   cardMasks=inkC.masks.slice();
    ictx.save();ictx.setTransform(1,0,0,1,0,0);ictx.drawImage(inkC.ink,0,0);ictx.restore();
    if(inkC.hl){hctx.save();hctx.setTransform(1,0,0,1,0,0);hctx.drawImage(inkC.hlc,0,0);hctx.restore();hlUsed=true}
    drawCarry();
   }else{
-   for(const id in ps){if(carry&&carry[id])continue;const sk=ps[id],B=bbox(sk);if(B[2]<vx0||B[0]>vx1||B[3]<vy0||B[1]>vy1)continue;drawStroke(sk)} // за экраном не рисуем
+   for(const id of ids){if(ps[id].k==='text'||(carry&&carry[id]))continue;const sk=ps[id],B=bbox(sk);if(B[2]<vx0||B[0]>vx1||B[3]<vy0||B[1]>vy1)continue;drawStroke(sk)} // за экраном не рисуем
    if(!moving()){ // запоминаем готовые записи картинкой (пока доску двигают, это бесполезно — вид меняется каждый кадр)
     const mk=w=>{const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;return c};
     inkC=inkC&&inkC.ink.width===cv.width&&inkC.ink.height===cv.height?inkC:{ink:mk(),hlc:mk()};
     const a=inkC.ink.getContext('2d'),b=inkC.hlc.getContext('2d');a.clearRect(0,0,cv.width,cv.height);a.drawImage(ink,0,0);
-    b.clearRect(0,0,cv.width,cv.height);if(hlUsed)b.drawImage(hlc,0,0);Object.assign(inkC,{key:ckey,cid:drawing?cur.id:null,hl:hlUsed,cx:carry});
+    b.clearRect(0,0,cv.width,cv.height);if(hlUsed)b.drawImage(hlc,0,0);Object.assign(inkC,{key:ckey,cid:drawing?cur.id:null,hl:hlUsed,cx:carry,printed,masks:cardMasks.slice()});
    }
    drawCarry();
   }
@@ -1441,7 +1605,7 @@ function openPage(id){
   const u=new URL(location.href);u.hash='';u.searchParams.delete('task');history.replaceState(null,'',u);
  }
  page=id;cropM=null;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;
- view=views[id]||(views[id]=savedView(id));renderPages();contUI();redraw();
+ view=views[id]||(views[id]=savedView(id));renderPages();contUI();paperUI();redraw();
  const p=pages.filter(x=>x.id===id)[0];$('title').value=p?p.title:''}
 function focusTrainerTask(id){
  if(page!=='trainer'||!/^tr[0-9a-f]{20}$/.test(id||''))return;
@@ -1501,12 +1665,13 @@ function onOp(o){
  if(o.t==='erase'){(o.ids||[o.id]).forEach(id=>{if(strokes[o.page])delete strokes[o.page][id];if(images[o.page])delete images[o.page][id]})}
  if(o.t==='clear'){strokes[o.page]={};images[o.page]={}}
  if(o.t==='delPage'){if(o.from!==me&&pages.some(p=>p.id===o.id)&&pages.length>1)removePage(o.id);return}
- if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.infinite===true?{c:1,infinite:true}:o.c?{c:1}:{}));
+ if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.paper?{paper:o.paper}:{},o.ruling?{ruling:o.ruling}:{},o.infinite===true?{c:1,infinite:true}:o.c?{c:1}:{}));
  if(o.t==='pageData'&&o.id&&o.strokes&&typeof o.strokes==='object'){strokes[o.id]=o.strokes;images[o.id]=o.images||{};for(const id in o.strokes)o.strokes[id].id=id} // скопированная доска (кабинет репетитора → «Копировать доску»)
  if(o.t==='title')pages.forEach(p=>{if(p.id===o.id)p.title=o.title});
  if(o.t==='folder'){const f=folders.find(x=>x.id===o.id);if(f)f.name=o.name;else folders.push({id:o.id,name:o.name});renderPages();return}
  if(o.t==='delFolder'){folders=folders.filter(x=>x.id!==o.id);pages.forEach(p=>{if(p.f===o.id)delete p.f});renderPages();return}
  if(o.t==='pageFolder'){pages.forEach(p=>{if(p.id===o.id){if(o.f)p.f=o.f;else delete p.f}});renderPages();return}
+ if(o.t==='pagePaper'){applyPaper(o);if(o.id===page){paperUI();redraw()}return}
  if(o.t==='pageCont'){pages.forEach(p=>{if(p.id===o.id){if(o.on)p.c=1;else delete p.c}});contUI();if(o.id===page){if(inkC)inkC.key=null;redraw()}return}
  if(o.t==='pageOrder'&&Array.isArray(o.ids)&&o.ids.length===pages.length){const by=new Map(pages.map(p=>[p.id,p]));if(o.ids.every(id=>by.has(id)))pages=o.ids.map(id=>by.get(id))}
  renderPages();redraw();
@@ -1869,6 +2034,7 @@ function hit(sk,x,y,rad,forMove){
  if(sk.k==='hl')rad+=sk.w/2; // маркер — попадание по всей ширине полосы
  const B=bbox(sk);if(x<B[0]-rad||x>B[2]+rad||y<B[1]-rad||y>B[3]+rad)return false; // быстрый отсев
  if(sk.k==='text'&&sk.s)return inBox(textBox(sk),x,y);
+ if(sk.k==='card')return inBox(B,x,y);
  if(sk.k==='note'&&sk.s)return inBox(noteBox(sk),x,y);
  if(sk.k==='axes'&&sk.s&&forMove)return inBox(axesBox(sk),x,y);
  if(sk.k==='solid')return inBox(bbox(sk),x,y);
@@ -1877,7 +2043,7 @@ function hit(sk,x,y,rad,forMove){
 }
 function strokeAt(x,y,forMove,onlyText){
  const ps=strokes[page]||{},rad=(forMove?14:16)/view.s;let f=null;
- for(const id in ps){const sk=ps[id];if(sk.k==='ers'||(forMove&&sk.k==='plot')||(onlyText&&sk.k!=='text'&&sk.k!=='note'))continue;if(hit(sk,x,y,rad,forMove))f=id}
+ for(const id in ps){const sk=ps[id];if(sk.k==='ers'||(forMove&&sk.k==='plot')||(onlyText&&sk.k!=='text'&&sk.k!=='note'&&sk.k!=='card'))continue;if(hit(sk,x,y,rad,forMove)&&!(sk.k==='text'&&ps[f]?.k==='card'))f=id}
  return f;
 }
 function flushErase(){ // стёртое уходит одним сообщением, а не десятками
@@ -1887,7 +2053,9 @@ function flushErase(){ // стёртое уходит одним сообщен�
 const erR=()=>Math.max(4/view.s,penW()/2); // ластик «объект целиком» — кружок размером с перо
 function eraseAt(x,y){
  const ps=strokes[page]||{},rad=erR();let any=false;
- for(const id in ps)if(ps[id].k!=='ers'&&hit(ps[id],x,y,rad+(ps[id].k!=='hl'&&ps[id].w<60?ps[id].w/2:0),false)){if(cur&&cur.gone)cur.gone.push({id:id,stroke:ps[id]});delete ps[id];pendPage=page;pendErase.push(id);any=true} // стёртое запоминаем для ⌘Z
+ // Скрытый под карточкой ответ нельзя удалить вместе с ней.
+ for(const id in ps)if(ps[id].k==='card'&&inBox(bbox(ps[id]),x,y))return;
+ for(const id in ps)if(!['ers','text','card'].includes(ps[id].k)&&hit(ps[id],x,y,rad+(ps[id].k!=='hl'&&ps[id].w<60?ps[id].w/2:0),false)){if(cur&&cur.gone)cur.gone.push({id:id,stroke:ps[id]});delete ps[id];pendPage=page;pendErase.push(id);any=true} // стёртое запоминаем для ⌘Z
  // картинки и задачи ластик не трогает — их удаляют кнопкой 🗑 (инструмент «Двигать» → клик по картинке)
  if(any){rd();if(!eraseT)eraseT=setTimeout(flushErase,70)}
 }
@@ -2001,9 +2169,13 @@ cv.addEventListener('pointerdown',e=>{
  const dk=driftAt(p);if(dk!==null&&t!=='hand'&&!space&&!viewOnly){cur={sweep:dk,p0:p,lx:p[0]};curPid=e.pointerId;return}} // по сугробу: щелчок — снег осыпается, провести — катится ком
  { // двойное касание/щелчок по тексту любым инструментом — дописать или исправить его (раньше только инструментом «Т»)
   const nw=performance.now(),lt=lastTap;lastTap={t:nw,x:e.clientX,y:e.clientY};
-  if(!viewOnly&&t!=='text'&&lt&&nw-lt.t<450&&Math.hypot(e.clientX-lt.x,e.clientY-lt.y)<16){const q=pos(e),tid=strokeAt(q[0],q[1],true,true);
+  if(!viewOnly&&!['text','er','ers'].includes(t)&&lt&&nw-lt.t<450&&Math.hypot(e.clientX-lt.x,e.clientY-lt.y)<16){const q=pos(e),tid=strokeAt(q[0],q[1],true,true);
    if(tid){lastTap=null;const m=mine[mine.length-1],d=m&&m.page===page&&(strokes[page]||{})[m.id]; // первое касание пером поставило точку — убираем её
-    if(d&&(d.k==='pen'||d.k==='hl')&&d.pts.length<=4){delete strokes[page][m.id];mine.pop();send({t:'erase',page:page,id:m.id})}
+    if(strokes[page][tid].k==='card'){
+     if(d&&d.id===lt.dot&&(d.k==='pen'||d.k==='hl')&&d.pts.length<=4){delete strokes[page][m.id];mine.pop();send({t:'erase',page,id:m.id})}
+     pan=null;redraw();cardEdit(tid);return
+    }
+    if(d&&d.id===lt.dot&&(d.k==='pen'||d.k==='hl')&&d.pts.length<=4){delete strokes[page][m.id];mine.pop();send({t:'erase',page:page,id:m.id})}
     pan=null;editStroke=null;editImg=null;msel=null;const sk=strokes[page][tid];if(sk.k==='note'){noteEdit(tid);return}openText(sk.pts[0],sk.pts[1],tid);return}}
  }
  // палец, когда пишут стилусом, обычно листает. Но если выбрана «стрелка» или картинка/фигура уже выделена —
@@ -2027,7 +2199,7 @@ cv.addEventListener('pointerdown',e=>{
  if(e.altKey&&t!=='er'){const ia=imgAt(p[0],p[1]);if(ia){editImg=ia;redraw();return}} // Alt+клик по картинке — править её
  if(editStroke){ // сразу после создания фигуры/оси: можно перенести, клик в стороне — выход
   const sk=(strokes[page]||{})[editStroke];
-  if(!sk||t==='er'){editStroke=null;redraw()}
+  if(!sk||t==='er'||t==='ers'){editStroke=null;redraw()}
   else{const bb=strokeBox(sk),rc=rszAt(sk,p);
    if(rc){cur=rszStart(editStroke,sk,rc,p);return}
    if(sk.k==='solid'&&inBox(bb,p[0],p[1])){if(solidMoveAt(sk,p)){cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};return}
@@ -2040,7 +2212,7 @@ cv.addEventListener('pointerdown',e=>{
  }
  if(editImg){ // режим правки картинки: тянем за любое место или за ручки; клик в стороне — выход
   const g=(images[page]||{})[editImg];
-  if(!g||t==='er'){editImg=null;redraw()}
+  if(!g||t==='er'||t==='ers'){editImg=null;redraw()}
   else{
    const hh=handleAt(p[0],p[1]);
    if(hh){const g2=images[page][hh.id];cur={mv:hh.id,size:hh.type==='size',c:hh.c,dx:p[0]-g2.x,dy:p[1]-g2.y,r:g2.h/g2.w,ax:hh.c&&hh.c[1]==='e'?g2.x:g2.x+g2.w,ay:hh.c&&hh.c[0]==='s'?g2.y:g2.y+g2.h};if(hh.id!==editImg){editImg=hh.id;editStroke=null;redraw()}return}
@@ -2049,7 +2221,7 @@ cv.addEventListener('pointerdown',e=>{
   }
  }
  if(t==='er'){cur={erasing:1,gone:[],le:p};eraseAt(p[0],p[1]);return}
- if(t==='text'){const id=strokeAt(p[0],p[1],true,true);openText(id?strokes[page][id].pts[0]:p[0],id?strokes[page][id].pts[1]:p[1],id);return}
+ if(t==='text'){const id=strokeAt(p[0],p[1],true,true);if(id&&strokes[page][id].k==='card'){cardEdit(id);return}openText(id?strokes[page][id].pts[0]:p[0],id?strokes[page][id].pts[1]:p[1],id);return}
  if(t==='mv'){ // двигать: внутри выделенной области — тащим всё сразу; потом фигуры/линии/текст, картинки; пустое место — рамка выделения
   if(msel&&!mvBtn){
    const gc=gszAt(p);if(gc){cur=gszStart(gc,p);return}
@@ -2068,12 +2240,13 @@ cv.addEventListener('pointerdown',e=>{
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
  cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,pr:(e.pointerType==='pen'&&S.prs)?[pn(e)]:null,sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='hl'?{id:newId(),k:'hl',pts:[p[0],p[1]],c:hlC(),w:hlW(),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
-    :t==='ers'?{id:newId(),k:'ers',pts:[p[0],p[1]],c:'#000000',w:ersW()}
+    :t==='ers'?{id:newId(),k:'ers',s:'ink',pts:[p[0],p[1]],c:'#000000',w:ersW()}
     :t==='dline'?{id:newId(),k:'line',d:1,pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('sh:')?{id:newId(),k:'shape',s:t.slice(3),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify({t:t.slice(3),y:-.6,p:.35,l:0}),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
  if(wasEd&&!editStroke&&!editImg)cur.exitTap=1; // если это просто касание (без линии) — оно только снимает выделение, точку не ставим
+ if(lastTap&&(cur.k==='pen'||cur.k==='hl'))lastTap.dot=cur.id;
  if(cur.k==='pen'&&pfOk()&&canvasCurrent()){pf={key:pfKey(),n:0,vis:drawn.vis};drawOverlay();return} // касание пером: доска уже нарисована — не перерисовываем её целиком (при приближении это и «заедало»)
  redraw();
 });
@@ -2273,7 +2446,7 @@ const inRect=(sk,r,t)=>{const b=bbox(sk);return b[0]>=r[0]-t&&b[1]>=r[1]-t&&b[2]
 function markUnder(iid,r,skip){const ps=strokes[page]||{},u=underOf[iid]||(underOf[iid]=new Set());
  for(const id in ps){const sk=ps[id];if(sk.pts&&!sk._hide&&!(skip&&skip(id,sk))&&inRect(sk,r,2))u.add(id)}}
 function carryStart(c){const g=(images[page]||{})[c.mv];if(!g)return;const ps=strokes[page]||{},t=2,ti=idT(c.mv),un=underOf[c.mv];c.os={};c.o0=[g.x,g.y];c.r0=[g.x,g.y,g.w,g.h];
- for(const id in ps){const sk=ps[id];if(!sk.pts||sk._hide||(un&&un.has(id)))continue;
+ for(const id in ps){const sk=ps[id];if(sk.k==='card'||!sk.pts||sk._hide||(un&&un.has(id)))continue;
   if(ti!=null){const ts=idT(id);if(ts!=null&&ts<ti)continue} /* записи, сделанные ДО картинки (картинку положили поверх), остаются на месте */const b=bbox(sk);if(b[0]>=g.x-t&&b[1]>=g.y-t&&b[2]<=g.x+g.w+t&&b[3]<=g.y+g.h+t)c.os[id]=sk.pts.slice()}
  if(!Object.keys(c.os).length)c.os=null}
 function carryMove(c){if(!c.os)return;const g=images[page][c.mv],dx=g.x-c.o0[0],dy=g.y-c.o0[1],ps=strokes[page]||{};
@@ -2513,7 +2686,7 @@ function copySel(){
   const c=document.createElement('canvas');c.width=W;c.height=H;const keepCtx=ctx,keepDark=dark;
   try{dark=false;ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.setTransform(sc,0,0,sc,-bx*sc,-by*sc);
    for(const id of imgs){const g=ims[id],e=getImg(id,g.src);if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e,'#1a1a1a'):e,g.x,g.y,g.w,g.h)}
-   const L=inkLayer(W,H,[sc,0,0,sc,-bx*sc,-by*sc],()=>{for(const id of ids)drawStroke(ps[id])});
+   const L=exportInk(ps,ids,W,H,[sc,0,0,sc,-bx*sc,-by*sc]);
    ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(L,0,0);
   }finally{ctx=keepCtx;dark=keepDark}
   const b=await new Promise(r=>c.toBlob(r,'image/png'));c.width=c.height=0;return b};
@@ -2680,11 +2853,11 @@ async function buildPDF(all,only){ // only — одна доска по id, бе
     const w=PW*scale,h=PH*scale,x0=bounds?bounds.cx-w/2:0,y0=bounds?bounds.cy-h/2:k*step;
     const transform=[sc,0,0,sc,-x0*sc,-y0*sc];
     ctx.setTransform(...transform);
-    ctx.fillStyle='#fff';ctx.fillRect(x0,y0,w,h);
-    sheetGrid(inf?0:y0,sc,{xa:x0,xb:x0+w,ya:y0,yb:y0+h});if(!inf)sheetNum(y0,sc,true);
+    ctx.fillStyle=paperColor(pid);ctx.fillRect(x0,y0,w,h);
+    sheetGrid(inf?0:y0,sc,{xa:x0,xb:x0+w,ya:y0,yb:y0+h},pid);if(!inf)sheetNum(y0,sc,true);
     ctx.save();ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();
     for(const id in im){const g=im[id],e=getImg(id,g.src);if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e,'#1a1a1a'):e,g.x,g.y,g.w,g.h)}
-    const L=inkLayer(1240,1754,transform,()=>{for(const id in sk)drawStroke(sk[id])});
+    const L=exportInk(sk,Object.keys(sk),1240,1754,transform);
     ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(L,0,0);
     ctx.restore();
     jpegs.push(c.toDataURL('image/jpeg',.88));
@@ -2719,7 +2892,7 @@ function snowSprites(){if(snowSpr)return snowSpr;const q=2,mkC=n=>{const c=docum
 let gfP=-1,garOn=false,drOn=false,snowWeak=false,drifts={},chunks=[],gar=null,drDirty=false,drSent=0,drRx=0;
 const DBW=10,DNB=Math.ceil(PW/DBW),DMAX=60; // сугроб: столбики по 10 единиц листа, высота до 60 (поднимается над краем листа)
 const IMAX=40,imDr={}; // сугробы на верхних краях картинок (задачи, фото): imDr[доска][id картинки] — столбики по ~10 единиц, высота до 40
-const imDrOk=(id,g)=>g&&!isTC(id)&&g.w>=60&&g.h>=30; // прозрачную окружность №13 и крошечные картинки пропускаем
+const imDrOk=(id,g)=>g&&!isTC(id)&&g.w>=30&&g.h>=15; // прозрачную окружность №13 и крошечные картинки пропускаем
 const imBins=g=>Math.max(3,Math.min(200,Math.round(g.w/DBW)));
 function imDrOf(pg,id,g,mk){const o=(imDr[pg]=imDr[pg]||{});let d=o[id];const n=imBins(g);
  if(d&&d.length!==n){const e=new Float32Array(n);for(let i=0;i<n;i++)e[i]=d[Math.min(d.length-1,Math.floor(i*d.length/n))];d=o[id]=e} // картинку растянули — сугроб растягивается с ней
@@ -2748,29 +2921,41 @@ function decoTick(t){
  const q=Math.min(2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
  g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,W,H);
  // вид берём уже «упёртым» в края (как его покажет доска): иначе при отдалении и листании вбок гирлянда и сугробы гуляли
- const s=limitScale(view.s),vw=cw/s,vh=ch/s,vx=vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x)),vy=Math.max(-PM,Math.min(Math.max(-PM,totH+PM-vh),view.y));
+ const inf=isInfinite(),s=limitScale(view.s),vw=cw/s,vh=ch/s,vx=inf?view.x:vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x)),vy=inf?view.y:Math.max(-PM,Math.min(Math.max(-PM,totH+PM-vh),view.y));
  const SX=X=>(X-vx)*s,SY=Y=>(Y-vy)*s;
  if(snowOn&&!snowWeak&&page){
   windT+=dt;wind=Math.sin(windT*.25)*.006; // лёгкий ветер то влево, то вправо
-  const tops=[];if(drOn){const ims=images[page]||{};for(const id in ims){const g=ims[id];if(imDrOk(id,g)){const sy=SY(g.y);if(sy>-20&&sy<H+20&&SX(g.x+g.w)>0&&SX(g.x)<W)tops.push(g)}}}
+  const tops=[];if(drOn){const ims=images[page]||{};for(const id in ims){const g=ims[id];if(imDrOk(id,g)){const sy=SY(g.y);if(sy>-20&&sy<H+IMAX*s+20&&SX(g.x+g.w)>0&&SX(g.x)<W)tops.push([id,g])}}}
   for(const f of snowF){f.y+=f.v*dt*(H>0?600/H:1);f.w+=f.ws*dt;f.rot+=f.rs*dt;f.x+=wind*dt;if(f.x<-.05)f.x+=1.1;else if(f.x>1.05)f.x-=1.1;
    if(f.y>1.06){Object.assign(f,snowMk(false));continue}
    const x=(f.x+Math.sin(f.w)*f.sw)*W,y=f.y*H,h=f.sz/2;
    // снежинка долетела до верхнего края листа — ложится в сугроб (примерно каждая вторая, остальные летят дальше «за листом»)
    const BX=vx+x/s,BY=vy+(y+h*.6)/s,k=Math.floor(BY/PS),edge=k*PS;
    // прошлое положение считаем при нынешнем виде: при листании край листа «проезжает» сквозь снежинки — это не падение, они летят дальше
-   if(drOn&&f.py!=null&&(k===0||!isCont())&&vy+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
-   if(drOn&&f.py!=null&&f.land&&tops.length){const PY=vy+f.py/s;let hit=false;for(const g of tops)if(PY<g.y&&BY>=g.y&&BX>g.x+2&&BX<g.x+g.w-2){hit=true;break}if(hit){Object.assign(f,snowMk(false));continue}} // легла на верх картинки
+   if(!inf&&drOn&&f.py!=null&&(k===0||!isCont())&&vy+f.py/s<edge&&BY>=edge&&BX>2&&BX<PW-2&&f.land){Object.assign(f,snowMk(false));continue}
+   if(drOn&&f.py!=null&&f.land&&tops.length){const PY=vy+f.py/s;let hit=false;for(const [id,g] of tops){
+    if(BX<=g.x||BX>=g.x+g.w)continue;
+    const d=imDrOf(page,id,g);if(!d)continue;
+    const i=Math.min(d.length-1,Math.floor((BX-g.x)*d.length/g.w)),top=g.y-d[i];
+    if(PY<top&&BY>=top){
+     if(isTeacher||Date.now()-drRx>8000){
+      const profile=imProfOf(id,d.length);
+      for(let j=Math.max(0,i-2);j<=Math.min(d.length-1,i+2);j++)d[j]=Math.min(IMAX*profile[j],d[j]+(3-Math.abs(j))*.55);
+      drDirty=true;
+     }
+     hit=true;break;
+    }
+   }if(hit){Object.assign(f,snowMk(false));continue}} // легла на верх картинки
    f.py=y+h*.6;if(f.land===undefined)f.land=Math.random()<.55;
    g.globalAlpha=f.a;g.save();g.translate(x,y);g.rotate(f.rot);g.drawImage(f.spr,-h,-h,f.sz,f.sz);g.restore()}
   g.globalAlpha=1;
   if(drOn&&(isTeacher||Date.now()-drRx>8000))driftGrow(dt); // копит сугробы репетитор и рассылает всем; ученик копит сам, только если репетитора на доске нет
-  if(isTeacher&&drOn&&drDirty&&t-drSent>3000){drSent=t;drDirty=false;const dd={},dp0=drifts[page]||{}; // общие сугробы: раз в 2 с — всем на доске
+  if(isTeacher&&drOn&&drDirty&&t-drSent>3000){drSent=t;drDirty=false;const dd={},dp0=inf?{}:drifts[page]||{}; // общие сугробы: раз в 2 с — всем на доске
    for(const k in dp0){const a=Array.from(dp0[k],v=>Math.round(v));if(a.some(v=>v>0))dd[k]=a}
    const di={},ip=imDr[page]||{};for(const id in ip){const a=Array.from(ip[id],v=>Math.round(v));if(a.some(v=>v>0))di[id]=a}
    send({t:'snow',on:snowOn,gar:garOn,dr:drOn,dp:page,dd,di,sp:page,sm:smPack(page)})}
   // сугробы на видимых верхних краях листов
-  const dp=drOn?(drifts[page]||{}):{};
+  const dp=drOn&&!inf?(drifts[page]||{}):{};
   for(const k in dp){const Y=k*PS,sy=SY(Y);if(sy<-40||sy>H+10)continue;const d=dp[k];let mx=0;for(let i=0;i<DNB;i++)mx=Math.max(mx,d[i]);if(mx<.5)continue;
    g.beginPath();g.moveTo(SX(0)-2,sy+1);
    for(let i=0;i<DNB;i++){const x0=SX(i*DBW+DBW/2),y0=sy-d[i]*s;if(i===0)g.lineTo(SX(0),sy-d[0]*s*.6);const xn=SX((i+1)*DBW+DBW/2),yn=sy-(i+1<DNB?d[i+1]:d[i]*.6)*s;g.quadraticCurveTo(x0,y0,(x0+xn)/2,(y0+yn)/2)}
@@ -2779,7 +2964,7 @@ function decoTick(t){
    g.strokeStyle='rgba(120,155,210,.85)';g.lineWidth=1.2;g.stroke()}
   // сугробы на верхних краях картинок
   const ip=drOn?(imDr[page]||{}):{},ims=images[page]||{};
-  for(const id in ip){const G=ims[id];if(!imDrOk(id,G))continue;const sy=SY(G.y);if(sy<-40||sy>H+10||SX(G.x+G.w)<0||SX(G.x)>W)continue;
+  for(const id in ip){const G=ims[id];if(!imDrOk(id,G))continue;const sy=SY(G.y);if(sy<-40||sy>H+IMAX*s+2||SX(G.x+G.w)<0||SX(G.x)>W)continue;
    const d=imDrOf(page,id,G),n=d.length,bw=G.w/n;let mx=0;for(let i=0;i<n;i++)mx=Math.max(mx,d[i]);if(mx<.5)continue;
    g.beginPath();g.moveTo(SX(G.x)-1,sy+1);
    for(let i=0;i<n;i++){const x0=SX(G.x+i*bw+bw/2),y0=sy-d[i]*s;if(i===0)g.lineTo(SX(G.x),sy-d[0]*s*.6);const xn=SX(G.x+(i+1)*bw+bw/2),yn=sy-(i+1<n?d[i+1]:d[i]*.6)*s;g.quadraticCurveTo(x0,y0,(x0+xn)/2,(y0+yn)/2)}
@@ -2805,26 +2990,28 @@ function profMk(N){const p=new Float32Array(N),e=Math.max(1.5,Math.min(5,N/6));
 function driftProf(k){if(drProfPg!==page){drProfPg=page;for(const x in drProf)delete drProf[x]}
  return drProf[k]||(drProf[k]=profMk(DNB))}
 const imProf={};function imProfOf(id,n){let p=imProf[id];if(!p||p.length!==n)p=imProf[id]=profMk(n);return p}
-function driftGrow(dt){const n=isCont()?1:sheets(),lam=2.4*dt,mix=Math.min(.1,dt*.5);
+function driftGrow(dt){const n=isInfinite()?0:isCont()?1:sheets(),lam=2.4*dt,mix=Math.min(.1,dt*.5);
  for(let k=0;k<n;k++){const P=driftProf(k);let d=(drifts[page]||{})[k];
   if(Math.random()<lam){d=d||driftOf(page,k);const i0=Math.floor(Math.random()*DNB),sg=1.2+Math.random()*2.5,r=Math.ceil(sg*2.5),A=1.6;
    for(let j=-r;j<=r;j++){const i=i0+j;if(i<0||i>=DNB)continue;const cap=DMAX*P[i];d[i]=Math.min(cap,d[i]+A*Math.exp(-j*j/(2*sg*sg))*Math.max(0,1-d[i]/cap))}drDirty=true}
   if(d)for(let i=1;i<DNB-1;i++)d[i]+=(d[i-1]+d[i+1]-2*d[i])*mix} // снег чуть оседает и сглаживается
  const ims=images[page]||{},ip=imDr[page];if(ip)for(const id in ip)if(!imDrOk(id,ims[id]))delete ip[id]; // картинку удалили — и сугроб с неё
  for(const id in ims){const G=ims[id];if(!imDrOk(id,G))continue;const n=imBins(G),P=imProfOf(id,n);let d=imDrOf(page,id,G);
-  if(Math.random()<lam*n/DNB){d=d||imDrOf(page,id,G,true);const i0=Math.floor(Math.random()*n),sg=1.2+Math.random()*2.5,r=Math.ceil(sg*2.5),A=1.4;
+  // Первый тонкий слой сразу показывает, на какой край ложится снег.
+  if(!d){d=imDrOf(page,id,G,true);for(let i=0;i<n;i++)d[i]=1.5+2*P[i];drDirty=true}
+  if(Math.random()<lam*Math.max(.35,n/DNB)){const i0=Math.floor(Math.random()*n),sg=1.2+Math.random()*2.5,r=Math.ceil(sg*2.5),A=1.4;
    for(let j=-r;j<=r;j++){const i=i0+j;if(i<0||i>=n)continue;const cap=IMAX*P[i];d[i]=Math.min(cap,d[i]+A*Math.exp(-j*j/(2*sg*sg))*Math.max(0,1-d[i]/cap))}drDirty=true}
   if(d)for(let i=1;i<n-1;i++)d[i]+=(d[i-1]+d[i+1]-2*d[i])*mix}}
 function driftRx(pg,dd,di){ // сугробы от репетитора
  if(typeof pg!=='string'||!dd||typeof dd!=='object')return;drRx=Date.now();const o={};
  if(di&&typeof di==='object'&&(!isTeacher||pg!==page)){const io={};for(const id in di){const a=di[id];if(typeof id!=='string'||id.length>80||!Array.isArray(a)||a.length<1||a.length>200)continue;io[id]=Float32Array.from(a,v=>Math.max(0,Math.min(IMAX,+v||0)))}imDr[pg]=io}
  for(const k in dd){const a=dd[k];if(!/^\d{1,4}$/.test(k)||!Array.isArray(a)||a.length!==DNB)continue;o[k]=Float32Array.from(a,v=>Math.max(0,Math.min(DMAX,+v||0)))}
- if(!isTeacher||pg!==page)drifts[pg]=o}
+ if(!isTeacher||pg!==page)drifts[pg]=isInfinite(pg)?{}:o}
 // сугроб под точкой: щелчок — снег осыпается, провести — скатывается в ком (smRoll)
 function driftAt(p){if(!snowOn||!drOn||!page)return null;
  {const ip=imDr[page],ims=images[page]||{};if(ip)for(const id in ip){const G=ims[id],d=ip[id];if(!imDrOk(id,G)||p[0]<G.x||p[0]>G.x+G.w)continue; // сугроб на картинке
   const n=d.length,i=Math.floor((p[0]-G.x)*n/G.w);let h=0;for(let j=i-3;j<=i+3;j++)if(j>=0&&j<n)h=Math.max(h,d[j]);if(h>=2&&p[1]>=G.y-h-12&&p[1]<=G.y+4)return 'i:'+id}}
- if(p[0]<0||p[0]>PW)return null;const k=Math.round(p[1]/PS),Y=k*PS,dp=drifts[page]||{},d=dp[k];if(!d)return null;
+ if(isInfinite()||p[0]<0||p[0]>PW)return null;const k=Math.round(p[1]/PS),Y=k*PS,dp=drifts[page]||{},d=dp[k];if(!d)return null;
  const i=Math.floor(p[0]/DBW);let h=0;for(let j=i-4;j<=i+4;j++)if(j>=0&&j<DNB)h=Math.max(h,d[j]);if(h<2)return null;
  return p[1]>=Y-h-14&&p[1]<=Y+8?k:null}
 function imDrClear(pg,id,a,b,dx,quiet){const d=(imDr[pg]||{})[id],G=(images[pg]||{})[id];if(!d||!G)return 0;const bw=G.w/d.length;let any=0; // quiet — снег собрали в ком: не осыпается; возвращает, сколько снега убрали
@@ -2869,7 +3056,7 @@ function smRollEnd(c){
   if(imDrClear(page,id,a,b,0)){drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sw:{p:page,i:id,a:a,b:b,dx:0}})}return}
  const i=Math.floor(p[0]/DBW),a=i-8,b=i+8;
  if(driftClear(page,k,a,b,0)){drDirty=true;send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sw:{p:page,k:k,a:a,b:b,dx:0}})}}
-function smDrag(c,p){const m=(smen[page]||[]).find(x=>x.id===c.smv);if(!m)return;m.x=p[0]-c.dx;m.y=p[1]-c.dy;m.out=c.out=p[0]<=2||p[0]>=PW-2;smSend(true)} // довели до края листа — ком бледнеет: отпустить — исчезнет
+function smDrag(c,p){const m=(smen[page]||[]).find(x=>x.id===c.smv);if(!m)return;m.x=p[0]-c.dx;m.y=p[1]-c.dy;m.out=c.out=!isInfinite()&&(p[0]<=2||p[0]>=PW-2);smSend(true)} // довели до края листа — ком бледнеет: отпустить — исчезнет
 function smDrop(c){const L=smen[page]||[],m=L.find(x=>x.id===c.smv);if(!m)return;
  delete m.out;if(c.out){L.splice(L.indexOf(m),1);smSend(false);return} // унесли к краю листа и отпустили — ком исчез
  const top=T=>{const B=smBalls(T),q=B[B.length-1];return [q[0],q[1]-q[2]*SMK*1.05,q[2]]}; // куда ставить следующий ком
@@ -3786,14 +3973,15 @@ addEventListener('message',e=>{
  }
 });
 $('stkb').onclick=()=>{const m=$('stkp');if(!m.hidden){m.hidden=true;return}
- if(!m.firstChild){m.innerHTML='<h4>Смайлики</h4><div class="sg"></div><h4>Надписи</h4><div class="st"></div>';
+ if(!m.firstChild){m.innerHTML='<h4>Карточки</h4><div class="swatches"></div><p class="cardTip">Выберите цвет, чтобы закрыть ответ. Двойное нажатие по карточке добавит текст.</p><h4>Смайлики</h4><div class="sg"></div><h4>Надписи</h4><div class="st"></div>';
+  swatches(m.querySelector('.swatches'),CARDS,addCard);
   const sg=m.querySelector('.sg'),st=m.querySelector('.st');
   for(const e of STKE){const b=document.createElement('button');b.textContent=e;b.onclick=()=>stkPut(stkEmoji(e),70);sg.append(b)}
   for(const [t,col] of STKT){const b=document.createElement('button'),cc=stkText(t,col,60);const v=stkText(t,col,30);b.append(v);b.title=t;b.onclick=()=>stkPut(cc,cc.width*.9);st.append(b)}
   if(isTeacher){
    const panel=document.createElement('section');panel.className='telegram';
    panel.innerHTML='<h4>Из Telegram</h4><div class="telegram-actions"><a target="_blank" rel="noopener" hidden>Открыть бота</a><button type="button">Обновить</button></div><p role="status"></p><div class="telegram-list"></div>';
-   panel.querySelector('button').onclick=()=>loadTelegramStickers();m.prepend(panel);
+   panel.querySelector('button').onclick=()=>loadTelegramStickers();m.querySelector('.cardTip').after(panel);
   }}
  if(isTeacher)loadTelegramStickers();
  m.hidden=false;const b=$('stkb');m.style.top=(b.offsetTop+b.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(b.offsetLeft-m.offsetWidth/2,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,b)};
@@ -4463,7 +4651,11 @@ $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS
 if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
 $('nrs').value=S.nr;$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
 $('mics').onchange=async()=>{const id=$('mics').value;if(await micSwitch(id)){S.mic=id;saveS()}micList()};
-$('bgs').value=S.bg;$('bgs').onchange=()=>{bg=$('bgs').value;S.bg=bg;saveS();redraw()};
+$('bgs').onchange=()=>{
+ if(!page||!isTeacher||viewOnly){paperUI();return}
+ const op={t:'pagePaper',id:page,ruling:$('bgs').value};
+ applyPaper(op);send(op);redraw();
+};
 function setView(v){viewOnly=v;$('vbadge').hidden=!v;closeText();editImg=null;editStroke=null;setCursor();redraw()}
 $('vbadge').onclick=()=>setView(false);
 // защита от случайных выделений и меню на телефоне
