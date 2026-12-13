@@ -672,6 +672,24 @@ function sendFile(req, res, f, type, cc) {
   const ae = String(req.headers['accept-encoding'] || ''), body = /\bbr\b/.test(ae) ? (h['Content-Encoding'] = 'br', c.br) : /\bgzip\b/.test(ae) ? (h['Content-Encoding'] = 'gzip', c.gz) : c.raw;
   h['Content-Length'] = body.length; res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : body);
 }
+// Модель большая. Сжатие в потоке запросов при первом звонке задержало бы все уроки.
+let noiseAsset;
+async function sendNoiseModel(req,res) {
+  try {
+    if (!noiseAsset) noiseAsset = fs.promises.readFile(path.join(__dirname,'rnnoise.wasm')).then(async raw => {
+      const gzip = await new Promise((resolve,reject) => zlib.gzip(raw,{level:1},(err,data) => err ? reject(err) : resolve(data)));
+      return {raw,gzip,tag:'"'+crypto.createHash('sha256').update(raw).digest('hex')+'"'};
+    });
+    const {raw,gzip,tag} = await noiseAsset;
+    const h = {'Content-Type':'application/wasm',ETag:tag,Vary:'Accept-Encoding','Cache-Control':'no-cache'};
+    if (req.headers['if-none-match'] === tag) { res.writeHead(304,h);return res.end(); }
+    const compress = /\bgzip\b/.test(req.headers['accept-encoding']||'');
+    if (compress) h['Content-Encoding']='gzip';
+    const body = compress ? gzip : raw;
+    h['Content-Length']=body.length;
+    res.writeHead(200,h);res.end(req.method==='HEAD'?undefined:body);
+  } catch(e) { noiseAsset=null;res.writeHead(503);res.end(); }
+}
 const PAGE = f => (req, res) => sendFile(req, res, path.join(__dirname, f), 'text/html; charset=utf-8');
 
 // ---------- справочные материалы: PDF и картинки репетитора (формулы, таблицы); видят все его ученики ----------
@@ -2445,6 +2463,9 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);
   if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset', '/api/signup/request', '/api/signup/resend', '/api/signup/confirm'].includes(u.pathname)) return account(req, res, u);
+  if (u.pathname === '/noise-worklet.js') return sendFile(req,res,path.join(__dirname,'noise-worklet.js'),'text/javascript; charset=utf-8');
+  if (u.pathname === '/rnnoise.wasm') return sendNoiseModel(req,res);
+  if (u.pathname === '/rnnoise-license.txt') return sendFile(req,res,path.join(__dirname,'rnnoise-license.txt'),'text/plain; charset=utf-8');
   if (u.pathname === '/ring.js') return sendFile(req, res, path.join(__dirname, 'ring.js'), 'text/javascript; charset=utf-8'); // звуки звонка (доска и кабинет)
   if (u.pathname === '/calc.js') return sendFile(req, res, path.join(__dirname, 'calc.js'), 'text/javascript; charset=utf-8'); // калькулятор репетитора на доске
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)

@@ -136,10 +136,92 @@ test('a candidate received before the offer is applied after the remote descript
   };
   const p={pc,iceBeforeDescription:[]};
   const call={on:true,others:new Map([['peer02','Ученик']]),peers:new Map([['peer02',p]])};
-  const ctx=vm.createContext({me:'peer01',call,peer:()=>p,console,sig:(_id,kind)=>events.push(kind)});
-  vm.runInContext(slice('async function onRtc(o)', 'function callInit(list)')+'\nglobalThis.recv=onRtc;',ctx);
+  const ctx=vm.createContext({me:'peer01',call,peer:()=>p,console,peerSignal:(_p,kind)=>events.push(kind)});
+  vm.runInContext(slice('function incomingRound(', 'function callInit(list)')+'\nglobalThis.recv=onRtc;',ctx);
   await ctx.recv({from:'peer02',to:'peer01',kind:'ice',data:{candidate:'candidate1'}});
   assert.deepEqual(events,[]);
   await ctx.recv({from:'peer02',to:'peer01',kind:'offer',data:{type:'offer'}});
   assert.deepEqual(events,['description','candidate1','answer']);
+});
+
+test('unanswered offer gets a new connection without waiting for signalingState stable',async()=>{
+  const f=fixture();
+  f.p.wasConnected=false;
+  f.p.pc.connectionState='new';
+  f.p.pc.signalingState='have-local-offer';
+  f.advance(6000);f.tick();
+  assert.deepEqual(f.actions,['fallback']);
+  f.advance(4500);f.tick();await new Promise(setImmediate);
+  assert.deepEqual(f.actions,['fallback','rebuild']);
+  f.advance(2000);f.tick();await new Promise(setImmediate);
+  assert.equal(f.actions.filter(a=>a==='rebuild').length,1);
+});
+
+function protocol(){
+  const me='c00000001',id='c00000002',sent=[],timers=new Map();
+  const call={on:true,others:new Map([[id,'test']]),peers:new Map()};
+  let n=0;
+  const peer=(id,round='',waitForOffer=false)=>{
+    if(call.peers.has(id))return call.peers.get(id);
+    const p={id,round,waitForOffer,pending:new Map(),seen:new Set(),acks:new Set(),iceBeforeDescription:[],
+      pc:{signalingState:'stable',remoteDescription:null,applied:0,
+        async setRemoteDescription(d){this.remoteDescription=d;this.applied++},
+        async setLocalDescription(){this.localDescription={type:'answer'}},
+        async addIceCandidate(){this.applied++}
+      }};
+    call.peers.set(id,p);return p;
+  };
+  const ctx=vm.createContext({me,call,peer,console,AU:{ready:{}},callRecovery:new Map(),auStop(){},dropPeer:k=>call.peers.delete(k),
+    outId:()=>String(++n).padStart(32,'0'),send:msg=>sent.push(msg),
+    sig:(to,kind,data)=>sent.push({to,kind,data}),callSt(){},callUI(){},
+    setTimeout(fn,delay){timers.set(fn,delay);return fn},clearTimeout(fn){timers.delete(fn)}
+  });
+  vm.runInContext(slice('function peerSignal(', 'function peer(id,')+slice('function incomingRound(', 'function callInit(list)')+
+    '\nglobalThis.api={peerSignal,onRtc}',ctx);
+  const tick=delay=>{for(const [fn,d] of [...timers])if(d===delay){timers.delete(fn);fn()}};
+  return {me,id,sent,tick,call,p:peer(id),send:ctx.api.peerSignal,recv:msg=>ctx.api.onRtc({from:id,to:me,...msg})};
+}
+test('retry only missing signals and stop after acknowledgement or hangup',async()=>{
+  const f=protocol();
+  f.send(f.p,'offer',{type:'offer'});
+  f.send(f.p,'ice',{candidate:'ice'});
+  await f.recv({kind:'here',data:{ack:[f.sent[1].key]}});
+  f.tick(1200);
+  assert.equal(f.sent.length,3);assert.equal(f.sent[2].data.retry.kind,'offer');
+  await f.recv({kind:'here',data:{ack:[f.sent[0].key]}});
+  f.tick(2400);assert.equal(f.sent.length,3);
+  f.send(f.p,'ice',{});f.call.on=false;f.tick(1200);assert.equal(f.sent.length,4);
+});
+test('replayed offer is acknowledged again without applying it twice',async()=>{
+  const f=protocol();
+  const msg={key:'a'.repeat(32),round:'',kind:'offer',data:{type:'offer'}};
+  await f.recv(msg);f.tick(100);
+  await f.recv({kind:'here',data:{retry:msg}});f.tick(100);
+  assert.equal(f.p.pc.applied,1);
+  assert.equal(f.sent.filter(m=>m.kind==='answer').length,1);
+  assert.equal(f.sent.filter(m=>m.data.ack).length,2);
+});
+test('simultaneous resets converge even if the new candidate arrives before hello',async()=>{
+  const f=protocol(),round='000000001-'+f.id;
+  f.p.round='000000001-'+f.me;
+  await f.recv({kind:'ice',round,key:'b'.repeat(32),data:{candidate:'new'}});
+  const replacement=f.call.peers.get(f.id);
+  assert.equal(replacement.waitForOffer,true);
+  await f.recv({kind:'hello',data:{only:f.me,round}});
+  await f.recv({kind:'ice',round:f.p.round,key:'c'.repeat(32),data:{candidate:'old'}});
+  await f.recv({kind:'offer',round,key:'d'.repeat(32),data:{type:'offer'}});
+  assert.equal(f.call.peers.get(f.id),replacement);
+  assert.equal(replacement.pc.applied,2);
+  assert.equal(replacement.waitForOffer,false);
+});
+test('late repair and retries cannot bring back a participant after bye',async()=>{
+  const f=protocol();
+  await f.recv({kind:'bye'});
+  await f.recv({kind:'hello',data:{only:f.me,round:'000000001-'+f.id}});
+  await f.recv({kind:'hello',data:{repeat:true}});
+  await f.recv({kind:'offer',data:{type:'offer'}});
+  assert.equal(f.call.peers.size,0);
+  assert.equal(f.call.others.size,0);
+  await f.recv({kind:'hello',data:{label:'test'}});
+  assert.equal(f.call.peers.size,1);
 });

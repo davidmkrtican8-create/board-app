@@ -32,3 +32,16 @@ test('adjacent photos mask the drift layer even on a high density display',()=>{
  drawDrifts(g,1,x=>x+21.25,y=>y+60.25,200,200,2,true);
  assert.deepEqual(rects,[[22,30,161,81],[22,110,161,81]]);
 });
+
+test('slow frames reduce snowfall without hiding it, then density recovers',()=>{
+ const logic=source.slice(source.indexOf('let wind=0,windT='),source.indexOf('function drawDrift('));
+ for(const [innerWidth,n] of [[390,45],[1440,70]]){
+  const snowF=Array.from({length:n},()=>({}));
+  const adapt=vm.runInNewContext(logic+';adaptSnow',{window:{innerWidth},snowF,snowMk:()=>({})});
+  for(let i=0;i<500;i++)adapt(120);
+  assert.equal(snowF.length,12);
+  for(let i=0;i<1600;i++)adapt(35);
+  assert.equal(snowF.length,n);
+  assert(snowF.every(Boolean));
+ }
+});

@@ -68,6 +68,13 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 .bookbar :is(button,input:not([type=checkbox],[type=file]),select,summary){box-sizing:border-box;min-height:28px;padding:3px 6px;font-size:12px;line-height:1.2}
 .bookbar select{background:var(--panel);color:var(--tx);border:1px solid var(--bd);border-radius:8px}
 #tbook,#tol{flex:1;min-width:0}
+#tadd{white-space:nowrap;flex:none;color:var(--ac);border-color:var(--ac);font-weight:600}
+#tadd:hover{background:var(--soft,var(--bg))}
+@container (max-width:395px){
+ .bookrow:first-child{flex-wrap:wrap}
+ .booksearch{order:1;flex:1 0 100%}
+ .booknav{flex-wrap:wrap}
+}
 .booksearch{flex:0 1 124px}#tq{width:100%;min-width:44px}
 #tnum{width:52px;text-align:center;padding:3px}#tcnt{font-size:12px;white-space:nowrap}
 .booknav button,#tclose{min-width:28px}#tzlbl{min-width:43px;font-variant-numeric:tabular-nums}
@@ -240,10 +247,10 @@ body.nosidebar #side{display:none}
     <div class="bookbar">
      <div class="bookrow">
       <select id="tbook" aria-label="Сборник"></select>
+      <button id="tadd" title="Добавить сборник в формате PDF">+ Сборник</button>
       <div class="booksearch"><input id="tq" placeholder="№ задачи" aria-label="Номер задачи"><button id="tfind">Найти</button></div>
       <details id="tmore"><summary aria-label="Ещё действия со сборником" title="Ещё действия со сборником">⋯</summary>
        <div class="bookmore">
-        <button id="tadd">+ Сборник</button>
         <button id="tpractice" title="Собрать пробник из открытого сборника">Пробник</button>
         <button id="tpage">Страница целиком → на доску</button>
         <button id="ttrn" hidden title="Отправить задачи этого сборника (с ответами) в тренажёр учеников">🎯 В тренажёр</button>
