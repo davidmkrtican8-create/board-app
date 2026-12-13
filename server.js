@@ -1642,7 +1642,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
         if (t.imgName && mine.has(t.imgName)) img = t.imgName; else if (t.img) img = hwImg(sid, t.img, 880000);
         if (t.solName && mine.has(t.solName)) sol = t.solName; else if (t.sol) sol = hwImg(sid, t.sol, 1500000); // решение из PDF — видит только репетитор
         if (img) keep.add(img); if (sol) keep.add(sol);
-        tasks.push({ img, sol, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text: String(t.text || '').slice(0, 2000), num: Math.round(num(t.num, 0, 19, 0)), ans: String(t.ans || '').trim().slice(0, 80), auto: !!t.auto, key: String(t.key || '').slice(0, 200) });
+        tasks.push({ img, sol, ...(sol && t.answerOnly ? { answerOnly: true } : {}), w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text: String(t.text || '').slice(0, 2000), num: Math.round(num(t.num, 0, 28, 0)), ans: String(t.ans || '').trim().slice(0, 80), auto: !!t.auto, key: String(t.key || '').slice(0, 200) });
       }
       old.tasks.forEach(t => { if (t.img && !keep.has(t.img)) hwRm(sid, t.img); if (t.sol && !keep.has(t.sol)) hwRm(sid, t.sol); });
       H.draft = { title: String(j.title || '').slice(0, 80), due: String(j.due || '').slice(0, 10), tasks, at: Date.now() };
@@ -1660,8 +1660,8 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
         const text = String(t.text || '').trim().slice(0, 2000), img = dimg || (t.img ? hwImg(sid, t.img, 880000) : null);
         if (!img && !text) continue;
         const sol = t.solName && H.draft && H.draft.tasks.some(x => x.sol === t.solName) ? t.solName : (t.sol ? hwImg(sid, t.sol, 1500000) : null);
-        const nt = { id: crypto.randomBytes(4).toString('hex'), img, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text, num: Math.round(num(t.num, 0, 19, 0)), ans: String(t.ans || '').trim().slice(0, 80) };
-        if (sol) nt.sol = sol; // решение для проверки — ученику не отдаётся (hwPublic)
+        const nt = { id: crypto.randomBytes(4).toString('hex'), img, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text, num: Math.round(num(t.num, 0, 28, 0)), ans: String(t.ans || '').trim().slice(0, 80) };
+        if (sol) { nt.sol = sol; if (t.answerOnly) nt.answerOnly = true; } // решение для проверки — ученику не отдаётся (hwPublic)
         tasks.push(nt);
       }
       if (!tasks.length) return json(res, { error: 'В задачах нет ни картинки, ни текста' });
@@ -1693,6 +1693,24 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       tgStudent(sid, w => w === 's' ? '📚 Новая домашка от ' + me.name + ': «' + nh.title + '» (' + tasks.length + ' зад.' + dd + ').\nОткрыть: ' + TG.site + '/s/' + sid + '?hw=' + nh.id
         : '📚 ' + sn + ': задана домашка «' + nh.title + '»' + dd + '.');
     } else if (!h) return json(res, { error: 'Домашка не найдена' });
+    else if (['review-draft','check','return'].includes(j.t) &&
+      (j.t === 'review-draft' || j.reviewVersion !== undefined) && j.reviewVersion !== (h.reviewVersion || 0))
+      return json(res, { error: 'Проверка уже изменилась. Откройте домашку заново.' });
+    else if (j.t === 'review-draft') {
+      // Черновик учителя не влияет на hwPublic, статистику, повторы и уведомления.
+      const marks = {}, scores = {};
+      for (const t of h.tasks) {
+        const v = (j.marks || {})[t.id], pair = (j.scores || {})[t.id];
+        if (v === 0 || v === 1) marks[t.id] = v;
+        if (!t.ans && Array.isArray(pair) && pair.length === 2)
+          scores[t.id] = pair.map(x => String(x).slice(0, 24));
+      }
+      h.reviewDraft = { marks, scores, comment: String(j.comment || '').slice(0, 2000) };
+      if (typeof j.requestId === 'string') h.reviewDraft.requestId = j.requestId.slice(0, 64);
+      h.reviewVersion = (h.reviewVersion || 0) + 1;
+      hwSave(sid);
+      return json(res, { reviewVersion: h.reviewVersion });
+    }
     else if (j.t === 'check') {
       h.marks = {}; h.pts = {}; h.max = {};
       for (const t of h.tasks) {
@@ -1725,6 +1743,10 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       (H.mis || []).forEach(x => { if (x.out === h.id) x.out = null; }); // задача на повторение вернётся в следующую домашку
       H.list = H.list.filter(x => x !== h);
     } else { res.writeHead(400); return res.end(); }
+    if (j.t === 'check' || j.t === 'return') {
+      delete h.reviewDraft;
+      h.reviewVersion = (h.reviewVersion || 0) + 1;
+    }
     hwSave(sid); json(res, H.list);
   });
   res.writeHead(404); res.end();
@@ -1759,6 +1781,8 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
       if (!work && rr) work = Object.keys(rr.s.strokes[h.board] || {}).some(id => !/^h[0-9a-f]+t$/.test(id)) || Object.keys(rr.s.images[h.board] || {}).some(id => !/^h[0-9a-f]+i$/.test(id));
       if (!work) return json(res, { error: h.board ? 'На доске с домашкой пока нет решения. Решите задачи на доске или прикрепите фото тетради.' : 'Прикрепите фото решения из тетради или решите задачи на доске — без решения домашку сдать нельзя.' });
       h.auto = {}; for (const t of h.tasks) if (t.ans) h.auto[t.id] = right(t.ans, h.answers[t.id]) ? 1 : 0;
+      delete h.reviewDraft;
+      h.reviewVersion = (h.reviewVersion || 0) + 1;
       h.st = 'sent'; h.sentAt = Date.now();
       const okA = Object.values(h.auto).filter(Boolean).length, nA = Object.keys(h.auto).length;
       tgTeacher(s.owner, '📥 ' + s.name + ' сдал(а) домашку «' + h.title + '»' + (nA ? ' (автопроверка: ' + okA + ' из ' + nA + ')' : '') + '.\nПроверить: ' + TG.site + '/t');

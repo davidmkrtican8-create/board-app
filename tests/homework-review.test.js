@@ -1,0 +1,32 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {fixture,sid,png}=require('./server-fixture');
+
+test('private review survives photo replacement, rejects stale edits and clears on completion',async t=>{
+ const app=fixture(t),auth={'x-admin':'test-only-password'};
+ const teacher=async data=>JSON.parse((await app.request('/api/admin/hw?s='+sid,data&&{s:sid,...data},auth)).body);
+ const student=async data=>JSON.parse((await app.request('/api/'+sid+'/hw',data)).body).list[0];
+ await teacher({t:'add',tasks:[{text:'A'},{text:'B'}]});
+ const {id,tasks:[{id:a},{id:b}]}=await student();
+ await student({t:'photo',id,src:png});
+ await student({t:'submit',id});
+ const [h]=await teacher();
+ const draft={marks:{[a]:0},scores:{[a]:['0','3'],[b]:['2','']},comment:'private'};
+ const save={t:'review-draft',id,...draft,reviewVersion:h.reviewVersion};
+ const {reviewVersion}=await teacher(save);
+ assert.ok((await teacher(save)).error);
+ await teacher({t:'photo-set',id,name:h.photos[0],src:png});
+ assert.deepEqual((await teacher())[0].reviewDraft,draft);
+ assert.ok(!JSON.stringify(await student()).includes('private'));
+ assert.deepEqual((await student()).pts,{});
+ await teacher({t:'check',id,reviewVersion,pts:{[a]:0,[b]:2},max:{[a]:3,[b]:2}});
+ assert.deepEqual((await student()).pts,{[a]:0,[b]:2});
+ assert.ok((await teacher({...save,reviewVersion})).error);
+ assert.equal((await teacher())[0].reviewDraft,undefined);
+ await teacher({...save,reviewVersion:(await teacher())[0].reviewVersion});
+ await teacher({t:'return',id});
+ assert.equal((await teacher())[0].reviewDraft,undefined);
+ await teacher({...save,reviewVersion:(await teacher())[0].reviewVersion});
+ await student({t:'submit',id});
+ assert.equal((await teacher())[0].reviewDraft,undefined);
+});
