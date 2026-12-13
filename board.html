@@ -360,7 +360,8 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
   <label>Тема <select id="theme"><option value="auto">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
   <div id="paperSettings" hidden>Цвет листа<div class="swatches" id="paperColors"></div></div>
   <label>Разметка <select id="bgs"><option value="grid">Клетка</option><option value="line">Линейка</option><option value="none">Чистый</option></select></label>
-  <label>Шумоподавление в звонке <select id="nrs"><option value="strong">Сильное — убирает скрип пера и шорохи</option><option value="normal">Обычное</option><option value="off">Выключено</option></select></label>
+  <label>Шумоподавление в звонке <select id="nrs"><option value="auto">Авто (рекомендуется)</option><option value="strong">Сильное</option><option value="normal">Обычное</option><option value="off">Выключено</option></select></label>
+  <div id="nrstatus" hidden role="status" style="font-size:12px;color:var(--mut);margin-bottom:6px"></div>
   <label>Микрофон для звонка <select id="mics"><option value="">Как в системе</option></select></label>
   <div id="micw" hidden style="font-size:12.5px;line-height:1.35;color:#b45309;margin:-4px 0 6px"></div>
   <label class="c"><input type="checkbox" id="snap"> Ровные фигуры (задержать перо)</label>
@@ -562,7 +563,7 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const r2=v=>Math.round(v*100)/100;
 
 // ---------- настройки ----------
-const DEF={mic:'',speaker:'',nr:'strong',theme:'auto',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
+const DEF={mic:'',speaker:'',nr:'auto',theme:'auto',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('bset')||'{}'))}catch(e){}
 const saveS=()=>{try{localStorage.setItem('bset',JSON.stringify(S))}catch(e){}};
@@ -1641,7 +1642,7 @@ function onOp(o){
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
  if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','calc','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me)&&!(o.from===me&&(o.t==='strokeset'||o.t==='imgset')))inkC.key=null; // чужая правка — картинку готовых записей пересобираем (своё эхо переноса — нет: иначе при переносе линии весь лист перерисовывался каждый кадр)
  if(o.from===me&&(o.t==='strokeset'||o.t==='imgset'||o.t==='stroke'))return; // своё эхо со старым положением заставляло объект дёргаться
- if(o.t==='rtc'){onRtc(o);return}
+ if(o.t==='rtc'){receiveRtc(o);return}
  if(o.t==='au'){auIn(o);return}
  if(o.t==='init'&&o.cached){ // сохранённая в браузере копия: показываем сразу, пока идёт свежая с сервера
   if(initDone)return;cacheShown=true;hmMark('lc');myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';
@@ -3094,7 +3095,7 @@ function snowSprites(){if(snowSpr)return snowSpr;const q=2,mkC=n=>{const c=docum
   g.lineCap='round';g.strokeStyle='rgba(80,125,205,.85)';g.lineWidth=2.8;st();g.strokeStyle='#fff';g.lineWidth=1;st();snowSpr.fl.push(c)}
  return snowSpr}
 // ---------- украшения: снег, сугробы на верхних краях листов, гирлянда. Один цикл рисования на 30 кадров в секунду ----------
-let gfP=-1,garOn=false,drOn=false,snowWeak=false,drifts={},chunks=[],gar=null,drDirty=false,drSent=0,drRx=0;
+let gfP=-1,garOn=false,drOn=false,drifts={},chunks=[],gar=null,drDirty=false,drSent=0,drRx=0;
 const DBW=10,DNB=Math.ceil(PW/DBW),DMAX=60; // сугроб: столбики по 10 единиц листа, высота до 60 (поднимается над краем листа)
 const IMAX=40,imDr={}; // сугробы на верхних краях картинок (задачи, фото): imDr[доска][id картинки] — столбики по ~10 единиц, высота до 40
 const imDrOk=(id,g)=>g&&!isTC(id)&&g.w>=30&&g.h>=15; // прозрачную окружность №13 и крошечные картинки пропускаем
@@ -3104,19 +3105,35 @@ function imDrOf(pg,id,g,mk){const o=(imDr[pg]=imDr[pg]||{});let d=o[id];const n=
  if(!d&&mk)d=o[id]=new Float32Array(n);return d}
 const driftOf=(pg,k)=>{const d=(drifts[pg]=drifts[pg]||{});return d[k]||(d[k]=new Float32Array(DNB))};
 function decoSync(){ // включить/выключить цикл по состоянию снега и гирлянды
- const c=$('snowc'),on=(snowOn&&!snowWeak)||chunks.length>0||gfP>=0;c.hidden=!on;if($('gfst'))$('gfst').textContent=gfP>=0?GFP[gfP].n:'выкл';
+ const c=$('snowc'),on=snowOn||chunks.length>0||gfP>=0;c.hidden=!on;if($('gfst'))$('gfst').textContent=gfP>=0?GFP[gfP].n:'выкл';
  if($('snowst'))$('snowst').textContent=snowOn?'вкл':'выкл';if($('garst'))$('garst').textContent=garOn?'вкл':'выкл';if($('drst'))$('drst').textContent=drOn?'вкл':'выкл';
  garShow();
  if(!on){cancelAnimationFrame(snowRaf);snowRaf=0;return}if(!snowRaf){snowT=performance.now();snowRaf=requestAnimationFrame(decoTick)}}
 function snowSet(on,gOn,dOn){ // три отдельные кнопки: снег, гирлянда, сугробы; по умолчанию всё выключено
  if(gOn!==undefined)garOn=!!gOn;if(dOn!==undefined){drOn=!!dOn;if(!drOn){drifts={};smen={};for(const x in imDr)delete imDr[x]}}
- if(on!==snowOn){snowOn=on;snowF=[];snowWeak=false;if(!on){drifts={};smen={};for(const x in imDr)delete imDr[x]}}
- if(snowOn&&!snowF.length){const n=window.innerWidth<900?45:70;for(let i=0;i<n;i++)snowF.push(snowMk(true))}
+ if(on!==snowOn){snowOn=on;snowF=[];slow=0;snowStable=0;if(!on){drifts={};smen={};for(const x in imDr)delete imDr[x]}}
+ if(snowOn&&!snowF.length){const n=snowTarget();for(let i=0;i<n;i++)snowF.push(snowMk(true))}
  decoSync();
 }
 const snowMk=top=>{const SP=snowSprites(),z=Math.random(),cr=Math.random()<.55; // z — «глубина»: ближние крупнее и быстрее; падают медленно и покачиваются — как снег, а не дождь
  return{x:Math.random(),y:top?Math.random():-.06,sz:cr?10+z*13:6+z*6,v:.012+z*.022,w:Math.random()*6.28,ws:.5+Math.random()*.9,sw:.008+Math.random()*.018,rot:Math.random()*6.28,rs:(Math.random()-.5)*1.2,a:.8+z*.2,spr:cr?SP.cr[Math.floor(Math.random()*3)]:SP.fl[Math.floor(Math.random()*2)],py:null}};
-let wind=0,windT=0,slow=0,decoVk='';
+let wind=0,windT=0,slow=0,snowStable=0,decoVk='';
+const snowTarget=()=>window.innerWidth<900?45:70;
+// При нагрузке облегчаем только анимацию. Снег и накопившиеся сугробы остаются.
+function adaptSnow(fr){
+ if(fr>80){
+  snowStable=0;
+  if(++slow>=20){slow=0;snowF.length=Math.max(12,Math.floor(snowF.length*.6))}
+ }else{
+  slow=Math.max(0,slow-1);
+  if(fr>55){snowStable=0;return}
+  if((snowStable+=fr)>=5000){
+   snowStable=0;
+   const n=Math.min(snowTarget(),snowF.length+8);
+   while(snowF.length<n)snowF.push(snowMk(true));
+  }
+ }
+}
 // Рисуем только над кромкой. Даже обводка не должна заходить внутрь фото.
 function drawDrift(g,d,left,right,edge,s,limit){
  const height=Math.min(32,limit*s),step=(right-left)/d.length;
@@ -3161,14 +3178,14 @@ function decoTick(t){
  snowRaf=requestAnimationFrame(decoTick);if(document.hidden)return;
  const vk=view.x+'|'+view.y+'|'+view.s+'|'+wrap.clientWidth+'|'+wrap.clientHeight;
  if(t-snowT<(snowOn?30:50)&&vk===decoVk)return;decoVk=vk;/* доску листают, приближают или меняют её размер — рисуем в каждом кадре, чтобы сугробы и гирлянда не отставали от листа */const c=$('snowc'),g=c.getContext('2d');
- const fr=t-snowT;if(snowOn&&!snowWeak){if(fr>80){if(++slow>20){slow=0;snowF.length=Math.floor(snowF.length*.6);if(snowF.length<12){snowWeak=true;snowF=[];$('st').textContent='Снег выключен у вас: устройство не успевает его рисовать'}}}else if(slow)slow--}
+ const fr=t-snowT;if(snowOn)adaptSnow(fr);
  const dt=Math.max(0,Math.min(.05,fr/1000));snowT=t;const W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
- const q=Math.min(2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
+ const q=Math.min(snowOn&&snowF.length<=20?1:2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
  g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,W,H);
  // вид берём уже «упёртым» в края (как его покажет доска): иначе при отдалении и листании вбок гирлянда и сугробы гуляли
  const inf=isInfinite(),s=limitScale(view.s),vw=cw/s,vh=ch/s,vx=inf?view.x:vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x)),vy=inf?view.y:Math.max(-PM,Math.min(Math.max(-PM,totH+PM-vh),view.y));
  const SX=X=>(X-vx)*s,SY=Y=>(Y-vy)*s;
- if(snowOn&&!snowWeak&&page){
+ if(snowOn&&page){
   if(drOn)drawDrifts(g,s,SX,SY,W,H,q,inf);
   windT+=dt;wind=Math.sin(windT*.25)*.006; // лёгкий ветер то влево, то вправо
   const tops=[];if(drOn){const ims=images[page]||{};for(const id in ims){const g=ims[id];if(imDrOk(id,g)){const sy=SY(g.y);if(sy>-20&&sy<H+IMAX*s+20&&SX(g.x+g.w)>0&&SX(g.x)<W)tops.push([id,g])}}}
@@ -3202,7 +3219,7 @@ function decoTick(t){
    send({t:'snow',on:snowOn,gar:garOn,dr:drOn,dp:page,dd,di,sp:page,sm:smPack(page)})}
 
  }
- if(snowOn&&!snowWeak&&page&&drOn)smDraw(g,s,SX,SY); // снежные комья и снеговики
+ if(snowOn&&page&&drOn)smDraw(g,s,SX,SY); // снежные комья и снеговики
  // комья снега, сметённые с сугроба, — падают вниз
  for(let i=chunks.length-1;i>=0;i--){const m=chunks[i];m.vy+=900*dt;m.x+=m.vx*dt;m.y+=m.vy*dt;m.life-=dt;if(m.life<=0){chunks.splice(i,1);continue}
   g.globalAlpha=Math.min(1,m.life*1.5);g.fillStyle='#fff';g.strokeStyle='rgba(120,155,210,.8)';g.lineWidth=1;g.beginPath();g.arc(SX(m.x),SY(m.y),m.r*s,0,6.2832);g.fill();g.stroke()}
@@ -3602,7 +3619,8 @@ function tile(id,label,stream,me){
  v.style.display=hasV?'':'none';t.querySelector('.av').style.display=hasV?'none':'';if(hasV)v.play().catch(()=>{});
  return t;
 }
-function dropPeer(id){const p=call.peers.get(id);if(p){call.peers.delete(id);clearTimeout(p.dc);p.pc.onconnectionstatechange=null;try{p.pc.close()}catch(e){}}const t=document.getElementById('tile-'+id);if(t){volOff(t);t.remove()}callUI()}
+function dropPeer(id){const p=call.peers.get(id);if(p){call.peers.delete(id);clearTimeout(p.dc);clearTimeout(p.retryTimer);clearTimeout(p.ackTimer);
+ p.pc.onicecandidate=p.pc.onnegotiationneeded=p.pc.onconnectionstatechange=null;try{p.pc.close()}catch(e){}}const t=document.getElementById('tile-'+id);if(t){volOff(t);t.remove()}callUI()}
 // ---------- громкость собеседника: 🔊 на его видео, от 0 до 300% ----------
 // до 100% на компьютере хватает громкости самого плеера; громче 100% и на iPad/iPhone (там громкость плеера не меняется) — через усилитель WebAudio
 const iOSdev=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -3642,16 +3660,55 @@ function audioPrio(pc){ // голосу — высокий приоритет: �
  pc.getSenders().forEach(sn=>{if(!sn.track||!sn.getParameters)return;try{const pr=sn.getParameters();if(!pr.encodings||!pr.encodings.length)return;
   pr.encodings.forEach(en=>{if(sn.track.kind==='audio'){en.priority='high';en.networkPriority='high';en.maxBitrate=48000}else{en.priority='low';en.networkPriority='low';en.maxBitrate=450000}});
   sn.setParameters(pr).catch(()=>{})}catch(e){}})}
-function peer(id){
+// Служебные сообщения звонка идут отдельными запросами. Подтверждаем пачкой,
+// повторяем только неполученные и только в пределах текущего соединения.
+// Старые вкладки игнорируют «here», поэтому не применят предложение дважды.
+function peerSignal(p,kind,data){
+ if(call.peers.get(p.id)!==p||!call.on)return;
+ const key=outId(),msg={t:'rtc',to:p.id,kind,data,key,round:p.round};
+ send(msg);
+ if(p.pending.size>=96)return;
+ p.pending.set(key,msg);
+ if(!p.retryTimer)scheduleRtcRetry(p,0);
+}
+function scheduleRtcRetry(p,n){
+ p.retryTimer=setTimeout(()=>{
+  p.retryTimer=null;
+  if(!call.on||call.peers.get(p.id)!==p||!p.pending.size)return;
+  for(const {kind,data,key,round} of p.pending.values())sig(p.id,'here',{retry:{kind,data,key,round}});
+  if(n<2)scheduleRtcRetry(p,n+1);
+  else p.pending.clear();
+ },[1200,2400,4800][n]);
+}
+function acknowledgeRtc(p,key){
+ p.acks.add(key);
+ if(!p.ackTimer)p.ackTimer=setTimeout(()=>{
+  p.ackTimer=null;
+  if(call.on&&call.peers.get(p.id)===p)sig(p.id,'here',{ack:[...p.acks]});
+  p.acks.clear();
+ },100);
+ if(p.seen.has(key))return false;
+ p.seen.add(key);
+ if(p.seen.size>256)p.seen.delete(p.seen.values().next().value);
+ return true;
+}
+function peer(id,round='',waitForOffer=false){
  if(call.peers.has(id))return call.peers.get(id);
  const pol=localStorage.getItem('call-relay')==='1'?'relay':'all'; // для проверки ретранслятора
  const pc=new RTCPeerConnection({iceServers:call.ice||[],iceTransportPolicy:pol});
- const p={id:id,t0:Date.now(),pc:pc,polite:me>id,making:false,ignore:false,iceBeforeDescription:[],stream:new MediaStream()};
+ const p={id,round,waitForOffer,pending:new Map(),seen:new Set(),acks:new Set(),t0:Date.now(),pc:pc,polite:me>id,making:false,ignore:false,iceBeforeDescription:[],stream:new MediaStream()};
  call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p)callDiag(id,p,'долго соединяется')},15000);
  call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
  if(!call.stream.getAudioTracks().length)try{pc.addTransceiver('audio',{direction:'sendrecv',streams:[call.stream]})}catch(e){} // без микрофона: звук собеседника принимаем, свой подставим, когда микрофон появится
- pc.onnegotiationneeded=async()=>{try{p.making=true;await pc.setLocalDescription();sig(id,'offer',pc.localDescription)}catch(e){}finally{p.making=false}};
- pc.onicecandidate=e=>{if(e.candidate)sig(id,'ice',e.candidate)};
+ pc.onnegotiationneeded=async()=>{if(p.waitForOffer)return;
+  // При одновременном входе сначала предлагает один участник. Иначе при
+  // откате второго предложения Chrome иногда перестаёт собирать ICE.
+  if(p.polite&&!p.round&&!pc.localDescription&&!pc.remoteDescription){
+   await new Promise(resolve=>setTimeout(resolve,900));
+   if(call.peers.get(id)!==p||pc.remoteDescription||pc.localDescription||pc.signalingState!=='stable')return;
+  }
+  try{p.making=true;await pc.setLocalDescription();if(pc.localDescription?.type==='offer')peerSignal(p,'offer',pc.localDescription)}catch(e){}finally{p.making=false}};
+ pc.onicecandidate=e=>{if(e.candidate)peerSignal(p,'ice',e.candidate)};
  pc.ontrack=e=>{const s=e.streams[0];if(s)p.stream=s;else p.stream.addTrack(e.track);
   const upd=()=>{if(call.peers.get(id)===p)tile(id,call.others.get(id)||'Участник',p.stream)};e.track.onunmute=upd;e.track.onmute=upd;e.track.onended=upd;upd()};
  pc.onconnectionstatechange=()=>{const st=pc.connectionState;clearTimeout(p.dc);
@@ -3678,7 +3735,9 @@ async function callDiag(id,p,what){ // звонок не соединяется 
 function rebuildPeer(id,why){
  const p=call.peers.get(id);if(!call.on||!p)return;
  try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: '+why,u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
- dropPeer(id);sig(null,'hello',{label:myLabel(),only:id});peer(id)}
+ // При одновременном восстановлении обе стороны выбирают один и тот же раунд.
+ const round=String((parseInt(p.round,10)||0)+1).padStart(9,'0')+'-'+me;
+ dropPeer(id);delete AU.ready[id];sig(null,'hello',{label:myLabel(),only:id,round});peer(id,round)}
 async function sampleCallAudio(id,p){
  if(p.sampling||p.pc.connectionState!=='connected')return;
  p.sampling=true;
@@ -3781,16 +3840,22 @@ function auStop(id,remote){
 }
 const callRecovery=new Map();
 function restartCallPath(p,now){
- if(p.pc.signalingState!=='stable'||now-(p.restartAt||0)<12000)return false;
+ if(p.pc.connectionState==='closed'||p.pc.signalingState!=='stable'||now-(p.restartAt||0)<12000)return false;
  try{p.pc.restartIce();p.restartAt=now;return true}catch(e){return false}
+}
+async function loadCallIce(){
+ const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),3500);
+ try{const r=await fetch('/api/ice?r='+room,{signal:abort.signal,cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)return j}}catch(e){}
+ finally{clearTimeout(timeout)}
+ return null;
 }
 async function recoverCallPath(id,p){
  if(p.refreshing)return;
  p.refreshing=true;
- const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),3500);
- try{const r=await fetch('/api/ice?r='+room,{signal:abort.signal});if(r.ok){const j=await r.json();if(Array.isArray(j)&&j.length)call.ice=j}}catch(e){}
- finally{clearTimeout(timeout);p.refreshing=false}
+ const ice=await loadCallIce();
+ p.refreshing=false;
  if(!call.on||call.peers.get(id)!==p||!AU.on.has(id)||!callAudioInterrupted(p,Date.now()))return;
+ if(ice)call.ice=ice;
  rebuildPeer(id,'авто ↻: звук через доску ('+p.pc.connectionState+')');
 }
 function callAudioReady(p,now){
@@ -3801,7 +3866,7 @@ function callAudioReady(p,now){
 }
 function callAudioInterrupted(p,now){
  const state=p.pc.connectionState;
- if(state==='failed'&&p.wasConnected)return true;
+ if(state==='closed'||state==='failed'&&p.wasConnected)return true;
  if(state!=='connected')return p.wasConnected?now-(p.disconnectedAt||now)>=3500:now-p.t0>=6000;
  const status=call.st&&call.st[p.id];
  if(status&&status.mic===false)return false;
@@ -3813,8 +3878,15 @@ function callAudioInterrupted(p,now){
 }
 function callRecoveryTick(id,p,now){
  const interrupted=callAudioInterrupted(p,now);
+ if(p.pc.connectionState==='connected'&&!interrupted&&!AU.on.has(id)&&callAudioReady(p,now)){
+  callRecovery.delete(id);p.restartAt=0;return;
+ }
  if(p.wasConnected&&p.pc.connectionState==='disconnected'&&now-p.disconnectedAt>=2000&&!p.restartAt)restartCallPath(p,now);
  if(interrupted&&!AU.on.has(id))auStart(id);
+ else if(interrupted&&AU.on.has(id)&&now-(p.auReminder||0)>=5000){
+  // Первое включение запасного голоса тоже могло потеряться.
+  p.auReminder=now;send({t:'au',k:'on',to:id});
+ }
  if(!AU.on.has(id))return;
  if(callAudioReady(p,now)){
   callRecovery.delete(id);
@@ -3825,51 +3897,110 @@ function callRecoveryTick(id,p,now){
  if(p.sentReady){p.sentReady=false;send({t:'au',k:'on',to:id})}
  if(!interrupted)return;
  if(!p.restartAt&&restartCallPath(p,now))return;
- const first=Math.max(p.restartAt||p.t0,p.t0+2000)+12000+(me<id?0:8000);
+ // Нет ответа на первое предложение — restartIce в этом состоянии не сработает.
+ const stuck=!p.wasConnected&&p.pc.signalingState==='have-local-offer';
+ const deadline=stuck?p.t0+10000:Math.max(p.restartAt||p.t0,p.t0+2000)+12000;
+ const first=p.pc.connectionState==='closed'?p.t0:deadline+(me<id?0:8000);
  const retry=callRecovery.get(id)||{n:0,next:first};
  if(now<Math.max(first,retry.next)||p.refreshing)return;
- retry.n++;retry.next=now+Math.min(120000,30000*retry.n);
+ retry.n++;retry.next=now+Math.min(60000,20000*retry.n);
  callRecovery.set(id,retry);
  recoverCallPath(id,p);
 }
 function auStopAll(){[...AU.on].forEach(id=>auStop(id,true));auCap(false)}
 setInterval(()=>{
  if(!call.on)return;const now=Date.now();
+ // Повторяем приглашение при потере первого hello, не создавая второй звонок.
+ if(!call.peers.size&&call.helloAt&&now-call.helloAt>=call.helloDelay){
+  call.helloAt=now;call.helloDelay=Math.min(30000,call.helloDelay*2);
+  sig(null,'hello',{label:myLabel(),repeat:true});
+ }
  for(const [id,p] of call.peers){
   sampleCallAudio(id,p);
   callRecoveryTick(id,p,now);
  }
  [...AU.on].forEach(id=>{if(!call.peers.has(id)&&!call.others.has(id))auStop(id,true)});
 },2000);
+// ICE и описание приходят в произвольном порядке. Не запускаем два
+// setRemoteDescription параллельно для одного собеседника.
+const rtcQueues=new Map();
+function receiveRtc(o){
+ if(o.from===me||o.to&&o.to!==me)return;
+ const next=(rtcQueues.get(o.from)||Promise.resolve()).then(()=>onRtc(o)).catch(e=>console.warn('звонок:',e));
+ rtcQueues.set(o.from,next);
+ next.then(()=>{if(rtcQueues.get(o.from)===next)rtcQueues.delete(o.from)});
+}
+function incomingRound(value,id){
+ return typeof value==='string'&&/^\d{9}-c[a-z0-9]{8}$/.test(value)&&value.endsWith('-'+id)?value:'';
+}
+const endedPeers=new Set();
 async function onRtc(o){
  if(o.from===me)return;
+ // Не возобновлять звонок запоздавшими повторами после выхода собеседника.
+ if(endedPeers.has(o.from)){
+  if(o.kind!=='hello'||o.data?.only||o.data?.repeat)return;
+  endedPeers.delete(o.from);
+ }
  if(o.kind==='hello'){
   if(o.data&&o.data.only&&o.data.only!==me)return;
   call.others.set(o.from,String((o.data&&o.data.label)||'Участник').slice(0,40));
   if(call.on){
    const current=call.peers.get(o.from);
-   if(current&&o.data&&o.data.only===me)dropPeer(o.from);
-   peer(o.from);setTimeout(callSt,800);
+   const round=o.data?.only===me?incomingRound(o.data.round,o.from):'';
+   if(current&&o.data?.only===me){
+    if(round&&round<=current.round)return;
+    dropPeer(o.from);delete AU.ready[o.from];
+   }
+   peer(o.from,round,!!round);setTimeout(callSt,800);
   }
   callUI();return;
  }
- if(o.kind==='bye'){call.others.delete(o.from);callRecovery.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
+ if(o.kind==='bye'){
+  endedPeers.add(o.from);
+  if(endedPeers.size>256)endedPeers.delete(endedPeers.values().next().value);
+  call.others.delete(o.from);callRecovery.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
  if(o.kind==='st'){call.st=call.st||{};const od=call.st[o.from]||{};call.st[o.from]=Object.assign({},o.data||{},{on:od.mic===false&&(o.data||{}).mic?Date.now():od.on||0}); // on — когда собеседник включил микрофон
   const nm=(o.data||{}).nomic,nk=o.from+':'+nm;call.nmSeen=call.nmSeen||new Set();if(nm&&call.on&&!call.nmSeen.has(nk)&&MIC_SHORT[nm]&&call.nmSeen.add(nk))note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон '+(nm==='none'?'не найден':MIC_SHORT[nm])+'. Вас слышно, а его — нет. Подскажите нажать 🎤 и следовать подсказке.','',12000,'nomic'+o.from);
   if(od.nomic&&!nm&&(o.data||{}).mic&&call.on)note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон включился','',4000,'nomic'+o.from);const t=document.getElementById('tile-'+o.from);if(t)t.querySelector('.mu').hidden=(o.data||{}).mic!==false;return}
  if(!call.on||o.to!==me)return;
+ let current=call.peers.get(o.from);
+ if(o.kind==='here'){
+  if(!current)return;
+  if(Array.isArray(o.data?.ack)){
+   for(const key of o.data.ack)current.pending.delete(key);
+   if(!current.pending.size){clearTimeout(current.retryTimer);current.retryTimer=null}
+   return;
+  }
+  const msg=o.data?.retry;
+  if(!msg||!['offer','answer','ice'].includes(msg.kind)||!msg.key)return;
+  o={...msg,from:o.from,to:me};
+ }
+ if(!current&&o.kind==='answer'&&!call.others.has(o.from))return;
  if(!call.others.has(o.from))call.others.set(o.from,'Участник');
- const p=peer(o.from),pc=p.pc;
+ // Новое предложение или кандидат могут обогнать hello. Старый раунд уже закрыт.
+ const round=incomingRound(o.round,o.from);
+ if(round&&(!current||round>current.round)){
+  if(current)dropPeer(o.from);
+  delete AU.ready[o.from];
+  current=peer(o.from,round,true);
+ }
+ const p=current||peer(o.from),pc=p.pc;
+ if(o.key){
+  if(typeof o.key!=='string'||o.key.length!==32||o.round!==p.round||!acknowledgeRtc(p,o.key))return;
+ }
  try{
   if(o.kind==='offer'||o.kind==='answer'){
    const d=o.data,clash=d.type==='offer'&&(p.making||pc.signalingState!=='stable');
-    p.ignore=!p.polite&&clash;if(p.ignore){p.iceBeforeDescription.length=0;return}
+    p.ignore=!p.polite&&clash;if(p.ignore)return;
+   if(d.type==='answer'&&pc.signalingState!=='have-local-offer')return;
    await pc.setRemoteDescription(d);
+   if(!call.on||call.peers.get(o.from)!==p)return;
+   p.waitForOffer=false;
     for(const candidate of p.iceBeforeDescription.splice(0)){
      try{await pc.addIceCandidate(candidate)}catch(e){console.warn('звонок: не принят ранний ICE-кандидат',e.name)}
     }
-   if(d.type==='offer'){await pc.setLocalDescription();sig(o.from,'answer',pc.localDescription)}
-   }else if(o.kind==='ice'&&!p.ignore){
+   if(d.type==='offer'){await pc.setLocalDescription();peerSignal(p,'answer',pc.localDescription)}
+   }else if(o.kind==='ice'&&(!p.ignore||!pc.remoteDescription)){
     if(pc.remoteDescription)await pc.addIceCandidate(o.data);
     else if(p.iceBeforeDescription.length<100)p.iceBeforeDescription.push(o.data);
    }
@@ -3877,80 +4008,110 @@ async function onRtc(o){
 }
 function callInit(list){ // при (пере)подключении к доске: кто уже на звонке
  call.others=new Map([...call.others].filter(([k])=>(list||[]).includes(k)));
- (list||[]).forEach(id=>{if(id!==me&&!call.others.has(id))call.others.set(id,'Участник')});
+ (list||[]).forEach(id=>{endedPeers.delete(id);if(id!==me&&!call.others.has(id))call.others.set(id,'Участник')});
  if(call.on&&!(list||[]).includes(me)){ // сервер перезапустился или доска переподключилась: живые соединения не рвём, восстанавливаем только упавшие
   [...call.peers].forEach(([id,p])=>{if(p.pc.connectionState!=='connected')dropPeer(id)});sig(null,'hello',{label:myLabel(),rejoin:1});call.others.forEach((_,id)=>peer(id))}
  callUI();
 }
-// ---------- шумоподавление: браузерное + свой фильтр против скрипа пера ----------
-// Скрип — резкие высокие звуки (выше ~4 кГц), а речь в основном ниже. Режем высокие и низкие частоты,
-// а когда человек молчит (в полосе речи тихо) — приглушаем микрофон почти до нуля, чтобы скрип не было слышно.
-const nrMode=()=>isTeacher?S.nr:'normal'; // у ученика — мягкий шумодав браузера: убирает ровный шум (вентилятор компьютера, гул, шипение), голос не режет; сильный фильтр — только у репетитора
-const GATE_LOW=.015; // «закрытый» шумодав приглушает примерно на −36 дБ: шорохи и клавиатуру почти не слышно, но и полной «мёртвой» тишины нет
+// Обрабатываем только свой микрофон. Один выход для WebRTC и запасного звука.
+const nrMode=()=>['auto','strong','normal','off'].includes(S.nr)?S.nr:'auto';
+const procA=(neural=false)=>({echoCancellation:true,noiseSuppression:!neural&&nrMode()!=='off',autoGainControl:true,voiceIsolation:false});
+function wantsNeural(bt){
+ return nrMode()==='strong'||nrMode()==='auto'&&!bt&&!(navigator.hardwareConcurrency<=2)&&!(navigator.deviceMemory<=2);
+}
+function noiseStatus(text){const e=$('nrstatus');e.textContent=text;e.hidden=!text}
+const browserStatus=()=>nrMode()==='off'?'Шумоподавление выключено':'Обычная обработка браузера';
+const noiseModules=new WeakMap();
+function loadNoise(ac){
+ if(!noiseModules.has(ac)){
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),6000);
+  const model=fetch('/rnnoise.wasm',{signal:abort.signal}).then(r=>{
+   if(!r.ok)throw Error('RNNoise');return r.arrayBuffer();
+  }).then(bytes=>WebAssembly.compile(bytes)).finally(()=>clearTimeout(timer));
+  const setup=Promise.all([ac.audioWorklet.addModule('/noise-worklet.js'),model])
+   .then(([,module])=>module).catch(e=>{noiseModules.delete(ac);throw e});
+  noiseModules.set(ac,setup);
+ }
+ return noiseModules.get(ac);
+}
 function micFilter(raw){
- const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
- const ac=call.ac||(call.ac=new AC());if(ac.state==='suspended')ac.resume().catch(()=>{});
- const src=ac.createMediaStreamSource(new MediaStream([raw]));
- const bq=(type,f,q)=>{const b=ac.createBiquadFilter();b.type=type;b.frequency.value=f;if(q)b.Q.value=q;return b};
- // раньше здесь резали всё выше 3,6 кГц — голос звучал глухо, «как в бочке»; теперь высокие только приглушаем
- const hp=bq('highpass',80),lp1=bq('highshelf',5000),lp2=bq('lowpass',9500,.7),gate=ac.createGain(),dst=ac.createMediaStreamDestination();lp1.gain.value=-9;
- const dl=ac.createDelay(.2);dl.delayTime.value=.09; // звук идёт на 0,09 с позже: успеваем понять, речь это или стук, и не съесть начало слова
- gate.gain.value=GATE_LOW;src.connect(hp);hp.connect(lp1);lp1.connect(lp2);lp2.connect(dl);dl.connect(gate);gate.connect(dst);
- const vb=bq('bandpass',1000,.6),va=ac.createAnalyser(),hb=bq('highpass',4500),ha=ac.createAnalyser(),fa=ac.createAnalyser();
- va.fftSize=ha.fftSize=1024;fa.fftSize=2048;fa.smoothingTimeConstant=.3;src.connect(vb);vb.connect(va);src.connect(hb);hb.connect(ha);src.connect(fa);
- const buf=new Float32Array(1024),rms=a=>{a.getFloatTimeDomainData(buf);let q=0;for(let i=0;i<buf.length;i++)q+=buf[i]*buf[i];return Math.sqrt(q/buf.length)};
- // «голос или шорох»: у голоса энергия собрана в гармоники (пики через 100–300 Гц), у шороха бумаги, одежды и стилуса — ровный шум.
- // Меряем «ровность» спектра в полосе 250–2500 Гц: у речи она низкая, у шума высокая.
- const fd=new Float32Array(fa.frequencyBinCount),hz=ac.sampleRate/fa.fftSize,b0=Math.round(250/hz),b1=Math.round(2500/hz);
- const flatness=()=>{fa.getFloatFrequencyData(fd);let lg=0,ar=0,n=0;for(let i=b0;i<=b1;i++){const p=Math.pow(10,Math.max(-140,fd[i])/10)+1e-14;lg+=Math.log(p);ar+=p;n++}return Math.exp(lg/n)/(ar/n)};
- let floor=.002,open=false,last=-1,run=0,tick=performance.now(),said=false;
- // стук клавиш и щелчки мыши: страница знает момент нажатия, а звук идёт с задержкой 0,09 с — успеваем приглушить именно щелчок.
- // Если в этот момент человек говорит, не трогаем — иначе резало бы речь.
- const click=e=>{if(e.type==='pointerdown'&&e.pointerType!=='mouse')return;if(said)return;const n=ac.currentTime;
-  gate.gain.cancelScheduledValues(n);gate.gain.setValueAtTime(Math.min(gate.gain.value,GATE_LOW),n+.02);gate.gain.setValueAtTime(GATE_LOW,n+.2);if(open)gate.gain.setTargetAtTime(1,n+.2,.01)};
- const docs=[document];try{if(parent!==window&&parent.document)docs.push(parent.document)}catch(e){} // и в кабинете преподавателя (там печатают домашку)
- docs.forEach(d=>{d.addEventListener('keydown',click,true);d.addEventListener('pointerdown',click,true)});
- const t=setInterval(()=>{
-  const pn=performance.now(),lag=pn-tick;tick=pn;
-  if(lag>150){last=ac.currentTime;if(!open){open=true;gate.gain.setTargetAtTime(1,ac.currentTime,.008)}return} // страница подвисла (тяжёлая доска, слабый iPad) — не гадаем, а пропускаем голос
-  const v=rms(va),h=rms(ha),now=ac.currentTime;
-  if(v<floor)floor=v;else if(!open&&run===0)floor=Math.min(.006,floor*.995+v*.005); // уровень тишины комнаты: подстраивается только в тишине
-  const loud=v>Math.max(.008,floor*4)&&v>h*.35; // громко в полосе голоса, а не только в «шипящей»
-  const voice=loud&&flatness()<(open?.5:.36);said=voice; // похоже на голос: у речи ~0,03–0,26, у шороха 0,42 и выше (пока говорим — порог мягче, чтобы не рвать слова)
-  run=voice?run+1:Math.max(0,run-1); // стук и шорох — короткие или «шумные», речь тянется дольше
-  if(run>=4)last=now;const o=last>=0&&now-last<.5; // открываем после ~80 мс голоса, держим 0,5 с — паузы между словами не обрезаются
-  if(o!==open){open=o;gate.gain.setTargetAtTime(o?1:GATE_LOW,now,o?.008:.08)}
- },20);
- const tr=dst.stream.getAudioTracks()[0];
- return{track:tr,close:()=>{clearInterval(t);docs.forEach(d=>{try{d.removeEventListener('keydown',click,true);d.removeEventListener('pointerdown',click,true)}catch(e){}});try{src.disconnect();gate.disconnect()}catch(e){}tr.stop()}};
+ const ac=call.ac,bt=BT.test(raw.label||'');
+ if(!ac?.audioWorklet||!window.AudioWorkletNode||!window.WebAssembly||ac.state!=='running'||![44100,48000].includes(ac.sampleRate)){
+  noiseStatus(browserStatus());return null;
+ }
+ let src,dst;
+ try{
+  src=ac.createMediaStreamSource(new MediaStream([raw]));
+  dst=ac.createMediaStreamDestination();dst.channelCount=1;
+ }catch(e){noiseStatus(browserStatus());return null}
+ const track=dst.stream.getAudioTracks()[0],direct=ac.createGain();
+ src.connect(direct);direct.connect(dst);
+ let revision=0,node=null,wet=null,timer,closed=false;
+ function bypass(){
+  clearTimeout(timer);
+  direct.gain.value=1;
+  if(node){
+   node.onprocessorerror=node.port.onmessage=null;
+   src.disconnect(node);node.disconnect();if(wet){wet.disconnect();wet=null}node.port.postMessage('stop');node.port.close();node=null;
+  }
+ }
+ async function update(){
+  if(closed)return;
+  const rev=++revision;
+  const valid=()=>!closed&&revision===rev;
+  const fallback=()=>{
+   if(!valid())return;
+   revision++;bypass();raw.applyConstraints(procA()).catch(()=>{});
+   noiseStatus(browserStatus());
+  };
+  if(!wantsNeural(bt)){fallback();return}
+  if(node&&direct.gain.value===0){
+   node.port.postMessage(nrMode());
+   node.onprocessorerror=fallback;
+   noiseStatus('Нейросетевое шумоподавление активно');return;
+  }
+  bypass();noiseStatus('Загружаю фильтр · работает обработка браузера');
+  timer=setTimeout(fallback,8000);
+  try{
+   const module=await loadNoise(ac);
+   if(!valid())return;
+   node=new AudioWorkletNode(ac,'board-noise',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],
+    processorOptions:{module,strong:nrMode()==='strong'}});
+   node.onprocessorerror=fallback;
+   wet=ac.createGain();wet.gain.value=0;
+   node.port.onmessage=e=>{
+    if(!valid()||e.data!=='ready')return;
+    clearTimeout(timer);
+    // Не отключаем браузерный фильтр до первого успешно обработанного блока.
+    raw.applyConstraints(procA(true)).catch(()=>{});
+    direct.gain.value=0;wet.gain.value=1;
+    noiseStatus('Нейросетевое шумоподавление активно');
+   };
+   src.connect(node);node.connect(wet);wet.connect(dst);
+  }catch(e){fallback()}
+ }
+ update();
+ return {track,update,close(){
+  closed=true;revision++;bypass();src.disconnect();direct.disconnect();track.stop();
+ }};
 }
 // выбор микрофона: «как в системе» или конкретный (в настройках доски). Микрофон беспроводных наушников (Bluetooth) переводит их
 // в «телефонный» режим: собеседников слышно хуже и появляется задержка — так устроен сам Bluetooth, поэтому предупреждаем
 const BT=/airpods|bluetooth|hands-?free|headset|buds|beats|jbl|wh-1000|wf-1000|freebuds|redmi|xiaomi|honor|huawei|marshall|наушн|гарнитур/i;
-function btWarn(label,inCall){const w=$('micw'),bt=BT.test(label||'');w.hidden=!bt;
- w.textContent=bt?'🎧 «'+label+'» — микрофон беспроводных наушников. У них свой шумодав, поэтому доска свою обработку голоса для них выключает (иначе звук «как из банки»). Если всё равно глухо — выберите микрофон ноутбука, а слушайте в наушниках.':'';
- if(bt&&inCall&&!window._btNoted){window._btNoted=1;note('🎧 Микрофон наушников: доска выключила для него свой шумодав — у наушников он свой. Если ученики слышат глухо, выберите микрофон ноутбука: ⚙ Настройки → «Микрофон для звонка».','',9000,'bt')}}
-// AirPods и другие беспроводные наушники уже сами чистят голос (свои микрофоны с шумодавом), а в «телефонном» режиме звук идёт узкой полосой.
-// Если сверху добавить шумодав браузера, «изоляцию голоса», автогромкость и наш фильтр — голос становится «как из банки».
-// Поэтому для таких микрофонов оставляем только подавление эха, остальное выключаем (как делает Zoom).
-const procA=bt=>bt?{echoCancellation:true,noiseSuppression:false,autoGainControl:false,voiceIsolation:false}:{echoCancellation:true,noiseSuppression:nrMode()!=='off',autoGainControl:true,voiceIsolation:nrMode()==='strong'};
+function btWarn(label){
+ const w=$('micw');w.hidden=!BT.test(label);
+ w.textContent='Для гарнитуры в режиме «Авто» используется обычная обработка. Если слышны посторонние шумы, попробуйте «Сильное».';
+}
 async function micGet(device=S.mic,allowDefault=true){
- const gum=(id,a)=>navigator.mediaDevices.getUserMedia({audio:Object.assign(id?{deviceId:{exact:id}}:{},a),video:false});
- let ms=null;
- if(device)try{ms=await gum(device,procA(false))}catch(e){if(!allowDefault)throw e} // при новом звонке доступен системный микрофон
- if(!ms)ms=await gum(null,procA(false));
- const tr=ms.getAudioTracks()[0];
- if(BT.test(tr&&tr.label||'')){ // открываем тот же микрофон заново, уже без лишней обработки
-  const id=tr.getSettings&&tr.getSettings().deviceId;
-  try{const m2=await gum(id,procA(true));tr.stop();ms=m2}catch(e){try{await tr.applyConstraints(procA(true))}catch(_){}}
- }
- return ms;
+ const gum=id=>navigator.mediaDevices.getUserMedia({audio:Object.assign(id?{deviceId:{exact:id}}:{},procA()),video:false});
+ if(device)try{return await gum(device)}catch(e){if(!allowDefault)throw e}
+ return gum();
 }
 async function micList(){const sel=$('mics');if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
  let L=[];try{L=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications')}catch(e){}
  sel.replaceChildren(new Option('Как в системе',''),...L.map((d,i)=>new Option(d.label||('Микрофон '+(i+1)),d.deviceId)));
  sel.value=L.some(d=>d.deviceId===S.mic)?S.mic:'';
- const curL=call.raw?call.raw.label:(L.find(d=>d.deviceId===S.mic)||{}).label;btWarn(curL||'',false);
+ const curL=call.raw?call.raw.label:(L.find(d=>d.deviceId===S.mic)||{}).label;btWarn(curL||'');
  if(!L.some(d=>d.label))sel.title='Названия микрофонов видны после первого звонка (браузер спросит разрешение)'}
 async function micSwitch(device=S.mic){ // поменяли микрофон посреди звонка — без переподключения
  if(!call.on)return true;
@@ -3961,10 +4122,9 @@ async function micSwitch(device=S.mic){ // поменяли микрофон п�
  try{
   raw=(await micGet(device,false)).getAudioTracks()[0];
   if(!call.on||call.stream!==stream)return false;
-  const bt=BT.test(raw.label||'');
-  filter=nrMode()==='strong'&&!bt?micFilter(raw):null;
+  filter=micFilter(raw);
   const track=filter?filter.track:raw;
-  track.enabled=old?call.mic:true;
+  raw.enabled=track.enabled=old?call.mic:true;
   if(prev)stream.removeTrack(prev);stream.addTrack(track);
   const senders=[...call.peers.values()].map(peer=>aSnd(peer.pc)).filter(Boolean);
   const results=await Promise.allSettled(senders.map(sender=>sender.replaceTrack(track)));
@@ -3975,39 +4135,36 @@ async function micSwitch(device=S.mic){ // поменяли микрофон п�
     .filter(sender=>sender.track===track).map(sender=>sender.replaceTrack(prev)));
    throw Error('Не удалось переключить дорожку');
   }
-  call.raw=raw;call.flt=filter;call.bt=bt;call.mic=track.enabled;call.nomic=null;committed=true;
+  call.raw=raw;call.flt=filter;call.mic=track.enabled;call.nomic=null;committed=true;
   if(oldFilter)oldFilter.close();if(old)old.stop();
   if(AU.on.size){auCap(false);auCap(true)}
-  btWarn(raw.label,true);tile('me','Вы',stream,true);callUI();callSt();
+  btWarn(raw.label);tile('me','Вы',stream,true);callUI();callSt();
   return true;
  }catch(e){note('Не получилось включить этот микрофон','',4000,'mic');return false}
  finally{if(!committed){if(filter)filter.close();if(raw)raw.stop()}call.mtry=0}
 }
 if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{if(!$('set').hidden)micList()});
-async function micMode(){ // применить выбранный режим (и посреди звонка — без переподключения)
+function micMode(){
  if(!call.on||!call.raw)return;
- try{const a=procA(call.bt);delete a.voiceIsolation;await call.raw.applyConstraints(a)}catch(e){}
- const old=call.flt;call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null; // у наушников свой шумодав — наш фильтр не ставим
- const tr=call.flt?call.flt.track:call.raw,prev=call.stream.getAudioTracks()[0];
- tr.enabled=call.mic;
- if(prev!==tr){call.peers.forEach(p=>{const sn=aSnd(p.pc);if(sn)sn.replaceTrack(tr).catch(()=>{})});
-  if(prev)call.stream.removeTrack(prev);call.stream.addTrack(tr);if(AU.on.size){auCap(false);auCap(true)}}
- if(old)old.close();
+ if(call.flt)call.flt.update();
+ else{call.raw.applyConstraints(procA()).catch(()=>{});noiseStatus(browserStatus())}
 }
 async function callStart(){
  if(!navigator.mediaDevices||!window.RTCPeerConnection){await modal('Этот браузер не умеет звонить. Откройте доску в Chrome, Safari или Яндекс Браузере.',{ok:'Понятно'});return}
  $('callb').disabled=true;
  try{
-  const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC()}catch(e){} // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
-  let ms=null,merr=null;try{ms=await micGet()}catch(e){merr=e} // voiceIsolation — «Изоляция голоса», где браузер её умеет
-  if(ms){call.raw=ms.getAudioTracks()[0];call.bt=BT.test(call.raw.label||'');btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
+  const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC({sampleRate:48000})}catch(e){try{call.ac=new AC()}catch(_){}}
+  if(call.ac&&call.ac.state!=='running')call.ac.resume().catch(()=>{}); // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
+  let ms=null,merr=null;try{ms=await micGet()}catch(e){merr=e}
+  if(ms){call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label);call.flt=micFilter(call.raw);
    call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);call.nomic=null}
   else{call.raw=call.flt=null;call.stream=new MediaStream();call.nomic=await micWhy(merr)} // микрофон не дали — всё равно входим: собеседников слышно, а микрофон подключится, когда появится доступ
-  try{call.ice=await (await fetch('/api/ice?r='+room)).json()}catch(e){call.ice=[]}
+  call.ice=await loadCallIce()||[];
   auWarm(); // запасной звук через доску: готовим проигрыватель, пока есть нажатие (иначе iPad не даст звук)
   if(AU.ctx)callSpeakerTarget(AU.ctx);
   call.on=true;call.mic=!!call.raw;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
   tile('me','Вы',call.stream,true);
+  call.helloAt=Date.now();call.helloDelay=3000;
   sig(null,'hello',{label:myLabel()});
   call.others.forEach((_,id)=>peer(id));
   if(call.nomic){callSt();micLog(call.nomic,'start');micHelp(call.nomic)}
@@ -4057,7 +4214,7 @@ const aSnd=pc=>{const t=pc.getTransceivers?pc.getTransceivers().find(x=>x.receiv
 async function micAttach(quiet){ // подключить микрофон к уже идущему звонку (без переподключения)
  if(!call.on||call.raw||call.mtry)return;call.mtry=1;
  try{const ms=await micGet();if(!call.on||call.raw){ms.getTracks().forEach(t=>t.stop());return}
-  call.raw=ms.getAudioTracks()[0];call.bt=BT.test(call.raw.label||'');btWarn(call.raw.label,true);call.flt=nrMode()==='strong'&&!call.bt?micFilter(call.raw):null;
+  call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label);call.flt=micFilter(call.raw);
   const tr=call.flt?call.flt.track:call.raw;call.stream.addTrack(tr);call.mic=true;
   call.peers.forEach(p=>{const sn=aSnd(p.pc);if(sn)sn.replaceTrack(tr).catch(()=>{});else try{p.pc.addTrack(tr,call.stream)}catch(e){}});
  if(AU.on.size){auCap(false);auCap(true)}
@@ -4072,7 +4229,7 @@ function callStop(){
  if(!call.on)return;sig(null,'bye');call.on=false;call.t0=0;call.nomic=null;call.nmSeen=null;
  [...call.peers.keys()].forEach(dropPeer);auStopAll();callRecovery.clear();call.st={};
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
- if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
+ noiseStatus('');if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
  const t=document.getElementById('tile-me');if(t)t.remove();callUI();
 }
 async function camToggle(){
@@ -4090,7 +4247,7 @@ async function camToggle(){
 $('callb').onclick=()=>call.on?callStop():callStart();
 const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call.nomic?call.nomic.c:'',ht:isTeacher&&S.ctime===false?1:0,auSync:1})};
 $('micb').onclick=()=>{if(call.on&&!call.raw){micAttach(false);return} // микрофона нет — пробуем включить (браузер спросит разрешение)
- call.mic=!call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
+ call.mic=!call.mic;if(call.raw)call.raw.enabled=call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
 $('cdevices').onclick=callDevices;
 $('cfix').onclick=()=>{if(!call.on)return;const now=Date.now();let started=false;
@@ -4879,8 +5036,7 @@ document.addEventListener('pointerdown',e=>{
 ['snap','prs','palm','ring','seec','showme'].forEach(id=>{$(id).checked=!!S[id];$(id).onchange=()=>{S[id]=$(id).checked;saveS();setCursor();drawOverlay()}});
 if(isTeacher){$('ctimel').hidden=false;$('ctime').checked=S.ctime!==false;$('ctime').onchange=()=>{S.ctime=$('ctime').checked;saveS();callSt();callTime()}} // время звонка: репетитор может скрыть — и у учеников тоже
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
-if(!isTeacher)$('nrs').closest('label').hidden=true; // ученику настройка не нужна: у него всегда мягкий шумодав
-$('nrs').value=S.nr;$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
+$('nrs').value=nrMode();$('nrs').onchange=()=>{S.nr=$('nrs').value;saveS();micMode()};
 $('mics').onchange=async()=>{const id=$('mics').value;if(await micSwitch(id)){S.mic=id;saveS()}micList()};
 $('bgs').onchange=()=>{
  if(!page||!isTeacher||viewOnly){paperUI();return}

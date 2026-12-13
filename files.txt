@@ -22,3 +22,6 @@ land-homework.jpg
 land-student.jpg
 calc.js
 ring.js
+noise-worklet.js
+rnnoise.wasm
+rnnoise-license.txt
