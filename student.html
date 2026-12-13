@@ -291,10 +291,26 @@ async function submit(){
  if(!confirm((empty?'Не заполнено ответов: '+empty+'. ':'')+'Сдать домашку? После этого изменить ответы будет нельзя.'))return;
  if(await flush()&&await call({t:'submit',id:h.id})){toast('Сдано! 👍');show(h.id)}
 }
-// фото тетради: уменьшаем на телефоне до ~1600 px, чтобы грузилось быстро и не занимало место
-function shrink(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();
- im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
-  c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.72))};
+// Умещаем фото тетради в лимит сервера, сначала сохраняя разрешение мелкого текста.
+function shrink(f){return new Promise((res,rej)=>{
+ const u=URL.createObjectURL(f),im=new Image();
+ im.onload=()=>{
+  URL.revokeObjectURL(u);
+  const c=document.createElement('canvas');
+  try{
+   for(let scale=Math.min(1,3072/Math.max(im.naturalWidth,im.naturalHeight));scale>0;scale*=.82){
+    c.width=Math.max(1,Math.round(im.naturalWidth*scale));c.height=Math.max(1,Math.round(im.naturalHeight*scale));
+    const g=c.getContext('2d');g.imageSmoothingQuality='high';g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    for(const quality of [.94,.88,.82]){
+     const src=c.toDataURL('image/jpeg',quality);
+     if(src==='data:,')throw Error();
+     if(src.length<=2.5e6)return res(src);
+    }
+    if(Math.max(c.width,c.height)<640)break;
+   }
+   rej();
+  }catch(e){rej(e)}finally{c.width=c.height=1}
+ };
  im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
 $('pf').onchange=async()=>{const fl=[...$('pf').files];$('pf').value='';if(!fl.length||!open)return;
  const id=open;for(const f of fl){toast('Загружаю фото…',20000);let s;try{s=await shrink(f)}catch(e){toast('Это фото не открылось. Попробуйте сделать снимок ещё раз.',4000);continue}
