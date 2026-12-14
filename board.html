@@ -443,46 +443,86 @@ const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFol
 const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc','timer'],outQ=[];
 const outId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 const outTabKey='board-outbox:'+(isTeacher?'teacher':'student/'+ME)+':'+room;
-let outScope='',outDb=null,outSeq=0,outBusy=false,outT=0,outBad=false,outRejected=0,outReason=0;
+// Граница восстановления — доска, роль и участник группы. Каждая вкладка
+// пишет в свой раздел, а после закрытия его можно забрать без sessionStorage.
+const outPrefix=outTabKey+':',outScope=outPrefix+Date.now()+'-'+outId();
+const outJournal='pending-ink:'+outPrefix,outRejectedScopes=new Set();
+let outDb=null,outSeq=0,outBusy=false,outT=0,outBad=false,outRejected=0,outReason=0;
 const outReady=loadOutbox();
+async function claimScope(scope){
+ if(!navigator.locks)return true; // при гонке вкладок сервер узнает исходный X-Board-Change
+ return new Promise((resolve,reject)=>{
+  navigator.locks.request(scope,{ifAvailable:true},lock=>{
+   resolve(!!lock);
+   if(lock)return new Promise(()=>{}); // браузер освободит блокировку при закрытии вкладки
+  }).catch(reject);
+ });
+}
+function outRead(range,keys=false){
+ return new Promise((resolve,reject)=>{
+  const store=outDb.transaction('changes').objectStore('changes');
+  const r=keys?store.getAllKeys(range):store.getAll(range);
+  r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+ });
+}
+// Короткая страховка на случай закрытия Safari до завершения транзакции IndexedDB.
+function inkBackup(row){
+ try{localStorage.setItem(outJournal+row.id,JSON.stringify(row));return true}catch(e){return false}
+}
+function inkForget(id){try{localStorage.removeItem(outJournal+id)}catch(e){}}
 async function loadOutbox(){
+ const scopes=new Set(),backup=new Map();
  try{
-  let tab=sessionStorage.getItem(outTabKey);
-  if(!tab){tab=outId();sessionStorage.setItem(outTabKey,tab)}
-  outScope=outTabKey+':'+tab;
-  // При дублировании вкладки браузер копирует sessionStorage. У каждой открытой вкладки должна быть своя очередь.
-  if(navigator.locks)await new Promise((resolve,reject)=>{
-   navigator.locks.request(outScope,{ifAvailable:true},lock=>{
-    if(lock){resolve();return new Promise(()=>{})}
-    outScope=outTabKey+':'+outId();sessionStorage.setItem(outTabKey,outScope.split(':').pop());
-    navigator.locks.request(outScope,()=>{resolve();return new Promise(()=>{})}).catch(reject);
-   }).catch(reject);
-  });
+  await claimScope(outScope).catch(()=>true);
   outDb=await new Promise((resolve,reject)=>{
    const r=indexedDB.open('uchidoska-outbox',1);
    r.onupgradeneeded=()=>r.result.createObjectStore('changes',{keyPath:['scope','seq']});
    r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
   });
-  const rows=await new Promise((resolve,reject)=>{
-   const store=outDb.transaction('changes').objectStore('changes');
-   const r=store.getAll(IDBKeyRange.bound([outScope,0],[outScope,Number.MAX_SAFE_INTEGER]));
-   r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
-  });
-  for(const row of rows){
-   if(!row.seq){outRejected=row.count;outReason=row.status;continue}
-   const o=JSON.parse(row.b);o.from=me;
-   outQ.push({seq:row.seq,id:row.id,o,b:JSON.stringify(o),saved:true});
-   outSeq=row.seq;
-  }
-  outBad=outQ.length>0;
+  const keys=await outRead(IDBKeyRange.bound([outPrefix],[outPrefix+'\uffff']),true);
+  for(const [scope] of keys)scopes.add(scope);
  }catch(e){outDb?.close();outDb=null}
+ try{
+  for(const key of Object.keys(localStorage)){
+   if(!key.startsWith(outJournal))continue;
+   try{
+    const row=JSON.parse(localStorage.getItem(key));
+    if(row.scope.startsWith(outPrefix)&&key===outJournal+row.id){
+     scopes.add(row.scope);backup.set(row.id,row);
+    }
+   }catch(e){}
+  }
+ }catch(e){}
+ // Повторно читаем записи после захвата раздела: другая вкладка могла
+ // получить подтверждение между поиском разделов и освобождением блокировки.
+ for(const scope of [...scopes].sort()){
+  if(scope===outScope||!await claimScope(scope).catch(()=>true))continue;
+  const rows=new Map();
+  for(const row of backup.values())if(row.scope===scope){
+   try{if(localStorage.getItem(outJournal+row.id))rows.set(row.id,row)}catch(e){rows.set(row.id,row)}
+  }
+  if(outDb){
+   const range=IDBKeyRange.bound([scope,0],[scope,Number.MAX_SAFE_INTEGER]);
+   for(const row of await outRead(range).catch(()=>[])){
+    if(!row.seq){outRejectedScopes.add(scope);outRejected+=row.count;outReason=row.status;continue}
+    rows.set(row.id,row);
+   }
+  }
+  for(const row of [...rows.values()].sort((a,b)=>a.seq-b.seq)){
+   try{
+    const o=JSON.parse(row.b);o.from=me;
+    outQ.push({scope,seq:row.seq,id:row.id,o,b:JSON.stringify(o),saved:true});
+   }catch(e){outRejected++}
+  }
+ }
+ outBad=outQ.length>0;
  showSaveStatus();
 }
 function outWrite(change){
  if(!outDb)return Promise.resolve(false);
  return new Promise(resolve=>{
   try{
-   const tx=outDb.transaction('changes','readwrite');
+   const tx=outDb.transaction('changes','readwrite',{durability:'strict'});
    tx.oncomplete=()=>resolve(true);tx.onabort=()=>resolve(false);
    change(tx.objectStore('changes'));
   }catch(e){resolve(false)}
@@ -490,7 +530,13 @@ function outWrite(change){
 }
 function savePending(q){
  q.saved=null;
- const writing=outWrite(store=>store.put({scope:outScope,seq:q.seq,id:q.id,b:q.b}));
+ const row={scope:q.scope,seq:q.seq,id:q.id,b:q.b};
+ const backed=q.o.t==='stroke'&&inkBackup(row);
+ if(backed)q.saved=true;
+ const writing=outWrite(store=>store.put(row)).then(saved=>{
+  if(saved&&backed)inkForget(q.id);
+  return saved||backed;
+ });
  q.writing=writing;
  writing.then(saved=>{if(q.writing===writing){q.saved=saved;showSaveStatus()}});
 }
@@ -510,13 +556,14 @@ function showSaveStatus(){
 }
 $('save-dismiss').onclick=()=>{
  outRejected=0;outReason=0;showSaveStatus();
- void outWrite(store=>store.delete([outScope,0]));
+ const scopes=[...outRejectedScopes];outRejectedScopes.clear();
+ void outWrite(store=>{for(const scope of scopes)store.delete([scope,0])});
 };
 const send=op=>{op.from=me;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
-  if(q.o.t===op.t&&q.o.id===op.id&&q.o.page===op.page){q.o=op;q.b=JSON.stringify(op);void savePending(q);return Promise.resolve()}}
- const q={o:op,b:JSON.stringify(op),seq:++outSeq,id:outId(),saved:null};
+  if(q.scope===outScope&&q.o.t===op.t&&q.o.id===op.id&&q.o.page===op.page){q.o=op;q.b=JSON.stringify(op);void savePending(q);return Promise.resolve()}}
+ const q={scope:outScope,o:op,b:JSON.stringify(op),seq:++outSeq,id:outId(),saved:null};
  outQ.push(q);void savePending(q);
  if(outBad)showSaveStatus();
  void flushQ();return Promise.resolve()};
@@ -527,11 +574,21 @@ async function flushQ(){
  try{
   const r=await postOp(q.o,q.b,q.id);
   if(r.status>=500||[408,425,429].includes(r.status))throw new Error('Временная ошибка сохранения');
+  // Только 204 от API подтверждает правку. HTML от страницы авторизации
+  // или прокси с кодом 200 не должен уничтожить локальную копию.
+  if(r.redirected||r.ok&&r.status!==204)throw Error('Нет подтверждения записи');
   if(!r.ok){outRejected++;outReason=r.status}
-  await outWrite(store=>{
-   store.delete([outScope,q.seq]);
-   if(!r.ok)store.put({scope:outScope,seq:0,count:outRejected,status:outReason});
-  });
+  if(r.ok||q.o.t!=='stroke'){
+   await outWrite(store=>{
+    store.delete([q.scope,q.seq]);
+    if(!r.ok){
+     for(const scope of outRejectedScopes)store.delete([scope,0]);
+     outRejectedScopes.clear();outRejectedScopes.add(outScope);
+     store.put({scope:outScope,seq:0,count:outRejected,status:outReason});
+    }
+   });
+   if(q.o.t==='stroke')inkForget(q.id);
+  } // Отклонённый штрих остаётся на устройстве до повторного открытия.
   outQ.shift();outBusy=false;
   if(!outQ.length)outBad=false;
   showSaveStatus();
