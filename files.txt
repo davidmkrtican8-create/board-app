@@ -25,3 +25,4 @@ ring.js
 noise-worklet.js
 rnnoise.wasm
 rnnoise-license.txt
+contacts.html

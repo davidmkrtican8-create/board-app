@@ -2660,6 +2660,7 @@ http.createServer((req, res) => {
   if (u.pathname === '/t') return PAGE('admin.html')(req, res);
   if (u.pathname === '/help') return sendFile(req, res, path.join(__dirname, 'help.pdf'), 'application/pdf'); // инструкция для репетитора (кнопка «Помощь» в кабинете)
   if (u.pathname === '/privacy') return PAGE('privacy.html')(req, res); // политика конфиденциальности (152-ФЗ)
+  if (u.pathname === '/contacts') return PAGE('contacts.html')(req, res);
   if (u.pathname === '/consent') return PAGE('consent.html')(req, res); // текст согласия на обработку персональных данных
   if (u.pathname === '/' || u.pathname === '/index.html') return PAGE('index.html')(req, res); // главная страница
   const b = u.pathname.match(/^\/b\/([a-z0-9]{4,32})$/);
