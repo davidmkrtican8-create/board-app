@@ -203,10 +203,11 @@ body.focus #main{padding:4px;gap:4px}
 #awayb>div.away::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff;flex:none;animation:awp 1.2s ease-in-out infinite}#awayb>div.back{background:#2e7d32}#awayb>div.info{background:var(--panel);color:var(--tx);border:1px solid var(--bd)}
 #awayb button{background:transparent;border:0;color:inherit;font-size:16px;padding:0 4px;line-height:1}
 @keyframes awp{50%{opacity:.25}} /* мигает только точка (дёшево), а не тень всей плашки поверх доски */
-#callctl{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;padding:7px 2px 1px;--cb:clamp(22px,calc((var(--tw) - 25px)/6.2),38px)}
+#callctl{display:flex;flex-wrap:wrap;gap:4px 3px;justify-content:center;align-items:center;padding:7px 2px 1px;--cb:clamp(22px,calc((var(--tw) - 25px)/6.2),38px)}
 /* окно звонка — ровно по ширине видео: заголовок и кнопки ширину не задают, а подстраиваются (иначе справа пустое поле) */
 #callbox:not(.min) #callctl,#callbox:not(.min) #callhd{width:0;min-width:100%;box-sizing:border-box}#callhd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#callNr{flex:1 0 100%;min-width:0;width:100%;height:34px;padding:2px 0;cursor:pointer;font-size:clamp(11px,calc(var(--tw)*.075),13px);font-weight:500;background:color-mix(in srgb,var(--ac) 9%,var(--panel));border-color:color-mix(in srgb,var(--ac) 50%,var(--bd))}
+#callNr{flex:0 1 98px;min-width:0;max-width:calc(100% - 47px);height:28px;padding:0 2px;box-sizing:border-box;cursor:pointer;font-size:11px;font-weight:500;background:color-mix(in srgb,var(--ac) 9%,var(--panel));border-color:color-mix(in srgb,var(--ac) 50%,var(--bd))}
+#callctl #cmic{--cb:clamp(44px,calc(var(--tw)*.2),56px);box-sizing:border-box}
 #callNr:focus-visible{outline:2px solid var(--ac)}
 #cdevices{font-size:15px}.call-devices{display:grid;gap:10px;margin-top:12px}.call-devices label{display:grid;gap:4px}.call-devices select{width:100%;min-width:0}.call-devices small{color:var(--mut)}
 #callctl button{width:var(--cb);height:var(--cb);flex:none;border-radius:50%;padding:0;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tx) 8%,var(--panel));border:1px solid var(--bd);color:var(--tx);transition:background .15s,transform .1s}
@@ -867,6 +868,17 @@ function textBox(s){ // рамка текста (кэшируется)
  if(!s._tb||s._tbk!==key){mctx.font=s.w+'px '+FONT;let w=0;const ls=s.s.split('\n');ls.forEach(l=>{w=Math.max(w,mctx.measureText(l).width)});s._tb=[s.pts[0],s.pts[1],s.pts[0]+w,s.pts[1]+ls.length*s.w*1.25];s._tbk=key}
  return s._tb;
 }
+const GRID_CELL=24;
+function axesOrigin(x,y){
+ if(ruling(page)!=='grid')return [r2(x),r2(y)];
+ const snap=v=>Math.round(v/GRID_CELL)*GRID_CELL;
+ if(isInfinite())return [snap(x),snap(y)];
+ // На отдельных листах сетка начинается заново после межлистового промежутка.
+ const last=Math.floor(PH/GRID_CELL)*GRID_CELL;
+ const top=isCont()?0:Math.max(0,Math.floor((y+(PS-last)/2)/PS))*PS;
+ return [Math.max(0,Math.min(snap(x),Math.floor(PW/GRID_CELL)*GRID_CELL)),
+         top+Math.max(0,Math.min(snap(y-top),isCont()?Infinity:last))];
+}
 function axesCfg(s){const a=s.s.split(',').map(Number);return{xa:a[0],xb:a[1],ya:a[2],yb:a[3],g:a[4]===1,u:s.w,ox:s.pts[0],oy:s.pts[1]}}
 function axesBox(s){const c=axesCfg(s),u=c.u;return[c.ox+c.xa*u-.9*u,c.oy-c.yb*u-1.2*u,c.ox+c.xb*u+1.3*u,c.oy-c.ya*u+.9*u]}
 function drawAxes(s,col){
@@ -1299,7 +1311,7 @@ function sheetGrid(y0,s,e,pid=page){
  if(!(s>0)||Math.max(Math.abs(e.xa),Math.abs(e.ya),Math.abs(e.xb),Math.abs(e.yb))>1e14)return;
  ctx.lineWidth=1/s;ctx.strokeStyle=paperKey(pid)==='white'?(dark?'#2e2a42':'#dfe6f2'):(dark?'rgba(210,220,255,.13)':'rgba(55,78,130,.14)');ctx.beginPath();
  const bg=ruling(pid);
- if(bg==='grid'){let st=24;while(st*s<5)st*=2;
+ if(bg==='grid'){let st=GRID_CELL;while(st*s<5)st*=2;
   for(let x=Math.ceil(e.xa/st)*st;x<=e.xb;x+=st){ctx.moveTo(x,e.ya);ctx.lineTo(x,e.yb)}
   for(let y=y0+Math.ceil((e.ya-y0)/st)*st;y<=e.yb;y+=st){ctx.moveTo(e.xa,y);ctx.lineTo(e.xb,y)}}
  else if(bg==='line'){let st=34;while(st*s<5)st*=2;
@@ -2398,12 +2410,20 @@ cv.addEventListener('pointermove',e=>{
  if(cur.mq){const p=pos(e);cur.mq[2]=p[0];cur.mq[3]=p[1]; // обводка от руки (как лассо в OneNote): копим точки пути
   if(cur.lp){evs.forEach(v=>{const q=pos(v),n=cur.lp.length;if(n<8000&&Math.hypot(q[0]-cur.lp[n-2],q[1]-cur.lp[n-1])>=2/view.s)cur.lp.push(q[0],q[1])})}rd();return}
  if(cur.gsz){gszMove(pos(e));rd();return}
- if(cur.gmv){const p=pos(e),dx=p[0]-cur.sx,dy=p[1]-cur.sy,ps=strokes[page]||{},ims=images[page]||{};
+ if(cur.gmv){const p=pos(e),ps=strokes[page]||{},ims=images[page]||{};
+  let dx=p[0]-cur.sx,dy=p[1]-cur.sy;
+  if((dx||dy)&&ruling(page)==='grid'){
+   // Одно смещение для всего выделения, чтобы сохранить взаимное положение.
+   for(const id in cur.os)if(ps[id]?.k==='axes'&&ps[id].s){
+    const [x,y]=cur.os[id],[nx,ny]=axesOrigin(x+dx,y+dy);dx=nx-x;dy=ny-y;break
+   }
+  }
   for(const id in cur.os)if(ps[id]){ps[id].pts=cur.os[id].map((v,i)=>r2(v+(i%2?dy:dx)));inval(ps[id])}
   for(const id in cur.oi)if(ims[id]){ims[id].x=r2(cur.oi[id][0]+dx);ims[id].y=r2(cur.oi[id][1]+dy)}
   if(msel)msel.box=[cur.ob[0]+dx,cur.ob[1]+dy,cur.ob[2]+dx,cur.ob[3]+dy];rd();return}
  if(cur.mvs){const p=pos(e),sk=(strokes[page]||{})[cur.mvs];if(!sk)return;
-  const dx=p[0]-cur.sx,dy=p[1]-cur.sy;sk.pts=cur.orig.map((v,i)=>r2(v+(i%2?dy:dx)));inval(sk);rd();
+  const dx=p[0]-cur.sx,dy=p[1]-cur.sy;
+  sk.pts=sk.k==='axes'&&sk.s&&ruling(page)==='grid'?(dx||dy?axesOrigin(cur.orig[0]+dx,cur.orig[1]+dy):cur.orig.slice()):cur.orig.map((v,i)=>r2(v+(i%2?dy:dx)));inval(sk);rd();
   const t2=Date.now();if(t2-lastEmit>80){lastEmit=t2;send({t:'strokeset',page:page,id:cur.mvs,pts:sk.pts})}
   return}
  if(cur.crop){cropMove(cur,pos(e));return}
@@ -3063,14 +3083,15 @@ async function insertAxes(){
  if(!await modal('Координатная плоскость с подписанными осями',{body:b,ok:'Вставить'}))return;
  const g=id=>b.querySelector(id),cl=(v,a,z)=>Math.max(a,Math.min(z,Math.round(+v||0)));
  const xa=cl(g('#ax1').value,-30,-1),xb=cl(g('#ax2').value,1,30),ya=cl(g('#ay1').value,-30,-1),yb=cl(g('#ay2').value,1,30);
- const u=Math.min(60,Math.max(14,(+g('#asz').value*PW)/(xb-xa+2)));
+ const size=+g('#asz').value;
+ const u=ruling(page)==='grid'?GRID_CELL*(size===.45?1:size===.9?3:2):Math.min(60,Math.max(14,(size*PW)/(xb-xa+2)));
  let ox=PW/2-((xa+xb)/2)*u;
  const bx0=ox+xa*u-.9*u,bx1=ox+xb*u+1.3*u;if(bx0<8)ox+=8-bx0;if(bx1>PW-8)ox-=bx1-(PW-8);
  const hh=(yb-ya+2.1)*u;let cy=Math.max(hh/2+10,view.y+ch/view.s/2);
  if(isInfinite()){ox=view.x+cw/view.s/2-((xa+xb)/2)*u;cy=view.y+ch/view.s/2}
  const oy=cy+((ya+yb)/2)*u,id=newId();
  editImg=null;
- addObj({id:id,k:'axes',pts:[r2(ox),r2(oy)],c:color,w:r2(u),s:[xa,xb,ya,yb,0].join(',')});
+ addObj({id:id,k:'axes',pts:axesOrigin(ox,oy),c:color,w:r2(u),s:[xa,xb,ya,yb,0].join(',')});
  editStroke=id;redraw();
 }
 
@@ -4654,8 +4675,8 @@ async function insertPlot(){
   const f=pf.value.trim();let pr;try{pr=parseFormula(f);if(!f)throw Error('Введите формулу')}catch(e){b.querySelector('#perr').textContent=e.message||'Ошибка в формуле';continue}
   let ax=null;const ps=strokes[page]||{},cx=view.x+cw/view.s/2,cy=view.y+ch/view.s/2;let bd=1e18;
   for(const id in ps){const s=ps[id];if(s.k!=='axes')continue;const bb=axesBox(s),d=Math.hypot((bb[0]+bb[2])/2-cx,(bb[1]+bb[3])/2-cy);if(d<bd){bd=d;ax=s}}
-  if(!ax){const u=40,xa=-6,xb=6,ya=-5,yb=5,ox=isInfinite()?cx:PW/2,oy=(isInfinite()?cy:Math.max((yb-ya+2.1)*u/2+10,cy))+((ya+yb)/2)*u;
-   ax={id:newId(),k:'axes',pts:[r2(ox),r2(oy)],c:'#1a1a1a',w:u,s:[xa,xb,ya,yb,0].join(',')};addObj(ax)}
+  if(!ax){const u=ruling(page)==='grid'?2*GRID_CELL:40,xa=-6,xb=6,ya=-5,yb=5,ox=isInfinite()?cx:PW/2,oy=(isInfinite()?cy:Math.max((yb-ya+2.1)*u/2+10,cy))+((ya+yb)/2)*u;
+   ax={id:newId(),k:'axes',pts:axesOrigin(ox,oy),c:'#1a1a1a',w:u,s:[xa,xb,ya,yb,0].join(',')};addObj(ax)}
   const p={};pr.params.forEach(n=>{p[n]=n==='a'||n==='k'?1:0});if(pr.params.length===1)p[pr.params[0]]=1;
   const COLS=['#1565c0','#d32f2f','#2e7d32','#ef6c00','#7b1fa2'],n=Object.values(ps).filter(s=>s.k==='plot').length;
   addObj({id:newId(),k:'plot',pts:[0,0],c:color==='#1a1a1a'?COLS[n%COLS.length]:color,w:3,s:JSON.stringify({ax:ax.id,f:f,p:p})});
@@ -5099,7 +5120,7 @@ $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS
 const quickNoise=$('callNr'),noiseSettings=$('nrs');
 for(const option of noiseSettings.options){
  const label={auto:'Авто',strong:'Сильный',normal:'Обычный',off:'Выкл.'}[option.value];
- quickNoise.add(new Option('Шумодав: '+label,option.value));
+ quickNoise.add(new Option('Шум: '+label,option.value));
 }
 quickNoise.value=noiseSettings.value=nrMode();
 quickNoise.onchange=noiseSettings.onchange=e=>{
