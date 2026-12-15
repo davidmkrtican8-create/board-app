@@ -1153,7 +1153,33 @@ function hmSave() { if (!hmDirty) return; hmDirty = false;
 setInterval(hmSave, 5 * 60e3);
 const hmDay = () => { const d = dayKey(); return HM.days[d] || (HM.days[d] = { b: {}, c: {}, e: 0, em: {} }); };
 const hnum = (v, mx) => { v = +v; return isFinite(v) && v > 0 ? Math.min(v, mx) : 0; };
+function hmCall(event,ms) {
+  if (!['attempt','connected','initial','lost','audio','remote','resumed','ended'].includes(event)
+      || !Number.isSafeInteger(ms) || ms < 0 || ms > 86400000) return;
+  const day = hmDay(), a = day.calls || (day.calls = {});
+  a[event] = (a[event] || 0) + 1;
+  if (event === 'connected') {
+    a.wait = (a.wait || 0) + ms;
+    a.longest = Math.max(a.longest || 0, ms);
+  }
+  if (event === 'resumed' || event === 'ended') {
+    a.duration = (a.duration || 0) + ms;
+    a.maxDuration = Math.max(a.maxDuration || 0, ms);
+  }
+  hmDirty = true;
+}
+function callSummary(a) {
+  if (!a) return '';
+  const {attempt=0,connected=0,initial=0,lost=0,audio=0,remote=0,resumed=0,ended=0} = a;
+  const sec = ms => (ms/1000).toFixed(1) + ' с';
+  const lines = ['📞 Звонки со стороны репетитора: попыток ' + attempt + ', со связью ' + connected + '.'];
+  if (connected) lines.push('От появления собеседника до связи: в среднем ' + sec(a.wait/connected) + ', максимум ' + sec(a.longest) + '.');
+  if (initial+lost+audio+remote) lines.push('Запасной звук на устройствах: при подключении ' + initial + ', после разрыва ' + lost + ', при сбое аудио ' + audio + ', по сигналу собеседника ' + remote + '.');
+  if (resumed+ended) lines.push('Завершённые интервалы на устройствах: возврат на основной канал ' + resumed + ', выход ' + ended + '. Среднее время ' + sec(a.duration/(resumed+ended)) + ', максимум ' + sec(a.maxDuration) + '.');
+  return lines.join('\n');
+}
 function hmAdd(j) {
+  if (j.callMetric !== undefined) return hmCall(j.callMetric,j.ms);
   const r = String(j.r || ''), k = j.k === 't' ? 't' : 's', d = String(j.d || '?').replace(/[^\w .\/-]/g, '').slice(0, 40);
   if (!/^[a-z0-9]{4,32}$/.test(r)) return;
   const D = hmDay(), key = r + '|' + k + '|' + d, x = D.b[key] || (D.b[key] = { ld: [], lc: [], en: 0, es: 0, em: 0, ln: 0, lm: 0, lt: 0, rc: 0, st: 0, n: 0 });
@@ -1194,8 +1220,9 @@ function healthText(day, title) {
   if (fr.length) bad.push('🧊 Страница подвисала:\n' + fr.slice(0, 6).map(b => '• ' + who(b) + ': ' + b.x.ln + ' раз, всего ' + hs(b.x.lt / 1000) + ', самое долгое ' + hs(b.x.lm / 1000)).join('\n'));
   const rc = B.filter(b => b.x.rc >= 5).sort((a, b) => b.x.rc - a.x.rc);
   if (rc.length) bad.push('🔌 Часто рвалась связь с доской:\n' + rc.slice(0, 6).map(b => '• ' + who(b) + ': ' + b.x.rc + ' раз').join('\n'));
+  if (D.calls) L.push(callSummary(D.calls));
   const C = Object.entries(D.c).filter(([, c]) => (c.au || 0) + (c.nc || 0) + (c.bad || 0) + (c.mic || 0) + (c.fix || 0) > 0);
-  if (C.length) bad.push('📞 Звонки с помехами:\n' + C.slice(0, 8).map(([r, c]) => '• ' + hmName(r) + ': ' + [c.nc && 'не соединялось ' + c.nc, c.bad && 'помехи ' + c.bad, c.au && 'звук через доску ' + c.au, c.fix && 'жали ↻ ' + c.fix, c.mic && 'микрофон не включился ' + c.mic].filter(Boolean).join(', ')).join('\n'));
+  if (C.length) bad.push('📞 События звонков на устройствах:\n' + C.slice(0, 8).map(([r, c]) => '• ' + hmName(r) + ': ' + [c.nc && 'долгое подключение или сбой ' + c.nc, c.bad && 'помехи ' + c.bad, c.au && 'звук через доску ' + c.au, c.fix && 'жали ↻ ' + c.fix, c.mic && 'микрофон не включился ' + c.mic].filter(Boolean).join(', ')).join('\n'));
   if (D.e) bad.push('⚠️ Ошибки на страницах: ' + D.e + '\n' + Object.entries(D.em).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, n]) => '• ' + n + '× ' + m).join('\n'));
   L.push(bad.length ? '' : '✅ Всё работало гладко: ни медленных открытий, ни задержек пера, ни обрывов.', ...bad);
   return L.join('\n').slice(0, 3900);
