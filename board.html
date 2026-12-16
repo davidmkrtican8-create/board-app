@@ -234,6 +234,11 @@ body.focus #main{padding:4px;gap:4px}
 .plotp output{width:40px;text-align:right;font-variant-numeric:tabular-nums}
 .plotp.min label{display:none}
 #solidbar[hidden]{display:none}
+#solidbar{width:max-content;max-width:calc(100% - 8px);flex-wrap:wrap;box-sizing:border-box}
+#shint{white-space:normal}
+#vlabels{max-height:48vh;overflow:auto}
+#vlabels label{display:grid;grid-template-columns:2em minmax(0,1fr);align-items:center}
+#vlabels input{width:100%;min-width:0}
 #solidbar{position:absolute;z-index:5;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:4px 6px;font-size:12px;color:var(--mut);box-shadow:0 3px 12px rgba(0,0,0,.15);white-space:nowrap}
 #solidbar button{font-size:12px;padding:2px 8px}#solidbar button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .ttx{position:absolute;z-index:4;background:transparent;border:1px dashed var(--ac);border-radius:4px;padding:0 2px;margin:0;outline:none;resize:none;overflow:hidden;line-height:1.25;font-family:system-ui,-apple-system,Arial,sans-serif;min-width:40px;-webkit-user-select:text;user-select:text}
@@ -382,7 +387,14 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
    <p><b>Android:</b> меню браузера ⋮ → «Установить приложение» или «Добавить на главный экран».</p>
   </details>
  </div>
- <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden><span id="shint">Тяните внутри фигуры — вращать</span><button id="sletters" title="Подписать вершины буквами">A B C</button><button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button><button id="sreset" title="Вернуть исходный вид">↺ Вид</button></div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><select id="callNr" aria-label="Шумоподавление моего микрофона" aria-describedby="nrstatus"></select><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать объекты без изменения размера (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden>
+  <span id="shint">Тяните внутри фигуры — вращать</span>
+  <button id="supright" title="Поставить параллелепипед длинным ребром вертикально">На торец</button>
+  <button id="sletters" title="Показать или скрыть подписи вершин">A B C</button>
+  <button id="slabels" title="Изменить обозначения вершин">Подписи…</button>
+  <button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button>
+  <button id="sreset" title="Вернуть исходный вид">↺ Вид</button>
+ </div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><select id="callNr" aria-label="Шумоподавление моего микрофона" aria-describedby="nrstatus"></select><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать объекты без изменения размера (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
  <div id="save-status" hidden><span id="save-message" role="status"></span><button id="save-dismiss" type="button" hidden>Понятно</button></div>
 </div>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
@@ -1133,6 +1145,7 @@ function strokeBox(sk){
  const pd=10/view.s;return[a-pd,b-pd,c+pd,d+pd];
 }
 function placeDone(){ // кнопки рядом с редактируемой картинкой или фигурой: справа налево, не влезли — строкой ниже
+ showColor(selectedFigure()?.c||color);
  const b=$('edone'),g=editImg&&(images[page]||{})[editImg];let rc=null;
  if(g)rc=[g.x,g.y,g.x+g.w,g.y+g.h];
  else{const sk=editStroke&&(strokes[page]||{})[editStroke];if(sk)rc=strokeBox(sk)}
@@ -1144,9 +1157,11 @@ function placeDone(){ // кнопки рядом с редактируемой �
  ce.textContent=strokes[page]?.[editStroke]?.s?'Текст и цвет':'Цвет';
  ce.hidden=viewOnly||!!g||!editStroke||strokes[page]?.[editStroke]?.k!=='card';
  b.hidden=false;dl.hidden=viewOnly||crop;cp.hidden=crop;ro.hidden=!one||crop;cr.hidden=!one;rn.hidden=!one||crop;if(rn.hidden)$('rndp').hidden=true;
- const s=view.s;let y=(rc[3]-view.y)*s+8,x=(rc[2]-view.x)*s;x=Math.max(6,Math.min(cw-6,x));
+ // На сенсорном экране браузер может отдать касание угловой ручки ближайшей кнопке.
+ const solid=!g&&strokes[page]?.[editStroke]?.k==='solid',gap=solid?solidGap():8;
+ const s=view.s;let y=(rc[3]-view.y)*s+gap,x=(rc[2]-view.x)*s-(solid?gap:0);x=Math.max(6,Math.min(cw-6,x));
  const vis=all.filter(q=>!q.hidden);
- if(!ce.hidden)x=Math.min(cw-6,Math.max(x,vis.reduce((n,q)=>n+q.offsetWidth+8,0)));
+ if(!ce.hidden||solid)x=Math.min(cw-6,Math.max(x,vis.reduce((n,q)=>n+q.offsetWidth+8,0)));
  let rx=x,row=0;y=Math.max(6,Math.min(ch-2*(b.offsetHeight+8)-6,y));
  for(const q of vis){let lx=rx-q.offsetWidth;if(lx<6&&rx!==x){row++;rx=x;lx=rx-q.offsetWidth}lx=Math.max(6,lx);q.style.left=lx+'px';q.style.top=(y+row*(b.offsetHeight+8))+'px';rx=lx-8}
 }
@@ -1238,10 +1253,17 @@ const RSZK=['card','line','arrow','rect','ellipse','poly','shape','solid','text'
 const rszCorners=sk=>{const b=strokeBox(sk);return[['nw',b[0],b[1]],['ne',b[2],b[1]],['sw',b[0],b[3]],['se',b[2],b[3]]].filter(c=>!(sk.k==='solid'&&c[0]==='nw'))};
 const rszOk=sk=>!!sk&&!viewOnly&&RSZK.includes(sk.k)&&!(sk.k==='text'&&!sk.s);
 function rszAt(sk,p){if(!rszOk(sk))return null;const z=HZ()*.75;
- for(const [c,x,y] of rszCorners(sk))if(Math.abs(p[0]-x)<=z&&Math.abs(p[1]-y)<=z)return c;return null}
-function rszStart(id,sk,c,p){const B=bbox(sk),E=c[1]==='e',S_=c[0]==='s';
+ for(const [c,x,y] of rszCorners(sk))if(Math.abs(p[0]-x)<=z&&Math.abs(p[1]-y)<=z)return c;
+ if(sk.k!=='solid')return null;
+ let best=null,dist=z;
+ for(const h of boxHandles(sk)){const d=Math.hypot(p[0]-h.x,p[1]-h.y);if(d<dist){best=h;dist=d}}
+ return best}
+function rszStart(id,sk,c,p){
+ if(typeof c==='object')return{rsz:id,axis:c,sx:p[0],sy:p[1],orig:sk.pts.slice(),initial:sk.s};
+ const B=bbox(sk),E=c[1]==='e',S_=c[0]==='s';
  return{rsz:id,c:c,sx:p[0],sy:p[1],ax:E?B[0]:B[2],ay:S_?B[1]:B[3],hx:E?B[2]:B[0],hy:S_?B[3]:B[1],orig:sk.pts.slice(),w0:sk.w,ctr:rawC(sk),rotd:!!(sk.a&&canRot(sk))}}
 function rszMove(sk,R,p,shift){ // тянем угол: противоположный угол на месте; у повёрнутой фигуры — от центра, одинаково по обеим осям
+ if(R.axis){stretchBox(sk,R,p);return}
  let fx,fy;
  if(R.rotd){const d0=Math.hypot(R.sx-R.ctr[0],R.sy-R.ctr[1])||1;fx=fy=Math.max(.05,Math.hypot(p[0]-R.ctr[0],p[1]-R.ctr[1])/d0)}
  else{const W=R.hx-R.ax,H=R.hy-R.ay;fx=W?(W+p[0]-R.sx)/W:1;fy=H?(H+p[1]-R.sy)/H:1;fx=Math.max(.05,fx);fy=Math.max(.05,fy);
@@ -2123,6 +2145,14 @@ function near(p,x,y,rad){
  return false;
 }
 const inBox=(b,x,y)=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3];
+const roundOutline=sk=>sk.k==='ellipse'||(sk.k==='shape'&&sk.s==='circle');
+const lineStroke=sk=>sk.k==='line'||sk.k==='arrow'||sk.k==='pen';
+function outlineDistance(sk,x,y){
+ const pts=sk.k==='shape'?rotFlat(shapeGeo(sk)[0].p,sk):smp(sk),q=[x,y];
+ let d=Math.hypot(x-pts[0],y-pts[1]);
+ for(let i=2;i<pts.length;i+=2)d=Math.min(d,segDist(q,[pts[i-2],pts[i-1]],[pts[i],pts[i+1]]));
+ return d
+}
 function hit(sk,x,y,rad,forMove){
  if(sk.k==='hl')rad+=sk.w/2; // маркер — попадание по всей ширине полосы
  const B=bbox(sk);if(x<B[0]-rad||x>B[2]+rad||y<B[1]-rad||y>B[3]+rad)return false; // быстрый отсев
@@ -2131,12 +2161,19 @@ function hit(sk,x,y,rad,forMove){
  if(sk.k==='note'&&sk.s)return inBox(noteBox(sk),x,y);
  if(sk.k==='axes'&&sk.s&&forMove)return inBox(axesBox(sk),x,y);
  if(sk.k==='solid')return inBox(bbox(sk),x,y);
- if(sk.k==='shape'&&sk.s)return forMove?inBox(bbox(sk),x,y):shapeGeo(sk).some(g=>near(rotFlat(g.p,sk),x,y,rad));
+ if(sk.k==='shape'&&sk.s)return forMove&&!roundOutline(sk)?inBox(B,x,y):shapeGeo(sk).some(g=>near(rotFlat(g.p,sk),x,y,rad));
  return near(smp(sk),x,y,rad);
 }
 function strokeAt(x,y,forMove,onlyText){
  const ps=strokes[page]||{},rad=(forMove?14:16)/view.s;let f=null;
- for(const id in ps){const sk=ps[id];if(sk.k==='ers'||(forMove&&sk.k==='plot')||(onlyText&&sk.k!=='text'&&sk.k!=='note'&&sk.k!=='card'))continue;if(hit(sk,x,y,rad,forMove))f=id}
+ for(const id in ps){const sk=ps[id];if(sk.k==='ers'||(forMove&&sk.k==='plot')||(onlyText&&sk.k!=='text'&&sk.k!=='note'&&sk.k!=='card'))continue;
+  if(!hit(sk,x,y,rad,forMove))continue;
+  // Рядом с окружностью обе линии могут попасть в допуск. Выбираем ближайшую к нажатию.
+  const prev=ps[f];
+  if(forMove&&prev&&((roundOutline(prev)&&lineStroke(sk))||(roundOutline(sk)&&lineStroke(prev)))&&
+     outlineDistance(prev,x,y)<outlineDistance(sk,x,y))continue;
+  f=id
+ }
  if(ps[f]?.k==='card'){
   if(onlyText)return null;
   const g=images[page]?.[imgAt(x,y)];
@@ -2288,7 +2325,7 @@ cv.addEventListener('pointerdown',e=>{
   const q=pos(e),ps=strokes[page]||{},ims=images[page]||{},es=editStroke&&ps[editStroke],ei=editImg&&ims[editImg];
   // картинку в рамке (только что поставили стилусом) палец за середину НЕ хватает — листает страницу; хватает за уголки и «+».
   // За середину палец тащит только со «стрелкой»
-  fGrab=!!(handleAt(q[0],q[1])||(es&&rszAt(es,q))||(t==='mv'&&((ei&&inBox([ei.x,ei.y,ei.x+ei.w,ei.y+ei.h],q[0],q[1]))||(es&&inBox(strokeBox(es),q[0],q[1]))))
+  fGrab=!!(handleAt(q[0],q[1])||(es&&rszAt(es,q))||(es?.k==='solid'&&inBox(strokeBox(es),...q))||(t==='mv'&&((ei&&inBox([ei.x,ei.y,ei.x+ei.w,ei.y+ei.h],q[0],q[1]))||(es&&inBox(strokeBox(es),q[0],q[1]))))
    ||(t==='mv'&&(msel?(gszAt(q)||inBox(msel.box,q[0],q[1])):(imgAt(q[0],q[1])||strokeAt(q[0],q[1],true)))));
  }
  const panMode=!fGrab&&((e.button===1&&!mvBtn)||space||t==='hand'||viewOnly||(e.pointerType==='touch'&&(fingerPan||(S.palm&&penSeen))));
@@ -2306,12 +2343,21 @@ cv.addEventListener('pointerdown',e=>{
   if(!sk||t==='er'||t==='ers'){editStroke=null;redraw()}
   else{const bb=strokeBox(sk),rc=rszAt(sk,p);
    if(rc){cur=rszStart(editStroke,sk,rc,p);return}
-   if(sk.k==='solid'&&inBox(bb,p[0],p[1])){if(solidMoveAt(sk,p)){cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};return}
-    if(secMode&&secPick(sk,p))return;
-    const j=solidJ(sk);cur={orbit:editStroke,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0};return}
+   if(sk.k==='solid'&&inBox(bb,p[0],p[1])){
+    const cross=solidMoveAt(sk,p);
+    if(!cross&&secMode&&secPick(sk,p))return;
+    if(cross||!insideSolid(sk,p)){cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};return}
+    const j=solidJ(sk);cur={orbit:editStroke,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0};
+    if(j.t==='sphere'&&j.equator===1)cur.fixedPitch=newSolid('sphere').p;
+    return}
    if(sk.k==='axes'&&sk.s&&Math.abs(p[0]-bb[2])<16/view.s&&Math.abs(p[1]-bb[3])<16/view.s){const c=axesCfg(sk);cur={axres:editStroke,tl:[c.ox+(c.xa-.9)*c.u,c.oy-(c.yb+1.2)*c.u],c:c};return}
    if(onRotHandle(sk,p)){const c=rawC(sk);cur={rot:editStroke,c:c,a0:sk.a||0,st:Math.atan2(p[1]-c[1],p[0]-c[0])};return}
-   if(inBox(bb,p[0],p[1])&&(sk.k!=='card'||strokeAt(...p,true)===editStroke)){cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};return}
+   if(inBox(bb,p[0],p[1])){
+    const check=sk.k==='card'||roundOutline(sk),id=check||lineStroke(sk)?strokeAt(...p,true):null;
+    if(check?id===editStroke:!id||!roundOutline(strokes[page][id])){
+     cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};return
+    }
+   }
    editStroke=null;redraw();}
  }
  if(editImg){ // режим правки картинки: тянем за любое место или за ручки; клик в стороне — выход
@@ -2347,7 +2393,7 @@ cv.addEventListener('pointerdown',e=>{
     :t==='ers'?{id:newId(),k:'ers',s:'ink',pts:[p[0],p[1]],c:'#000000',w:ersW()}
     :t==='dline'?{id:newId(),k:'line',d:1,pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('sh:')?{id:newId(),k:'shape',s:t.slice(3),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
-    :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify({t:t.slice(3),y:-.6,p:.35,l:0}),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
+    :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify(newSolid(t.slice(3))),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
  if(wasEd&&!editStroke&&!editImg)cur.exitTap=1; // если это просто касание (без линии) — оно только снимает выделение, точку не ставим
  if(lastTap&&(cur.k==='pen'||cur.k==='hl'))lastTap.dot=cur.id;
@@ -2371,7 +2417,8 @@ cv.addEventListener('pointermove',e=>{
   const q=pos(e),sk=(strokes[page]||{})[editStroke];
   const axc=sk&&sk.k==='axes'&&sk.s&&(()=>{const b=strokeBox(sk);return Math.abs(q[0]-b[2])<16/view.s&&Math.abs(q[1]-b[3])<16/view.s})();
   const rq=sk&&rszAt(sk,q);
-  if(sk)cv.style.cursor=rq?(rq==='nw'||rq==='se'?'nwse-resize':'nesw-resize'):axc?'nwse-resize':onRotHandle(sk,q)?'grab':inBox(strokeBox(sk),q[0],q[1])?'move':(S.ring&&ringTools.includes(tool())?ringCur():'crosshair');
+  if(sk?.k==='solid'&&!rq&&inBox(strokeBox(sk),...q))cv.style.cursor=solidMoveAt(sk,q)||!insideSolid(sk,q)?'move':'grab';
+  else if(sk)cv.style.cursor=rq?.cursor||(rq?(rq==='nw'||rq==='se'?'nwse-resize':'nesw-resize'):axc?'nwse-resize':onRotHandle(sk,q)?'grab':inBox(strokeBox(sk),q[0],q[1])?'move':(S.ring&&ringTools.includes(tool())?ringCur():'crosshair'));
  }
  if(!cur&&!pan&&!msel&&!editImg&&!editStroke&&e.pointerType!=='touch'&&/move|resize|^grab$/.test(cv.style.cursor))setCursor(); // вышли из правки картинки/фигуры — курсор «перенести» больше не нужен (раньше оставался со стрелками)
  if(!cur&&msel&&!editImg&&!editStroke&&e.pointerType!=='touch'&&!space){const gc=gszAt(pos(e));if(gc){cv.style.cursor=gc==='nw'||gc==='se'?'nwse-resize':'nesw-resize'}else if(tool()==='mv')cv.style.cursor=inBox(msel.box,...pos(e))?'move':'default'}
@@ -2391,7 +2438,8 @@ cv.addEventListener('pointermove',e=>{
   eraseAt(p[0],p[1]);cur.le=p});return}
  if(cur.laser){evs.forEach(v=>{const p=pos(v);laserBuf.push(p[0],p[1]);laserPoint(p)});const t2=Date.now();if(t2-laserT>50){laserT=t2;laserFlush()}return}
  if(cur.orbit){const sk=(strokes[page]||{})[cur.orbit];if(!sk)return;
-  setSolid(sk,{y:r2(cur.y0+(e.clientX-cur.x)*.01),p:r2(Math.max(-1.5,Math.min(1.5,cur.p0+(e.clientY-cur.y)*.01)))});return}
+  const y=orbitAngle(cur.y0,e.clientX-cur.x),p=cur.fixedPitch??orbitAngle(cur.p0,e.clientY-cur.y);
+  setSolid(sk,{y,p});return}
  if(cur.rot){const p=pos(e),sk=(strokes[page]||{})[cur.rot];if(!sk)return;
   let a=cur.a0+Math.atan2(p[1]-cur.c[1],p[0]-cur.c[0])-cur.st;
   a=Math.atan2(Math.sin(a),Math.cos(a));const q=Math.round(a/(15*DEG))*15*DEG;if(Math.abs(a-q)<3*DEG||e.shiftKey)a=q; // «магнит» каждые 15°
@@ -4726,22 +4774,76 @@ function solidModel(t){
  const R=Math.max(...V.map(v=>Math.hypot(v[0],v[1],v[2])),1);
  return(models[t]={V:V,F:F,N:norms,E:[...E.entries()].map(([k,e])=>Object.assign(e,{sm:smooth.has(k)})),L:L,R:R});
 }
-function rot3(v,yw,pt){const x=v[0]*Math.cos(yw)+v[2]*Math.sin(yw),z=-v[0]*Math.sin(yw)+v[2]*Math.cos(yw);return[x,v[1]*Math.cos(pt)-z*Math.sin(pt),v[1]*Math.sin(pt)+z*Math.cos(pt)]}
+function newSolid(t){
+ if(t==='sphere')return{t,y:0,p:.32,l:0,equator:1};
+ if(t==='box'||t==='cube')return{t,y:0,p:0,r:t==='box'?Math.PI/2:0,l:0,oblique:1};
+ return{t,y:-.6,p:.35,l:0}
+}
+const obliqueBox=j=>j.oblique===1&&(j.t==='box'||j.t==='cube');
+function orbitAngle(start,delta){
+ if(!delta)return start;
+ const a=start+delta*.01,q=Math.round(a/(Math.PI/2))*Math.PI/2;
+ return Math.abs(a-q)<2*DEG?q:r2(a)
+}
+function rot3(v,j){
+ // Сначала наклон в самой модели. При 90° длинное ребро идёт вдоль вертикальной оси вращения.
+ const yw=+j.y||0,pt=+j.p||0,r=Number.isFinite(j.r)?j.r:0;
+ const u=v[0]*Math.cos(r)-v[1]*Math.sin(r),h=v[0]*Math.sin(r)+v[1]*Math.cos(r);
+ const x=u*Math.cos(yw)+v[2]*Math.sin(yw),z=-u*Math.sin(yw)+v[2]*Math.cos(yw);
+ const y=h*Math.cos(pt)-z*Math.sin(pt),depth=h*Math.sin(pt)+z*Math.cos(pt);
+ if(!obliqueBox(j))return[x,y,depth];
+ // Косоугольная проекция: задняя грань сдвинута вправо и вверх.
+ // Третья координата нормали определяет видимость граней вдоль того же луча.
+ const dx=.52,dy=.43,k=1/Math.hypot(1,dx);
+ return[k*(x-dx*depth),k*(y-dy*depth),depth+dx*x+dy*y]
+}
+function vertexLabel(j,m,i){
+ const s=Array.isArray(j.labels)&&j.labels[i];
+ return typeof s==='string'&&s.trim()?s.trim().slice(0,8):m.L[i]
+}
 function solidFrame(s){const p=s.pts,x0=Math.min(p[0],p[2]),y0=Math.min(p[1],p[3]),w=Math.abs(p[2]-p[0]),h=Math.abs(p[3]-p[1]);return{cx:x0+w/2,cy:y0+h/2,r:Math.min(w,h)/2}}
+// У прямоугольного параллелепипеда свои размеры. Общая модель остаётся неизменной.
+function solidProjection(sk,j){
+ const base=solidModel(j.t),fr=solidFrame(sk);
+ let m=base;
+ if(j.t==='box'&&Array.isArray(j.dims)&&j.dims.length===3&&j.dims.every(d=>Number.isFinite(d)&&d>0&&d<=1000)){
+  const V=base.V.map(v=>v.map((n,i)=>Math.sign(n)*j.dims[i]));
+  m={...base,V,R:Math.hypot(...j.dims)}
+ }
+ const sc=fr.r*.95/m.R;
+ const P=m.V.map(v=>{const q=rot3(v,j);return[fr.cx+q[0]*sc,fr.cy-q[1]*sc,q[2]]});
+ const front=m.N.map(n=>rot3(n,j)[2]>1e-6);
+ return{m,sc,P,front}
+}
+function insideSolid(sk,p){
+ const j=solidJ(sk);
+ if(j.t==='sphere'){const f=solidFrame(sk);return Math.hypot(p[0]-f.cx,p[1]-f.cy)<=f.r*.95}
+ const {m,P}=solidProjection(sk,j);
+ // Проекции граней вместе покрывают силуэт, в том числе у цилиндра и конуса.
+ return m.F.some(face=>inPoly(face.flatMap(i=>[P[i][0],P[i][1]]),...p))
+}
 function drawSolid(s,col){
- const j=solidJ(s),fr=solidFrame(s),yw=+j.y||0,pt=+j.p||0,lw=s.w,dash=[Math.max(4,lw*2.4),Math.max(4,lw*2)];
+ const j=solidJ(s),fr=solidFrame(s),lw=s.w,dash=[Math.max(4,lw*2.4),Math.max(4,lw*2)];
  ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw;ctx.lineCap='round';ctx.lineJoin='round';
  const seg=(a,b,hid)=>{ctx.setLineDash(hid?dash:[]);ctx.globalAlpha=hid?.75:1;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()};
  if(j.t==='sphere'){
-  const R=fr.r*.95,P=v=>{const q=rot3(v,yw,pt);return[fr.cx+q[0]*R,fr.cy-q[1]*R,q[2]]};
+  const R=fr.r*.95,P=v=>{const q=rot3(v,j);return[fr.cx+q[0]*R,fr.cy-q[1]*R,q[2]]};
+  if(j.equator===1){
+   // Экватор вращается вокруг своей оси вместе с диаметром. Наклон меняет видимую половину эллипса.
+   const sin=Math.sin(j.p),front=sin*Math.cos(j.p)>=0?0:Math.PI;
+   const arc=a=>{ctx.beginPath();ctx.ellipse(fr.cx,fr.cy,R,R*Math.abs(sin),0,a,a+Math.PI);ctx.stroke()};
+   const a=P([-1,0,0]),b=P([1,0,0]);
+   ctx.save();ctx.strokeStyle='#91959c';ctx.lineWidth=lw*.5;ctx.setLineDash(dash);
+   arc(front+Math.PI);
+   ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.restore();
+   arc(front);
+  }
   ctx.beginPath();ctx.arc(fr.cx,fr.cy,R,0,6.2832);ctx.stroke();
-  [[1,0],[0,1]].forEach(([eq])=>{const pts=[];for(let i=0;i<=72;i++){const a=i/72*2*Math.PI;pts.push(P(eq?[Math.cos(a),0,Math.sin(a)]:[0,Math.cos(a),Math.sin(a)]))}
+  if(j.equator!==1)[[1,0],[0,1]].forEach(([eq])=>{const pts=[];for(let i=0;i<=72;i++){const a=i/72*2*Math.PI;pts.push(P(eq?[Math.cos(a),0,Math.sin(a)]:[0,Math.cos(a),Math.sin(a)]))}
    for(let i=1;i<pts.length;i++)seg(pts[i-1],pts[i],(pts[i-1][2]+pts[i][2])/2<0)});
   ctx.setLineDash([]);ctx.globalAlpha=1;ctx.beginPath();ctx.arc(fr.cx,fr.cy,Math.max(1.5,lw*.8),0,6.2832);ctx.fill();
   ctx.restore();return}
- const m=solidModel(j.t),sc=fr.r*.95/m.R;
- const P=m.V.map(v=>{const q=rot3(v,yw,pt);return[fr.cx+q[0]*sc,fr.cy-q[1]*sc,q[2]]});
- const front=m.N.map(n=>rot3(n,yw,pt)[2]>1e-6);
+ const {m,sc,P,front}=solidProjection(s,j);
  const hidden=[],shown=[];
  m.E.forEach(e=>{const fa=e.f.map(i=>front[i]),any=fa.some(Boolean),diff=fa.length===2&&fa[0]!==fa[1];
   if(e.sm){if(diff)shown.push(e)}else(any?shown:hidden).push(e)});
@@ -4749,7 +4851,7 @@ function drawSolid(s,col){
  if(Array.isArray(j.sec)&&j.sec.length&&m.L)drawSection(j,m,P,front,seg,sc,col,lw);
  if(j.l&&m.L){ctx.setLineDash([]);ctx.globalAlpha=1;ctx.font='italic '+Math.max(13,sc*.32)+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';
   const cx=P.reduce((a,q)=>a+q[0],0)/P.length,cy=P.reduce((a,q)=>a+q[1],0)/P.length;
-  m.L.forEach((t,i)=>{const q=P[i];let dx=q[0]-cx,dy=q[1]-cy;const d=Math.hypot(dx,dy)||1;ctx.fillText(t,q[0]+dx/d*sc*.22,q[1]+dy/d*sc*.22)})}
+  m.L.forEach((_,i)=>{const q=P[i];let dx=q[0]-cx,dy=q[1]-cy;const d=Math.hypot(dx,dy)||1;ctx.fillText(vertexLabel(j,m,i),q[0]+dx/d*sc*.22,q[1]+dy/d*sc*.22)})}
  ctx.restore();
 }
 // ---------- сечение многогранника плоскостью через три точки на рёбрах ----------
@@ -4768,10 +4870,10 @@ function sectionPoly(m,S){ // точки сечения (в координата
  out.forEach(o=>{const r=v3(o.q,c);o.a=Math.atan2(dot3(r,w),dot3(r,u))});out.sort((x,y)=>x.a-y.a);return out;
 }
 function drawSection(j,m,P0,front,seg,sc,col,lw){
- const yw=+j.y||0,pt=+j.p||0,cx=P0.reduce((a,q)=>a+q[0],0)/P0.length,cy=P0.reduce((a,q)=>a+q[1],0)/P0.length;
+ const cx=P0.reduce((a,q)=>a+q[0],0)/P0.length,cy=P0.reduce((a,q)=>a+q[1],0)/P0.length;
  // центр проекции считаем по вершинам так же, как в drawSolid
- const fr={cx:0,cy:0};{const q0=rot3(m.V[0],yw,pt);fr.cx=P0[0][0]-q0[0]*sc;fr.cy=P0[0][1]+q0[1]*sc}
- const pr=q=>{const r=rot3(q,yw,pt);return[fr.cx+r[0]*sc,fr.cy-r[1]*sc]};
+ const fr={cx:0,cy:0};{const q0=rot3(m.V[0],j);fr.cx=P0[0][0]-q0[0]*sc;fr.cy=P0[0][1]+q0[1]*sc}
+ const pr=q=>{const r=rot3(q,j);return[fr.cx+r[0]*sc,fr.cy-r[1]*sc]};
  const S=secPoints(j,m),poly=S.length===3?sectionPoly(m,S):null;
  if(poly){
   const Q=poly.map(o=>pr(o.q));
@@ -4787,8 +4889,7 @@ function drawSection(j,m,P0,front,seg,sc,col,lw){
 }
 function secPick(sk,p){ // ближайшее к нажатию ребро → точка на нём (с привязкой к серединам, третям, четвертям и вершинам)
  const j=solidJ(sk);if(j.t==='sphere'||['cyl','cone'].includes(j.t))return false;
- const m=solidModel(j.t),fr=solidFrame(sk),sc=fr.r*.95/m.R,yw=+j.y||0,pt=+j.p||0;
- const P=m.V.map(v=>{const q=rot3(v,yw,pt);return[fr.cx+q[0]*sc,fr.cy-q[1]*sc]});
+ const {m,P}=solidProjection(sk,j);
  let best=null;
  m.E.forEach(e=>{const a=P[e.a],b=P[e.b],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2;t=Math.max(0,Math.min(1,t));
   const d=Math.hypot(a[0]+dx*t-p[0],a[1]+dy*t-p[1]);if(!best||d<best.d)best={d:d,e:e,t:t}});
@@ -4799,26 +4900,106 @@ function secPick(sk,p){ // ближайшее к нажатию ребро → �
  setSolid(sk,{sec:sec},true);placeSolidBar();return true;
 }
 $('ssec').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(!sk||sk.k!=='solid')return;const j=solidJ(sk);
- if(secMode){secMode=false;placeSolidBar();return}
+ if(secMode){secMode=false;redraw();return}
  if(j.sec&&j.sec.length){setSolid(sk,{sec:[]},true);secMode=false;placeSolidBar();return} // убрать сечение
- secMode=true;placeSolidBar()};
+ secMode=true;redraw()};
 function solidMoveAt(sk,p){const bb=strokeBox(sk),z=24/view.s;return p[0]>=bb[0]&&p[0]<=bb[0]+z&&p[1]>=bb[1]&&p[1]<=bb[1]+z}
+function boxHandles(sk){
+ const j=solidJ(sk);if(j.t!=='box'||secMode||viewOnly)return [];
+ const {m,sc,P,front}=solidProjection(sk,j),dims=m.V[0].map(Math.abs);
+ const wide=Math.abs(Math.sin(j.r||0))>.7071?1:0;
+ // По одному наружному ребру каждого направления. На исходном виде — снизу, слева и сверху.
+ return [[wide,'Ширина',0,1],[1-wide,'Высота',-1,0],[2,'Глубина',1,-1]].map(([i,name,sx,sy])=>{
+  let best=null,score=-Infinity;
+  for(const {a,b,f} of m.E){
+   if(m.V[a][i]===m.V[b][i])continue;
+   const x=(P[a][0]+P[b][0])/2,y=(P[a][1]+P[b][1])/2;
+   const rank=x*sx+y*sy+(front[f[0]]!==front[f[1]]?4*m.R*sc:0);
+   if(rank<=score)continue;
+   score=rank;
+   let dx=(P[b][0]-P[a][0])/(2*dims[i]),dy=(P[b][1]-P[a][1])/(2*dims[i]);
+   if(Math.abs(dx)>Math.abs(dy)?dx<0:dy>0){dx=-dx;dy=-dy}
+   // Если смотрим вдоль ребра, его проекция вырождается в точку. Оставляем ручке направление.
+   const angle=Math.hypot(dx,dy)<sc*.15?(i===2?-Math.PI/4:i===wide?0:-Math.PI/2):Math.atan2(dy,dx);
+   const cursor=['ew','nwse','ns','nesw'][(Math.round(angle*4/Math.PI)+4)%4]+'-resize';
+   best={i,name,x,y,dx,dy,angle,cursor,dims,sc,radius:m.R}
+  }
+  return best
+ })
+}
+function stretchBox(sk,R,p){
+ const {i,dx,dy,angle,dims,sc,radius}=R.axis;
+ const len=Math.hypot(dx,dy);
+ const delta=((p[0]-R.sx)*Math.cos(angle)+(p[1]-R.sy)*Math.sin(angle))/(len<sc*.15?sc:len);
+ const next=dims.slice();next[i]=Math.max(.05,Math.min(1000,dims[i]+delta));
+ // Сдвигаем только одну грань. Радиус рамки компенсирует нормировку модели при отрисовке.
+ const change=next[i]-dims[i],factor=Math.hypot(...next)/radius;
+ const cx=(R.orig[0]+R.orig[2])/2,cy=(R.orig[1]+R.orig[3])/2;
+ sk.pts=R.orig.map((v,k)=>{const a=k%2?cy:cx;return a+(v-a)*factor+(k%2?dy:dx)*change});
+ sk.s=change?JSON.stringify({...JSON.parse(R.initial),dims:next}):R.initial;inval(sk)
+}
 function drawSolidHandle(sk){const bb=strokeBox(sk),s=view.s,z=24/s,c=z/2,a=z*.3;
  ctx.save();ctx.fillStyle='rgba(106,63,196,.92)';ctx.fillRect(bb[0],bb[1],z,z);ctx.strokeStyle='#fff';ctx.lineWidth=2/s;ctx.lineCap='round';ctx.beginPath();
- ctx.moveTo(bb[0]+c-a,bb[1]+c);ctx.lineTo(bb[0]+c+a,bb[1]+c);ctx.moveTo(bb[0]+c,bb[1]+c-a);ctx.lineTo(bb[0]+c,bb[1]+c+a);ctx.stroke();ctx.restore()}
+ ctx.moveTo(bb[0]+c-a,bb[1]+c);ctx.lineTo(bb[0]+c+a,bb[1]+c);ctx.moveTo(bb[0]+c,bb[1]+c-a);ctx.lineTo(bb[0]+c,bb[1]+c+a);ctx.stroke();ctx.restore();
+ for(const h of boxHandles(sk)){
+  ctx.save();ctx.translate(h.x,h.y);ctx.rotate(h.angle);ctx.scale(1/s,1/s);
+  ctx.fillStyle='#6a3fc4';ctx.strokeStyle='#fff';ctx.lineWidth=1.6;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.beginPath();ctx.arc(0,0,coarseQ?.matches?14:11,0,2*Math.PI);ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(6,0);
+  for(const v of [-1,1]){ctx.moveTo(3*v,-3);ctx.lineTo(6*v,0);ctx.lineTo(3*v,3)}
+  ctx.stroke();ctx.restore()
+ }
+}
+function solidGap(){return coarseQ?.matches?34:14}
 function placeSolidBar(){
  const bar=$('solidbar'),sk=editStroke&&(strokes[page]||{})[editStroke];
  if(!sk||sk.k!=='solid'||viewOnly){bar.hidden=true;secMode=false;return}
  bar.hidden=false;const bb=strokeBox(sk),j=solidJ(sk),ns=(j.sec||[]).length,poly=!['sphere','cyl','cone'].includes(j.t);
  $('ssec').hidden=!poly;$('ssec').classList.toggle('on',secMode);$('ssec').textContent=secMode?'Готово':ns?'✕ Сечение':'✂ Сечение';
- $('shint').textContent=secMode?'Нажмите на ребро: точка '+SEC_L[ns%3]+' ('+(ns%3+1)+' из 3)':'Тяните внутри фигуры — вращать';$('sletters').classList.toggle('on',!!j.l);$('sletters').hidden=j.t==='sphere'||!solidModel(j.t==='sphere'?'cube':j.t).L||['cyl','cone'].includes(j.t);
- let x=(bb[0]-view.x)*view.s,y=(bb[1]-view.y)*view.s-bar.offsetHeight-8;if(y<4)y=(bb[3]-view.y)*view.s+8;
+ $('shint').textContent=secMode?'Нажмите на ребро: точка '+SEC_L[ns%3]+' ('+(ns%3+1)+' из 3)':cur?.axis?.name||(j.t==='box'?'Стрелки на рёбрах — размеры, углы рамки — масштаб':j.t==='sphere'&&j.equator===1?'Вращайте влево и вправо. Наклон экватора закреплён':'Внутри — вращение, в свободной части рамки — перенос');
+ $('sletters').classList.toggle('on',!!j.l);$('sletters').hidden=$('slabels').hidden=!poly;
+ $('supright').hidden=j.t!=='box';
+ const x=(bb[0]-view.x)*view.s;
+ let y=(bb[1]-view.y)*view.s-bar.offsetHeight-solidGap();
+ if(y<4){
+  const below=Math.max(...['edone','ecopy','edel'].map(id=>$(id).offsetTop+$(id).offsetHeight))+8;
+  if(below+bar.offsetHeight+4<=ch)y=below;
+ }
  bar.style.left=Math.max(4,Math.min(cw-bar.offsetWidth-4,x))+'px';bar.style.top=Math.max(4,Math.min(ch-bar.offsetHeight-4,y))+'px';
 }
-function setSolid(sk,patch,final){const j=Object.assign(solidJ(sk),patch);sk.s=JSON.stringify(j);inval(sk);rd();
+function setSolid(sk,patch,final){
+ const before=final&&edSnap([sk.id]);
+ const j=Object.assign(solidJ(sk),patch);sk.s=JSON.stringify(j);inval(sk);rd();
+ if(final)edDone(before);
  const t2=Date.now();if(final||t2-lastEmit>70){lastEmit=t2;send({t:'stroke',page:page,stroke:clean(sk)})}}
-$('sletters').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(sk&&sk.k==='solid')setSolid(sk,{l:solidJ(sk).l?0:1},true)};
-$('sreset').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(sk&&sk.k==='solid')setSolid(sk,{y:-.6,p:.35},true)};
+function selectedSolid(){const sk=strokes[page]?.[editStroke];return !viewOnly&&sk?.k==='solid'?sk:null}
+$('sletters').onclick=()=>{const sk=selectedSolid();if(sk)setSolid(sk,{l:solidJ(sk).l?0:1},true)};
+function resetSolidView(upright){
+ const sk=selectedSolid();if(!sk)return;
+ const j=solidJ(sk);if(upright&&j.t!=='box')return;
+ const {y,p,r}=obliqueBox(j)||(j.t==='sphere'&&j.equator===1)?newSolid(j.t):{y:-.6,p:.35,r:upright?Math.PI/2:0};
+ setSolid(sk,{y,p,r},true)
+}
+$('sreset').onclick=()=>resetSolidView(false);
+$('supright').onclick=()=>resetSolidView(true);
+$('slabels').onclick=async()=>{
+ const sk=selectedSolid();if(!sk)return;
+ const j=solidJ(sk),m=solidModel(j.t);if(!m.L)return;
+ const form=document.createElement('div');form.className='af';form.id='vlabels';
+ const fields=m.L.map((name,i)=>{
+  const label=document.createElement('label'),input=document.createElement('input');
+  input.type='text';input.maxLength=8;input.placeholder=name;input.value=vertexLabel(j,m,i);
+  input.onfocus=()=>input.select();label.append(name,input);form.append(label);return input
+ });
+ form.onkeydown=e=>{
+  if(e.isComposing||!['Escape','Enter'].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();form.closest('.mc').querySelector(e.key==='Escape'?'.mr button':'.pri').click()
+ };
+ const result=modal('Подписи вершин',{body:form,ok:'Сохранить'});fields[0].focus();
+ if(!await result||selectedSolid()!==sk)return;
+ const labels=fields.map((f,i)=>f.value.trim()||m.L[i]);
+ setSolid(sk,{l:1,labels},true)
+};
 
 // ---------- интерфейс ----------
 $('add').onclick=()=>createPage(false);
@@ -4941,7 +5122,7 @@ function shapeIcon(v,c,col){ // маленькая картинка фигуры
    if(v==='trigt'){ctx.strokeStyle='#3b5bd6';ctx.beginPath();ctx.moveTo(42,4);ctx.lineTo(42,36);ctx.moveTo(10,6);ctx.lineTo(46,6);ctx.stroke()}return}
   if(v==='plot'){ctx.strokeStyle=col;ctx.lineWidth=1.3;ctx.globalAlpha=.6;ctx.beginPath();ctx.moveTo(6,26);ctx.lineTo(50,26);ctx.moveTo(28,4);ctx.lineTo(28,38);ctx.stroke();
    ctx.globalAlpha=1;ctx.strokeStyle='#1565c0';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<=40;i++){const X=8+i,Y=34-((i-20)/8)**2*3.2;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke();return}
-  if(v.startsWith('3d:')){drawStroke({k:'solid',s:JSON.stringify({t:v.slice(3),y:-.6,p:.35}),pts:[11,3,45,37],c:col,w:1.4});return}
+  if(v.startsWith('3d:')){drawStroke({k:'solid',s:JSON.stringify(newSolid(v.slice(3))),pts:[11,3,45,37],c:col,w:1.4});return}
   const n=v.startsWith('sh:')?v.slice(3):null,R=n&&RATIO[n];let bw=44,bh=30;if(R){bh=Math.min(30,44*R);bw=bh/R}
   const x=(W-bw)/2,y=(H-bh)/2,pts=v==='line'||v==='dline'||v==='arrow'?[x,y+bh,x+bw,y]:[x,y,x+bw,y+bh];
   drawStroke(n?{k:'shape',s:n,pts:pts,c:col,w:1.5}:v==='dline'?{k:'line',d:1,pts:pts,c:col,w:1.6}:{k:v,pts:pts,c:col,w:1.6});
@@ -5060,11 +5241,26 @@ if(!isTeacher){const mine=ME||room;if(window.pdGate)pdGate(mine);['hwb','hwt'].f
 }
 if(isTeacher){$('addf').hidden=false;$('addf').onclick=()=>folderName();$('cpb').hidden=false;$('cpb').onclick=()=>{const p=pages.find(x=>x.id===page);try{parent.postMessage({t:'copyBoard',page:page,title:(p&&p.title)||'Доска'},location.origin)}catch(e){}}}
 $('cp').onclick=()=>{const t=location.origin+location.pathname;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{$('cp').textContent='Скопировано'},()=>{prompt('Ссылка:',t)});setTimeout(()=>{$('cp').textContent='Копировать ссылку'},1500)};
-function setColor(c){ // выбрать цвет пера (из быстрых кружков или палитры 🎨)
- color=c;if(['er','ers','mv','hand','hl'].includes(tool()))setTool('pen');setCursor();
- let q=false;document.querySelectorAll('#cols .sw').forEach(x=>{const on=x.dataset.c===c;x.classList.toggle('on',on);if(on)q=true});
- const pb=$('palb');pb.classList.toggle('on',!q);pb.style.background=q?'':c;pb.textContent=q?'🎨':'';
+function selectedFigure(){
+ if(viewOnly||editImg)return null;
+ const id=msel?(msel.ids.length===1&&!msel.imgs.length?msel.ids[0]:null):editStroke;
+ const sk=id&&strokes[page]?.[id];
+ return canRot(sk)||sk?.k==='solid'?sk:null
+}
+function setColor(c){
+ const sk=selectedFigure();
+ if(sk){
+  if(sk.c===c)return;
+  const before=edSnap([sk.id]);sk.c=c;edDone(before);
+  send({t:'stroke',page,stroke:clean(sk)});if(inkC)inkC.key=null;redraw();return
+ }
+ color=c;if(['er','ers','mv','hand','hl'].includes(tool()))setTool('pen');setCursor();showColor(c);
  if(typeof showW==='function')showW();
+}
+function showColor(c){
+ const pb=$('palb');if(!pb||pb.dataset.current===c)return;pb.dataset.current=c;
+ let q=false;document.querySelectorAll('#cols .sw').forEach(x=>{const on=x.dataset.c===c;x.classList.toggle('on',on);if(on)q=true});
+ pb.classList.toggle('on',!q);pb.style.background=q?'':c;pb.textContent=q?'🎨':'';
 }
 ['#1a1a1a','#d32f2f','#1565c0','#2e7d32','#ef6c00','#7b1fa2'].forEach((c,i)=>{
  const b=document.createElement('button');b.className='sw'+(i?'':' on');b.style.background=c;b.dataset.c=c;
@@ -5073,11 +5269,12 @@ function setColor(c){ // выбрать цвет пера (из быстрых �
  const PAL=['#1a1a1a','#616161','#9e9e9e','#795548','#d32f2f','#e91e63','#ff5c8a','#c2185b','#ef6c00','#ff9800','#fbc02d','#9e9d24',
   '#2e7d32','#43a047','#00897b','#00acc1','#1565c0','#2196f3','#3f51b5','#039be5','#7b1fa2','#9c27b0','#673ab7','#9575cd'];
  pb.onclick=()=>{const m=$('palp');if(!m.hidden){m.hidden=true;return}
-  m.innerHTML='<h4>Цвет пера</h4>';const g=document.createElement('div');g.className='grid';
-  PAL.forEach(c=>{const b=document.createElement('button');b.className='pc'+(c===color?' on':'');b.style.background=c;b.title=c;
+  const sk=selectedFigure(),current=sk?.c||color;
+  m.innerHTML=sk?'<h4>Цвет фигуры</h4>':'<h4>Цвет пера</h4>';const g=document.createElement('div');g.className='grid';
+  PAL.forEach(c=>{const b=document.createElement('button');b.className='pc'+(c===current?' on':'');b.style.background=c;b.title=c;
    b.onclick=()=>{setColor(c);m.hidden=true};g.appendChild(b)});
-  const own=document.createElement('label');own.className='own';const inp=document.createElement('input');inp.type='color';inp.value=/^#[0-9a-f]{6}$/i.test(color)?color:'#1a1a1a';
-  inp.oninput=()=>setColor(inp.value.toLowerCase());own.append(inp,document.createTextNode(' Свой цвет…'));
+  const own=document.createElement('label');own.className='own';const inp=document.createElement('input');inp.type='color';inp.value=/^#[0-9a-f]{6}$/i.test(current)?current:'#1a1a1a';
+  inp[sk?'onchange':'oninput']=()=>setColor(inp.value.toLowerCase());own.append(inp,document.createTextNode(' Свой цвет…'));
   m.append(g,own);m.hidden=false;
   m.style.top=(pb.offsetTop+pb.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(pb.offsetLeft-100,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,pb)};
  document.addEventListener('pointerdown',e=>{const m=$('palp');if(!m.hidden&&!m.contains(e.target)&&e.target!==pb)m.hidden=true},true)}
