@@ -2337,8 +2337,18 @@ function tray(scrollEnd){
  const t=$('hwtray');t.hidden=false;t.innerHTML='';if(!t.dataset.bi){t.dataset.bi=1;try{t.classList.toggle('big',localStorage.getItem('hwBig')==='1')}catch(e){}}
  const ti=el('input',{value:draft.title,placeholder:'Название, например «Тригонометрия»',style:'flex:1;min-width:180px'});ti.oninput=()=>{draft.title=ti.value;dirty()};
  const du=el('input',{type:'date',value:draft.due,title:'Сдать до'});du.oninput=()=>{draft.due=du.value;dirty()};
- const fileIn=el('input',{type:'file',accept:'image/*',multiple:true,hidden:true});
- const pdfIn=el('input',{type:'file',accept:'.pdf,application/pdf',hidden:true});pdfIn.onchange=()=>{const f=pdfIn.files[0];pdfIn.value='';if(f)importPdf(f)};fileIn.onchange=()=>{[...fileIn.files].forEach(window.hwAddFile);fileIn.value=''};
+ const pdfAccept='.pdf,application/pdf';
+ const fileIn=el('input',{type:'file',accept:'.jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif,'+pdfAccept,multiple:true,hidden:true});
+ const pdfIn=el('input',{type:'file',accept:pdfAccept,hidden:true});
+ pdfIn.onchange=()=>{const f=pdfIn.files[0];pdfIn.value='';if(f)importPdf(f)};
+ fileIn.onchange=async()=>{
+  const files=[...fileIn.files],d=draft;fileIn.value='';
+  for(const f of files){
+   if(!d||draft!==d)break;
+   if(f.type==='application/pdf'||/\.pdf$/i.test(f.name))await importPdf(f);
+   else window.hwAddFile(f);
+  }
+ };
  const go=el('button',{className:'pri',textContent:'Отправить ученику',disabled:!draft.tasks.length,onclick:sendDraft});
  go.style.cssText='background:var(--ac);color:#fff;border-color:var(--ac)';
  t.append(
