@@ -701,7 +701,7 @@ async function importSend(sid,ops){ // шлём пачками до ~8 МБ
 $('one').onclick=()=>me.role==='owner'?oneNoteDlg():pdfImportDlg();
 // --- 📄 перенос из PDF пачкой: выбираете папку с PDF (выгрузка из OneNote), каждый файл — доска «сплошной лист», ученик — по имени папки ---
 const natCmp=(a,b)=>a.localeCompare(b,'ru',{numeric:true,sensitivity:'base'});
-let pdfjsImp=null;const pdfImpLib=()=>pdfjsImp||(pdfjsImp=import('/pdfjs/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs';return m}));
+let pdfjsImp=null;const pdfImpLib=()=>pdfjsImp||(pdfjsImp=import('/pdfjs/pdf.min.mjs?v=round-dots').then(m=>{m.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs';return m}));
 async function pdfPageImg(doc,n,crop){ // страница PDF → JPEG не больше ~850 КБ; crop — обрезать пустой фон сверху и снизу (листы OneNote), пустой лист → null
  const pg=await doc.getPage(n),v1=pg.getViewport({scale:1}),sc=Math.min(2.5,1500/v1.width),vp=pg.getViewport({scale:sc});
  let c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d',{willReadFrequently:!!crop});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
@@ -1621,7 +1621,7 @@ $('tanalc').checked=localStorage.getItem('autoAna')!=='0';$('tanalc').onchange=(
 async function openBook(name){
  msg('Открываю сборник…');
  try{
-  if(!pdfjs){pdfjs=await import('/pdfjs/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs'}
+  if(!pdfjs){pdfjs=await import('/pdfjs/pdf.min.mjs?v=round-dots');pdfjs.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs'}
   const blob=await bookGet(name);if(!blob){msg('Сборник не найден');return}
   if(pdf){try{pdf.destroy()}catch(e){}}
   pdf=await pdfjs.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
@@ -2388,7 +2388,7 @@ async function pasteBtn(){
 }
 // ---------- домашка из PDF: задачи нарезаются по «№1», «№2»…, ответы берутся со страницы «Ответы» в конце ----------
 let pdfLibP=null;
-const pdfLib=()=>pdfLibP||(pdfLibP=import('/pdfjs/pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs';return m}));
+const pdfLib=()=>pdfLibP||(pdfLibP=import('/pdfjs/pdf.min.mjs?v=round-dots').then(m=>{m.GlobalWorkerOptions.workerSrc='/pdfjs/pdf.worker.min.mjs';return m}));
 const cleanAns=a=>String(a).replace(/\s+/g,'').replace(/[−–↑]/g,'-').replace(/[<>⟨⟩«»]/g,'').replace(/[.;]+$/,''); // «<14>» → 14, минус бывает «↑»
 const NUM='-?\\d+(?:[.,]\\d+)?(?:/\\d+)?',okAns=a=>!!a&&new RegExp('^'+NUM+'(?:;'+NUM+')*$').test(a); // число, дробь или несколько вариантов через ;
 let pageCache=null; // последняя отрисованная страница: несколько задач с одной страницы не рисуем заново

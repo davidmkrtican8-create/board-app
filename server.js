@@ -50,7 +50,10 @@ const nameOf = id => (index.students.find(s => s.id === id) || {}).name || null;
 // группы: запись в том же списке, что и ученики, с type:'group' и members — у группы свои общие доски, у участников свои кабинеты
 const isGroup = id => (index.students.find(s => s.id === id) || {}).type === 'group';
 const membersOf = id => { const g = index.students.find(s => s.id === id); return g && g.type === 'group' ? (g.members || []).filter(m => index.students.some(s => s.id === m && s.type !== 'group')) : []; };
-const groupsOf = sid => index.students.filter(g => g.type === 'group' && (g.members || []).includes(sid));
+const groupsOf = sid => {
+  const s = index.students.find(s => s.id === sid && s.type !== 'group');
+  return s ? index.students.filter(g => g.type === 'group' && g.owner === s.owner && (g.members || []).includes(sid)) : [];
+};
 
 // Комната = папка одного ученика (внутри неё несколько досок-страниц)
 function room(id) {
@@ -356,6 +359,23 @@ function checkPw(t, p) {
 }
 const pvOf = t => t.hash ? 'h' + (t.pv || 0) : 'e' + crypto.createHash('sha256').update(ADMIN).digest('hex').slice(0, 8); // смена пароля отзывает старые входы
 const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
+// В адресе группы только метка. Право на переход обратно даёт личная ссылка ученика.
+const groupTag = s => sign('group:' + s.owner + ':' + s.id).slice(0, 22);
+function rememberStudent(req, res, s) {
+  const value = s.id + '.' + (Date.now() + 86400000);
+  const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie', 'ud_student=' + value + '.' + sign('student:' + s.owner + ':' + value) +
+    '; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400' + (secure ? '; Secure' : ''));
+}
+function groupStudent(req, gid, tag) {
+  const match = /(?:^|;\s*)ud_student=([a-z0-9]{4,32})\.(\d+)\.([\w-]+)(?:;|$)/.exec(req.headers.cookie || '');
+  if (!tag || !match || +match[2] <= Date.now()) return null;
+  const [, sid, expires, signature] = match;
+  const s = index.students.find(x => x.id === sid && x.type !== 'group');
+  if (!s || inTrash(sid) || inTrash(gid) || !eq(tag, groupTag(s)) ||
+      !eq(signature, sign('student:' + s.owner + ':' + sid + '.' + expires))) return null;
+  return groupsOf(sid).some(g => g.id === gid) ? s : null;
+}
 function makeToken(t) { const b = t.id + '.' + (Date.now() + 90 * 864e5); return b + '.' + sign(b + '.' + pvOf(t)); }
 function auth(req) {
   const x = req.headers['x-admin']; // вход по старой схеме (пароль владельца в заголовке)
@@ -1801,7 +1821,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
   if (!s || s.type === 'group') { res.writeHead(404); return res.end(); }
   const out = H => {
     const r = room(sid), t = byId(s.owner);
-    json(res, { name: s.name, teacher: t ? t.name : '', next: schOcc(s.owner, dayKey(), 14, [sid, ...groupsOf(sid).map(g => g.id)]).slice(0, 6).map(x => ({ date: x.date, tm: x.tm, dur: x.dur, g: x.sid !== sid ? (index.students.find(g => g.id === x.sid) || {}).name : '' })), groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: botOn() ? { s: tgLink('s' + sid), p: tgLink('p' + sid), vs: vkLink('s' + sid), vp: vkLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's' && !isVk(x.chat)), von: (TG.subs[sid] || []).some(x => x.who === 's' && isVk(x.chat)) } : null });
+    json(res, { student: s.id, groupTag: groupTag(s), name: s.name, teacher: t ? t.name : '', next: schOcc(s.owner, dayKey(), 14, [sid, ...groupsOf(sid).map(g => g.id)]).slice(0, 6).map(x => ({ date: x.date, tm: x.tm, dur: x.dur, g: x.sid !== sid ? (index.students.find(g => g.id === x.sid) || {}).name : '' })), groups: groupsOf(sid).map(g => ({ id: g.id, name: g.name })), trn: s.trn && s.trn.on ? trExam(s) : null, rep: { fixed: H.fixed || 0, left: (H.mis || []).length }, list: H.list.map(hwPublic), pages: r ? r.s.pages.map(p => ({ id: p.id, title: p.title })) : [], tg: botOn() ? { s: tgLink('s' + sid), p: tgLink('p' + sid), vs: vkLink('s' + sid), vp: vkLink('p' + sid), on: (TG.subs[sid] || []).some(x => x.who === 's' && !isVk(x.chat)), von: (TG.subs[sid] || []).some(x => x.who === 's' && isVk(x.chat)) } : null });
   };
   if (req.method === 'GET') return out(hwOf(sid));
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
@@ -2573,6 +2593,13 @@ http.createServer((req, res) => {
   }
   const hm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/hw$/);
   if (hm) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.method === 'GET' && isGroup(hm[1])) {
+      const s = groupStudent(req, hm[1], u.searchParams.get('u'));
+      if (!s) { res.writeHead(403); return res.end(); }
+      return json(res, { student: s.id, groupTag: groupTag(s), groups: groupsOf(s.id).map(g => ({ id: g.id, name: g.name })),
+        pending: hwOf(s.id).list.filter(h => h.st === 'new').length });
+    }
     try { return hwStudent(req, res, hm[1]); } catch (e) { return hwUnavailable(res, e); }
   }
   const trm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/trn$/);
@@ -2609,6 +2636,7 @@ http.createServer((req, res) => {
   const sp = u.pathname.match(/^\/s\/([a-z0-9]{4,32})$/);
   if (sp) { // кабинет ученика
     if (!index.students.some(x => x.id === sp[1] && x.type !== 'group')) { res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end('<!doctype html><meta charset="utf-8"><body style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:0 18px"><h2>Кабинет не найден</h2><p>Попросите у преподавателя новую ссылку.</p>'); }
+    rememberStudent(req, res, index.students.find(x => x.id === sp[1]));
     return PAGE('student.html')(req, res);
   }
   const m = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/(events|op)$/);
@@ -2625,7 +2653,7 @@ http.createServer((req, res) => {
         cl = { write: d => { z.write(d); z.flush(); }, end: () => z.end() };
       }
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
-      const who = isGroup(r.id) && membersOf(r.id).includes(uid) ? nameOf(uid) : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
+      const who = isGroup(r.id) ? groupStudent(req, r.id, uid)?.name || null : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
       cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
@@ -2696,11 +2724,13 @@ http.createServer((req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="15"><body style="font:16px system-ui;max-width:420px;margin:12vh auto;padding:0 18px"><h2>Доска пока недоступна</h2><p>Сайт только что проснулся или обновился. Попросите преподавателя открыть свой кабинет: он вернёт доски. Эта страница обновится сама через несколько секунд.</p>');
     }
-    // ученик из группы по своей ссылке попадает сразу на общую доску группы (своя доска ему не нужна).
+    // Ученик из группы по своей ссылке попадает на общую доску с возможностью вернуться.
     // Не перенаправляем: кабинет преподавателя (доска во фрейме) и ссылки «?own» (доска с решением домашки)
     const gs = groupsOf(b[1]);
+    const pupil = gs.length && index.students.find(s => s.id === b[1]);
+    if (pupil && req.headers['sec-fetch-dest'] !== 'iframe') rememberStudent(req, res, pupil);
     if (gs.length && !u.searchParams.has('own') && !u.searchParams.has('u') && req.headers['sec-fetch-dest'] !== 'iframe') {
-      res.writeHead(302, { Location: '/b/' + gs[0].id + '?u=' + b[1], 'Cache-Control': 'no-store' }); return res.end();
+      res.writeHead(302, { Location: '/b/' + gs[0].id + '?u=' + groupTag(pupil), 'Cache-Control': 'no-store' }); return res.end();
     }
     return PAGE('board.html')(req, res);
   }
