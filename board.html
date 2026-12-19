@@ -9,6 +9,15 @@
 <meta name="apple-mobile-web-app-title" content="Доска">
 <link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
 <title>Общая доска</title>
+<script>
+// От начала навигации до свежего init, затем до кадра с видимыми изображениями.
+let hmHiddenAt=document.hidden?0:null,hmPaused=0;
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(hmHiddenAt===null)hmHiddenAt=performance.now()}
+ else if(hmHiddenAt!==null){hmPaused+=performance.now()-hmHiddenAt;hmHiddenAt=null}
+});
+function hmVisibleMs(){return Math.round((hmHiddenAt??performance.now())-hmPaused)}
+</script>
 <script>try{if(localStorage.getItem('nv')!=='0')document.documentElement.classList.add('nv')}catch(e){}</script>
 <style>
 :root{--bg:#f4f1fa;--panel:#fff;--tx:#201c2b;--mut:#6b6580;--ac:#6a3fc4;--bd:#ddd6ee;--sur:#e6e2ef}
@@ -1711,14 +1720,117 @@ async function delPage(id){ // удалить одну доску ученика
  if(pages.length<=1){await modal('Это единственная доска ученика, её нельзя удалить. Можно очистить: «Файл… → Очистить доску».',{ok:'Понятно'});return}
  id=id||page;const p=pages.find(x=>x.id===id),nm=(p&&p.title)||'Без названия';
  if(!await modal('Удалить доску «'+nm+'» вместе со всем, что на ней? Вернуть нельзя. Остальные доски ученика останутся.',{ok:'Удалить'}))return;
- if(!pages.some(x=>x.id===id)||pages.length<=1)return;imgGone(Object.keys(images[id]||{}));send({t:'delPage',id:id});removePage(id);
+ if(!await needSheet(id)||!pages.some(x=>x.id===id)||pages.length<=1)return;imgGone(Object.keys(images[id]||{}));send({t:'delPage',id:id});removePage(id);
 }
 function removePage(id){
+ sheetDone(id,false);
  pages=pages.filter(x=>x.id!==id);delete strokes[id];delete images[id];delete views[id];
  if(Object.hasOwn(lastPlace.pages,id)){delete lastPlace.pages[id];placeDirty=true;savePlace()}
  if(page===id){page=null;openPage(pages[0].id)}else renderPages();
 }
+// В IndexedDB остаются неизменяемые снимки. Используем их только после сверки с сервером.
+let sheetSession=null, sheetChoice=0, firstCopy=null, fullInit=false;
+const sheetKey=id=>'sheet|'+bcKey()+'|'+id;
+async function sheetCopy(id,data){
+ try{
+  // Сохранить именно полученный снимок до назначения id и редактирования на экране.
+  const snapshot=data&&JSON.stringify(data);
+  const db=await bcDb(),tx=db.transaction('boards',data?'readwrite':'readonly'),store=tx.objectStore('boards');
+  const q=data?store.put(snapshot,sheetKey(id)):store.get(sheetKey(id));
+  db.close();
+  if(!data){
+   const raw=await new Promise(resolve=>{q.onsuccess=()=>resolve(q.result);q.onerror=()=>resolve()});
+   if(raw)return JSON.parse(raw)
+  }
+ }catch{}
+}
+function usableSheet(s,copy){
+ if(s.data){void sheetCopy(s.id,s);return s.data}
+ if(copy?.id===s.id&&copy.stamp===s.stamp)return copy.data;
+}
+function resetSheets(){
+ const old=sheetSession;sheetSession=null;sheetChoice++;
+ if(!old)return;
+ clearTimeout(old.timer);
+ for(const q of old.pending.values()){clearTimeout(q.timeout);q.finish(false)}
+}
+function reloadSheets(){
+ if(sheetSession){
+  sheetSession.failed=true;clearTimeout(sheetSession.timer);
+  for(const q of sheetSession.pending.values()){clearTimeout(q.timeout);q.finish(false)}
+  sheetSession.pending.clear()
+ }
+ fullInit=true;connectES()
+}
+function startSheets(o){
+ resetSheets();
+ if(!o.firstSheet){firstCopy=null;return true}
+ const s=o.firstSheet,data=usableSheet(s,firstCopy);firstCopy=null;
+ if(!data||initDone||outQ.length){reloadSheets();return false}
+ o.s.strokes[s.id]=data.strokes;o.s.images[s.id]=data.images;
+ const missing=new Set(o.s.pages.map(p=>p.id).filter(id=>id!==s.id));
+ sheetSession={key:o.sheetKey,missing,pending:new Map()};
+ warmSheets(sheetSession);return true
+}
+function warmSheets(session){
+ if(session!==sheetSession||session.failed||!session.missing.size)return;
+ clearTimeout(session.timer);
+ session.timer=setTimeout(async()=>{
+  if(session!==sheetSession)return;
+  if(!document.hidden&&!call.on&&!session.pending.size)await needSheet(session.missing.values().next().value);
+  warmSheets(session)
+ },session.pending.size||document.hidden||call.on?1200:350)
+}
+function needSheet(id){
+ const s=sheetSession;
+ if(!s?.missing.has(id))return Promise.resolve(true);
+ if(s.failed)return Promise.resolve(false);
+ if(s.pending.has(id))return s.pending.get(id).promise;
+ let finish;const promise=new Promise(resolve=>finish=resolve);
+ const q={promise,finish};s.pending.set(id,q);
+ const fail=()=>{if(s===sheetSession&&s.pending.get(id)===q)reloadSheets()};
+ q.timeout=setTimeout(fail,45000);
+ (async()=>{
+  q.copy=await Promise.race([sheetCopy(id),new Promise(resolve=>setTimeout(resolve,80))]);
+  if(s!==sheetSession||s.failed||!s.missing.has(id))return;
+  const r=await fetch('/api/'+room+'/sheet',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({key:s.key,id,stamp:q.copy?.stamp})});
+  if(!r.ok)fail()
+ })().catch(fail);
+ return promise
+}
+function sheetDone(id,ok){
+ const s=sheetSession;if(!s)return;
+ s.missing.delete(id);
+ const q=s.pending.get(id);
+ if(q){clearTimeout(q.timeout);s.pending.delete(id);q.finish(ok)}
+}
+function receiveSheet(e){
+ const s=JSON.parse(e.data),q=sheetSession?.pending.get(s.id);
+ if(!q||!pages.some(p=>p.id===s.id))return;
+ const data=usableSheet(s,q.copy);
+ if(!data)return reloadSheets();
+ for(const id in data.strokes)data.strokes[id].id=id;
+ strokes[s.id]=data.strokes;images[s.id]=data.images;
+ sheetDone(s.id,true);ntUpd()
+}
+async function requestPage(id){
+ const choice=++sheetChoice;
+ $('st').textContent='Загружаю лист…';
+ if(await needSheet(id)&&choice===sheetChoice&&pages.some(p=>p.id===id)){
+  openPage(id);$('st').textContent=peersTxt;
+  if(leaderView?.page===id&&!detached)applyLeader()
+ }
+}
+async function beginSheets(){
+ const id=linkedPage()||lastPlace.page;
+ if(id&&!outQ.length)firstCopy=await Promise.race([sheetCopy(id),new Promise(resolve=>setTimeout(resolve,35))]);
+ connectES()
+}
+
 function openPage(id){
+ if(sheetSession?.missing.has(id)){requestPage(id);return}
+ sheetChoice++;
  const hp=linkedPage();
  if(initDone&&hp&&hp!==id){
   const u=new URL(location.href);u.hash='';u.searchParams.delete('task');history.replaceState(null,'',u);
@@ -1734,7 +1846,11 @@ function focusTrainerTask(id){
 
 // ---------- сообщения от сервера ----------
 const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'imgGone',ids:ids.map(String)},location.origin)}catch(e){}}; // кабинет убирает из черновика домашки аналоги стёртых задач
-function onOp(o){
+function onOp(o,received){
+ if(o.t==='pageData')sheetDone(o.id,true);
+ if(sheetSession?.missing.has(o.page)&&SNAP_OPS.includes(o.t)){
+  snapDirty[o.page]=Date.now();return
+ }
  if(['init','stroke','erase','pageData','delPage','clear','addPage'].includes(o.t))ntUpd(); // счётчик заметок 📌
  if(o.page&&SNAP_OPS.includes(o.t))snapDirty[o.page]=Date.now(); // доска изменилась — позже сохраним её PDF для вечернего конспекта
  if(inkC&&!['live','cursor','laser','view','rtc','away','snow','au','calc','folder','delFolder','pageFolder','pageCont'].includes(o.t)&&!(o.t==='stroke'&&o.from!==me)&&!(o.from===me&&(o.t==='strokeset'||o.t==='imgset')))inkC.key=null; // чужая правка — картинку готовых записей пересобираем (своё эхо переноса — нет: иначе при переносе линии весь лист перерисовывался каждый кадр)
@@ -1746,14 +1862,18 @@ function onOp(o){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   reapplyQ();
   openPage(resumePage());return}
- if(o.t==='init'){const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){if(!startSheets(o))return;const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();
- const target=first?resumePage():pages.some(p=>p.id===page)?page:resumePage();
- if(first){delete views[target];hmMark('ld')}initDone=true;void flushQ();
+ const target=first?(o.firstSheet?.id||resumePage()):pages.some(p=>p.id===page)?page:resumePage();
+ if(first)delete views[target];initDone=true;void flushQ();
  openPage(target);
  if(first){
   const u=new URL(location.href);
   if(focusTrainerTask(u.searchParams.get('task'))){u.searchParams.delete('task');history.replaceState(null,'',u)}
+  const opening={event:'open',prepare:o.prepare,start:HMV.start,received,bytes:HMV.bytes,draw:hmVisibleMs()};
+  requestAnimationFrame(()=>{opening.ready=hmVisibleMs();qualitySend(opening)});
+  hmReady(target,received);
+  const linked=linkedPage();if(linked&&sheetSession?.missing.has(linked))requestPage(linked);
  }
  return}
  if(o.t==='peers'){if(TM.m&&TM.mine)setTimeout(tmrSend,500); // новый участник тоже видит таймер
@@ -1800,10 +1920,14 @@ function onOp(o){
 let esBad=0,es=null,esHi=false,noGz=(()=>{try{return Date.now()-(+localStorage.getItem('sseNoGz2')||0)<864e5}catch(e){return false}})(); // без сжатия — только сутки, потом снова пробуем сжатый поток
 function connectES(){
  if(es)try{es.close()}catch(e){}
- es=new EventSource('/api/'+room+'/events?c='+me+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
+ const desired=linkedPage()||lastPlace.page||'';
+ if(!initDone)HMV.start=hmVisibleMs();
+ const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
+ es=new EventSource('/api/'+room+'/events?c='+me+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
+ es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
- es.onmessage=e=>{esHi=true;let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
-  if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}onOp(o)};
+ es.onmessage=e=>{const received=initDone?0:hmVisibleMs();esHi=true;let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
+  if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}if(received&&o.t==='init')HMV.bytes=new Blob([e.data]).size;onOp(o,received)};
  es.onerror=()=>{$('st').textContent='Переподключение…';if(initDone&&HMV.up&&!document.hidden)HMV.rc++;HMV.up=false};
  es.onopen=()=>{clearTimeout(outT);flushQ();HMV.up=true}; // связь вернулась — сразу досылаем то, что не ушло
  if(!noGz)setTimeout(()=>{if(initDone||noGz||esHi)return;noGz=true;try{localStorage.setItem('sseNoGz2',String(Date.now()));localStorage.removeItem('sseNoGz')}catch(e){}
@@ -1816,32 +1940,58 @@ const bcDb=()=>new Promise((ok,bad)=>{try{const r=indexedDB.open('uchidoska',1);
 const bcKey=()=>room+'|'+(ME||'');
 function bcPut(v){bcDb().then(db=>{const tx=db.transaction('boards','readwrite');tx.objectStore('boards').put(v,bcKey());tx.oncomplete=()=>db.close()}).catch(()=>{})}
 let bcT=0;
-function bcSave(o){ // o — init с сервера; дальше копию обновляем, когда уходим со страницы
+function bcSave(o){if(o.firstSheet){setTimeout(bcNow,200);return} // o — init с сервера; дальше копию обновляем, когда уходим со страницы
  bcPut({t:Date.now(),name:o.name||'',group:o.group||'',s:JSON.stringify(o.s,(k,v)=>k[0]==='_'?undefined:v)})}
-function bcNow(){if(!initDone)return;try{bcPut({t:Date.now(),name:myName||'',group:'',s:JSON.stringify({pages,folders,strokes,images},(k,v)=>k[0]==='_'?undefined:v)})}catch(e){}}
+function bcNow(){
+ if(!initDone||!page)return;
+ try{
+  // Быстрый предпросмотр не должен повторно сериализовать историю на выходе.
+  const state=sheetSession?{pages,folders,strokes:{[page]:strokes[page]||{}},images:{[page]:images[page]||{}}}:{pages,folders,strokes,images};
+  bcPut({t:Date.now(),name:myName||'',group:'',only:sheetSession?page:null,s:JSON.stringify(state,(k,v)=>k[0]==='_'?undefined:v)})
+ }catch{}
+}
 addEventListener('pagehide',bcNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')bcNow()});
 (async()=>{try{const db=await bcDb();const v=await new Promise(ok=>{const r=db.transaction('boards').objectStore('boards').get(bcKey());r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});db.close();
  await outReady;
+ if(v?.only&&v.only!==(linkedPage()||lastPlace.page))return;
  if(v&&!initDone&&Date.now()-v.t<30*864e5){const st=JSON.parse(v.s);if(st&&Array.isArray(st.pages)&&st.pages.length)onOp({t:'init',cached:1,name:v.name,group:v.group,s:st})}}catch(e){}})();
 // ---------- «датчики»: как быстро открылась доска, успевает ли перо, подвисает ли страница, рвётся ли связь ----------
 // Раз в 5 минут и при уходе со страницы — коротко на сервер (/api/hm); владелец утром получает сводку в Telegram и видит, у кого что тормозит, раньше жалоб.
-const HMV={en:0,es:0,em:0,ln:0,lt:0,lm:0,rc:0,st:0,up:false,hid:document.hidden};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!initDone)HMV.hid=true});
-function hmMark(f){if(HMV[f]||HMV.hid)return;requestAnimationFrame(()=>{if(!HMV.hid)HMV[f]=performance.now()/1000})} // до первого кадра с доской; вкладку открыли в фоне — не считаем
+const HMV={en:0,es:0,em:0,ln:0,lt:0,lm:0,rc:0,st:0,up:false};
+function hmMark(f){requestAnimationFrame(()=>{if(!document.hidden)HMV[f]=hmVisibleMs()/1000})}
+function hmReady(target,received){
+ const pending=[];
+ for(const [id,g] of Object.entries(images[target]||{})){
+  if(g.x>view.x+cw/view.s||g.x+g.w<view.x||g.y>view.y+ch/view.s||g.y+g.h<view.y)continue;
+  const e=imgEl[id]?.e;
+  if(e&&!e.complete)pending.push(new Promise(done=>{
+   const finish=()=>{e.removeEventListener('load',finish);e.removeEventListener('error',finish);done()};
+   e.addEventListener('load',finish);e.addEventListener('error',finish);
+  }));
+ }
+ // Между двумя кадрами браузер успевает показать отрисованный холст.
+ Promise.all(pending).then(()=>requestAnimationFrame(()=>requestAnimationFrame(function finish(){
+  if(page!==target)return;
+  if(document.hidden){requestAnimationFrame(finish);return}
+  const total=hmVisibleMs();
+  HMV.ld=total/1000;HMV.waitMs=received;HMV.paintMs=Math.max(0,total-received);
+ })));
+}
 function hmDev(){const u=navigator.userAgent,os=/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?(/Mobile/.test(u)?'Android':'Android-tab'):/Windows/.test(u)?'Windows':/CrOS/.test(u)?'Chromebook':/Mac/.test(u)?'Mac':/Linux/.test(u)?'Linux':'other';
  const br=/YaBrowser|YaApp|YaSearch/.test(u)?'Yandex':/SamsungBrowser/.test(u)?'Samsung':/Edg/.test(u)?'Edge':/OPR|Opera/.test(u)?'Opera':/Firefox|FxiOS/.test(u)?'Firefox':/CriOS|Chrome/.test(u)?'Chrome':/Safari/.test(u)?'Safari':'other';
  let ap='';try{if(navigator.standalone||matchMedia('(display-mode: standalone)').matches)ap=' app'}catch(e){}return os+' '+br+ap}
 cv.addEventListener('pointermove',e=>{if(!e.buttons||document.hidden)return;const d=performance.now()-e.timeStamp;if(!(d>=0&&d<60000))return; // сколько событие ждало, пока страница освободится
  HMV.en++;if(d>100)HMV.es++;if(d>HMV.em)HMV.em=d},{passive:true});
 {let hb=performance.now(),vis=!document.hidden;setInterval(()=>{const n=performance.now(),g=n-hb;hb=n;const v=!document.hidden; // страница «замёрзла»: таймер на 0,25 с сработал намного позже
- if(v&&vis&&g>800){HMV.ln++;HMV.lt+=g-250;if(g-250>HMV.lm)HMV.lm=g-250}vis=v},250)}
+ if(v&&vis&&g>800){if(call.on)for(const id of call.peers.keys())qualityEvent(id,'stall',{lag:Math.round(g-250)});HMV.ln++;HMV.lt+=g-250;if(g-250>HMV.lm)HMV.lm=g-250}vis=v},250)}
 function hmFlush(){if(!initDone)return;try{const st=Object.keys(strokes[page]||{}).length;if(st>HMV.st)HMV.st=st;
  const o={r:room,k:isTeacher?'t':'s',d:hmDev()};let any=0;
- ['ld','lc'].forEach(f=>{if(HMV[f]&&!HMV[f+'S']){o[f]=Math.round(HMV[f]*10)/10;HMV[f+'S']=1;any=1}});
+ if(HMV.ld&&!HMV.ldS){o.ld=HMV.ld;o.waitMs=HMV.waitMs;o.paintMs=HMV.paintMs;HMV.ldS=1;any=1}
+ if(HMV.lc&&!HMV.lcS){o.lc=Math.round(HMV.lc*10)/10;HMV.lcS=1;any=1}
  ['en','es','em','ln','lt','lm','rc'].forEach(f=>{if(HMV[f]){o[f]=Math.round(HMV[f]);HMV[f]=0;any=1}});
  if(!any)return;o.st=HMV.st;navigator.sendBeacon&&navigator.sendBeacon('/api/hm',JSON.stringify(o))}catch(e){}}
 setInterval(hmFlush,5*60e3);addEventListener('pagehide',hmFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden)hmFlush()});
-void outReady.then(connectES);
+void outReady.then(beginSheets);
 setInterval(()=>{if(Object.keys(cursors).length)drawOverlay()},1000);
 // плавное движение чужих курсоров: каждый кадр подтягиваем видимое положение к последнему присланному
 let curRaf=0,curLast=0;
@@ -2313,7 +2463,7 @@ function flushCursor(){
 }
 cv.addEventListener('pointerdown',e=>{
  rectC=rectO=null;e.preventDefault();
- if(!initDone){if(cacheShown)note('Секунду — догружаю свежую версию доски…','',2500,'cache');return} // пока показана сохранённая копия — не пишем, чтобы ничего не потерялось
+ if(!initDone||!page){if(cacheShown)note('Секунду — догружаю свежую версию доски…','',2500,'cache');return} // пока показана сохранённая копия — не пишем, чтобы ничего не потерялось
  // кнопка на стилусе (XP-Pen, Wacom…) или обратный конец пера — стираем, пока кнопка зажата; правая кнопка мыши — тоже ластик
  // (драйвер планшета часто присылает кнопку стилуса как правый щелчок мыши)
  const erBtn=!viewOnly&&((e.pointerType==='pen'&&!!(e.buttons&34))||(e.pointerType==='mouse'&&e.button===2));
@@ -3169,7 +3319,7 @@ function ntList(){const P=$('ntp'),L=ntAll();P.replaceChildren();const h=documen
   const t=document.createElement('div');t.className='t';t.textContent=o.sk.s;const sm=document.createElement('small');sm.textContent=(o.pg.title||'Доска')+(o.pg.id===page?' · эта доска':'');t.append(sm);d.append(t);
   if(!viewOnly){const e=document.createElement('button');e.textContent='✏️';e.title='Изменить';e.onclick=ev=>{ev.stopPropagation();P.hidden=true;if(o.pg.id!==page)openPage(o.pg.id);noteEdit(o.id)};d.append(e)}
   d.onclick=()=>ntGo(o);P.append(d)})}
-$('ntb').onclick=e=>{e.stopPropagation();const P=$('ntp');P.hidden=!P.hidden;if(!P.hidden)ntList()};
+$('ntb').onclick=e=>{e.stopPropagation();const P=$('ntp');P.hidden=!P.hidden;if(!P.hidden){ntList();void (async()=>{for(const p of pages){if(P.hidden)break;await needSheet(p.id)}})()}};
 document.addEventListener('pointerdown',e=>{const P=$('ntp');if(!P.hidden&&!P.contains(e.target)&&e.target!==$('ntb')&&!$('ntb').contains(e.target))P.hidden=true},true);
 async function insertAxes(){
  const b=document.createElement('div');b.className='af';
@@ -3201,6 +3351,7 @@ async function exportPDF(all){
 const SNAP_OPS=['stroke','strokeset','image','imgset','erase','clear'],snapDirty={};let snapBusy=false;
 const tTok=()=>{try{return localStorage.getItem('tok')||''}catch(e){return ''}};
 async function snapPage(pid){
+ if(!await needSheet(pid))return;
  const sk=strokes[pid]||{},im=images[pid]||{};
  if(!pages.some(p=>p.id===pid)||!(Object.keys(sk).length||Object.keys(im).length)){delete snapDirty[pid];return}
  const t0=snapDirty[pid],r=await buildPDF(false,pid),b=new Uint8Array(await r.blob.arrayBuffer());let bin='';
@@ -3217,6 +3368,7 @@ async function snapAll(force){
 setInterval(()=>snapAll(false),15000);
 async function buildPDF(all,only){ // only — одна доска по id, без надписей в строке состояния (тихий снимок для конспекта)
  const ids=only?[only]:all?pages.map(p=>p.id):[page];
+ for(const id of ids)if(!await needSheet(id))throw Error('Лист ещё загружается');
  if(!only)$('st').textContent='Готовлю PDF…';
  const keepCtx=ctx,keepDark=dark,jpegs=[];
  try{
@@ -3838,10 +3990,99 @@ function volApply(t){
   t._g.gain.value=v;a.muted=true;a.volume=1; // плеер молчит, но продолжает работать — иначе звук не дойдёт до усилителя
  }catch(e){volOff(t);a.volume=Math.min(1,v)}
 }
-function audioPrio(pc){ // голосу — высокий приоритет: при слабом интернете первым урезается видео, а не звук
- pc.getSenders().forEach(sn=>{if(!sn.track||!sn.getParameters)return;try{const pr=sn.getParameters();if(!pr.encodings||!pr.encodings.length)return;
-  pr.encodings.forEach(en=>{if(sn.track.kind==='audio'){en.priority='high';en.networkPriority='high';en.maxBitrate=48000}else{en.priority='low';en.networkPriority='low';en.maxBitrate=450000}});
-  sn.setParameters(pr).catch(()=>{})}catch(e){}})}
+function audioPrio(pc,limited=false){voiceProfile(pc,limited)}
+// События без адреса комнаты, сетевых адресов, имён и содержимого урока.
+function qualitySend(row){
+ try{fetch('/api/hm',{method:'POST',referrerPolicy:'no-referrer',keepalive:true,
+  body:JSON.stringify({quality:row})}).catch(()=>{})}catch{}
+}
+const qualityId=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('');
+function outputRoute(id){
+ const tile=document.getElementById('tile-'+id),el=tile?.querySelector('audio');
+ const track=el?.srcObject?.getAudioTracks()[0];
+ const primary=track?.readyState==='live'&&!track.muted&&track.enabled&&
+  ((!el.paused&&!el.muted&&el.volume>0)||(tile._g?.gain.value>0&&call.ac?.state==='running'));
+ const t=AU.ctx?.currentTime;
+ const backup=AU.ctx?.state==='running'&&[...(AU.play[id]?.sources||[])].some(s=>s.startAt<=t&&t<s.endAt&&s.audible);
+ return primary?(backup?'both':'main'):backup?'backup':'none'
+}
+function qualityEvent(id,event,metrics){
+ if(!call.session||!call.on)return;
+ let q=call.logPeers.get(id);
+ if(!q){q={key:qualityId(),last:new Map()};call.logPeers.set(id,q)}
+ const now=Date.now(),channel=outputRoute(id);
+ if(metrics&&event!=='stall')q.sample=metrics;
+ if(now-(q.last.get(event)||0)<(event==='poor'||event==='sample'?30000:2000))return;
+ q.last.set(event,now);
+ qualitySend({event,session:call.session,peer:q.key,channel,...q.sample,...metrics})
+}
+call.quality=qualityEvent;
+function watchRoute(id){
+ const route=outputRoute(id),p=call.peers.get(id);
+ if(!p||route===p.route)return;
+ p.route=route;
+ if(route==='both'){qualityEvent(id,'overlap');auVol(id)}
+ else if(route!=='none')qualityEvent(id,route)
+}
+function voiceProfile(pc,limited){
+ for(const sender of pc.getSenders()){
+  if(!sender.track||!sender.getParameters)continue;
+  const audio=sender.track.kind==='audio';
+  const apply=async(priority)=>{
+   const params=sender.getParameters();
+   if(!params.encodings?.length)return;
+   for(const e of params.encodings){
+    if(priority)e.priority=e.networkPriority=audio?'high':'low';
+    e.maxBitrate=audio?(limited?26000:48000):(limited?130000:450000)
+   }
+   await sender.setParameters(params)
+  };
+  apply(true).catch(()=>apply(false)).catch(()=>{})
+ }
+}
+// Сужаем исходящий поток только по обратной связи именно этого получателя.
+function adaptVoice(p,report){
+ if(!Number.isFinite(report?.fractionLost)||report.timestamp===p.lastReport)return;
+ p.lastReport=report.timestamp;
+ const loss=report.fractionLost;
+ p.high=loss>=.05?(p.high||0)+1:0;
+ p.low=loss<.02?(p.low||0)+1:0;
+ if((!p.limited&&p.high>=2)||(p.limited&&p.low>=5)){
+  p.limited=!p.limited;audioPrio(p.pc,p.limited);
+  qualityEvent(p.id,p.limited?'reduce':'restore')
+ }
+}
+function qualityStats(id,p,stats,a){
+ const rows=[...stats.values()],transport=stats.get(a?.transportId);
+ const pair=stats.get(transport?.selectedCandidatePairId)||rows.find(x=>x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded');
+ const local=stats.get(pair?.localCandidateId),remote=stats.get(pair?.remoteCandidateId);
+ const route=local?.candidateType==='relay'||remote?.candidateType==='relay'?'turn':local&&remote?'direct':null;
+ const rtcp=rows.find(x=>x.type==='remote-inbound-rtp'&&(x.kind||x.mediaType)==='audio');
+ adaptVoice(p,rtcp);
+ const prev=p.lastStats;p.lastStats=a;
+ const delta=k=>a&&prev&&a.id===prev.id&&Number.isFinite(a[k])&&Number.isFinite(prev[k])&&a[k]>=prev[k]?a[k]-prev[k]:null;
+ const lost=delta('packetsLost'),rx=delta('packetsReceived'),sm=delta('totalSamplesReceived'),cs=delta('concealedSamples');
+ const ms=v=>Number.isFinite(v)?Math.round(v*1000):null;
+ const loss=lost!=null&&rx!=null&&rx+lost?Math.round(1000*lost/(rx+lost))/10:null;
+ const concealed=sm&&cs!=null?Math.round(1000*cs/sm)/10:null;
+ const jitter=ms(a?.jitter),rtt=ms(pair?.currentRoundTripTime),codec=stats.get(a?.codecId);
+ const fec=codec?.sdpFmtpLine!=null?/useinbandfec=1/.test(codec.sdpFmtpLine):null;
+ const metrics={loss,concealed,jitter,rtt,route,fec};
+ watchRoute(id);
+ if(!prev)return;
+ qualityEvent(id,loss>=5||concealed>=10||jitter>=80||rtt>=400?'poor':'sample',metrics)
+}
+call.sampleQuality=qualityStats;
+function preferVoice(pc){
+ try{
+  const codecs=RTCRtpReceiver.getCapabilities('audio').codecs;
+  const preferred=codecs.filter(c=>c.mimeType.toLowerCase()==='audio/opus'&&/useinbandfec=1/.test(c.sdpFmtpLine));
+  if(!preferred.length||preferred[0]===codecs[0])return;
+  for(const tr of pc.getTransceivers())if(tr.receiver.track.kind==='audio')
+   tr.setCodecPreferences?.([...preferred,...codecs.filter(c=>!preferred.includes(c))])
+ }catch{}
+}
+
 // Служебные сообщения звонка идут отдельными запросами. Подтверждаем пачкой,
 // повторяем только неполученные и только в пределах текущего соединения.
 // Старые вкладки игнорируют «here», поэтому не применят предложение дважды.
@@ -3880,9 +4121,10 @@ function peer(id,round='',waitForOffer=false){
  const pc=new RTCPeerConnection({iceServers:call.ice||[],iceTransportPolicy:pol});
  const p={id,round,waitForOffer,pending:new Map(),seen:new Set(),acks:new Set(),t0:Date.now(),pc:pc,polite:me>id,making:false,ignore:false,iceBeforeDescription:[],stream:new MediaStream()};
  if(isTeacher&&!call.firstPeerAt){call.firstPeerAt=p.t0;callMetric('attempt')}
- call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p)callDiag(id,p,'долго соединяется')},15000);
+ call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p){qualityEvent(id,'timeout');callDiag(id,p,'долго соединяется')}},15000);
  call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
  if(!call.stream.getAudioTracks().length)try{pc.addTransceiver('audio',{direction:'sendrecv',streams:[call.stream]})}catch(e){} // без микрофона: звук собеседника принимаем, свой подставим, когда микрофон появится
+ preferVoice(pc);
  pc.onnegotiationneeded=async()=>{if(p.waitForOffer)return;
   // При одновременном входе сначала предлагает один участник. Иначе при
   // откате второго предложения Chrome иногда перестаёт собирать ICE.
@@ -3897,7 +4139,8 @@ function peer(id,round='',waitForOffer=false){
  pc.onconnectionstatechange=()=>{const st=pc.connectionState;clearTimeout(p.dc);
   if(st==='connecting'||st==='new')p.dc=setTimeout(()=>{if(pc.connectionState!=='connected')callDiag(id,p,'долго соединяется')},15000);
   if(st==='failed')callDiag(id,p,'не соединилось');
-  if(st==='connected'){p.disconnectedAt=0;p.connectedAt=Date.now();p.wasConnected=true;audioPrio(pc)}
+  if(st==='failed'||st==='disconnected'){qualityEvent(id,st);p.lastStats=null;p.high=p.low=0}
+  if(st==='connected'){qualityEvent(id,p.wasConnected?'reconnected':'connected');p.limited=false;p.disconnectedAt=0;p.connectedAt=Date.now();p.wasConnected=true;audioPrio(pc)}
   else{p.disconnectedAt=p.disconnectedAt||Date.now();p.connectedAt=0;p.goodSince=0;p.lastAudioAt=0;p.bad=0;p.q=null}
   if(st==='failed'&&p.wasConnected)callRecoveryTick(id,p,Date.now());
   callUI()};
@@ -3928,6 +4171,7 @@ async function sampleCallAudio(id,p){
   const stats=await p.pc.getStats();
   if(call.peers.get(id)!==p||p.pc.connectionState!=='connected')return;
   const a=[...stats.values()].find(r=>r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='audio');
+  try{call.sampleQuality?.(id,p,stats,a)}catch{}
   if(!a)return;
   const now=Date.now(), c={id:a.id,rx:a.packetsReceived||0,lost:a.packetsLost||0,sm:a.totalSamplesReceived||0,cs:a.concealedSamples||0},o=p.q;
   p.q=c;
@@ -3960,11 +4204,11 @@ function auCap(on){ // микрофон → кусочки μ-law
  if(!on){if(AU.proc){try{AU.src.disconnect();AU.proc.disconnect();AU.gain.disconnect()}catch(e){}AU.proc=AU.src=AU.gain=null}return}
  if(AU.proc||!call.stream||!AU.ctx)return;
  try{const ac=AU.ctx,src=ac.createMediaStreamSource(call.stream),pr=ac.createScriptProcessor(4096,1,1),g=ac.createGain();g.gain.value=0;
-  const R=ac.sampleRate/8000;let ph=0,acc=0,n=0,out=[];
-  pr.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);let en=0;
+  const R=ac.sampleRate/8000;let ph=0,acc=0,n=0,out=[],en=0;
+  pr.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);
    for(let i=0;i<x.length;i++){acc+=x[i];n++;ph+=1;if(ph>=R){ph-=R;const v=acc/n;out.push(v);en+=v*v;acc=0;n=0}}
    if(out.length<1300)return;const k=out;out=[];
-   const lv=Math.sqrt(en/Math.max(1,k.length));
+   const lv=Math.sqrt(en/k.length);en=0; // уровень за весь фрагмент, включая начало слова
    if(!call.on||!call.mic||!AU.on.size||lv<.003)return; // молчим — ничего не шлём
    // глушитель эха: звук через доску играет мимо эхоподавления браузера, и микрофон слышит собеседника из колонок.
    // Пока собеседник говорит, наш микрофон не шлём (как рация), если только мы не говорим заметно громче его эха
@@ -3978,7 +4222,10 @@ function auIn(o){ // кусочек звука от собеседника
   if(o.to===me){
    if(o.ready===true){
     const now=Date.now(),p=call.peers.get(o.from);
-    if(AU.on.has(o.from))AU.ready[o.from]=now;
+    if(AU.on.has(o.from)){
+     AU.ready[o.from]=now;
+     if(p&&callAudioReady(p,now))auStop(o.from,false,true)
+    }
     else if(p&&callAudioReady(p,now))send({t:'au',k:'off',to:o.from});
    }
    else{delete AU.ready[o.from];auStart(o.from,true)}
@@ -3998,11 +4245,15 @@ function auIn(o){ // кусочек звука от собеседника
  let s;try{s=atob(o.d)}catch(e){return}if(!s.length)return;AU.rx[o.from]=Date.now();
  const ab=ac.createBuffer(1,s.length,8000),ch=ab.getChannelData(0);for(let i=0;i<s.length;i++)ch[i]=MU[s.charCodeAt(i)];
  const P=AU.play[o.from]||(AU.play[o.from]={t:0,sources:new Set()}),now=ac.currentTime;
- if(P.t<now+.03||P.t>now+1)P.t=now+.25; // запас 0,25 с на неровную доставку; отстали больше чем на секунду — догоняем
+ if(P.t>now+1){
+  for(const old of P.sources)try{old.stop()}catch{}
+  P.sources.clear();P.t=0
+ }
+ if(P.t<now+.03)P.t=now+.25; // запас 0,25 с на неровную доставку; отстали больше чем на секунду — догоняем
  const bs=ac.createBufferSource(),g=ac.createGain(),t=document.getElementById('tile-'+o.from);g.gain.value=t&&t._vol!=null?t._vol/100:1;
  bs.buffer=ab;bs.connect(g);g.connect(callSpeakerTarget(ac));P.sources.add(bs);
  bs.onended=()=>{P.sources.delete(bs);bs.disconnect();g.disconnect()};
- bs.start(P.t);P.t+=ab.duration;
+ bs.startAt=P.t;bs.audible=g.gain.value>0;bs.start(P.t);P.t+=ab.duration;bs.endAt=P.t;
  let e2=0;for(let i=0;i<ch.length;i++)e2+=ch[i]*ch[i];const lv=Math.sqrt(e2/ch.length)*g.gain.value;
  if(lv>.01){AU.hearL=AU.hearT>now?Math.max(AU.hearL,lv):lv;AU.hearT=Math.max(AU.hearT,P.t+.15)}} // до какого времени играет голос собеседника (+0,15 с на отзвук)
 function auStart(id,remote){
@@ -4011,6 +4262,7 @@ function auStart(id,remote){
  const link=call.peers.get(id);
  callMetric(remote?'remote':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
  auWarm();auCap(true);auVol(id);
+ call.quality?.(id,remote?'peer-request':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
  if(!remote)send({t:'au',k:'on',to:id});
  note('Звонок идёт через доску (запасной путь) — звук чуть с задержкой','',4000,'au');
  try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: au on'+(remote?' (собеседник)':''),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
@@ -4025,6 +4277,7 @@ function auStop(id,remote,resumed=false){
  const playback=AU.play[id];
  if(playback)for(const source of playback.sources)try{source.stop()}catch(e){}
  delete AU.play[id];delete AU.rx[id];delete AU.ready[id];auVol(id);
+ call.quality?.(id,resumed?'resumed':'ended');
  if(!remote&&call.on)send({t:'au',k:'off',to:id});
  if(!AU.on.size){AU.hearT=0;AU.hearL=0;auCap(false)}
  callUI();
@@ -4032,7 +4285,7 @@ function auStop(id,remote,resumed=false){
 const callRecovery=new Map();
 function restartCallPath(p,now){
  if(p.pc.connectionState==='closed'||p.pc.signalingState!=='stable'||now-(p.restartAt||0)<12000)return false;
- try{p.pc.restartIce();p.restartAt=now;return true}catch(e){return false}
+ try{p.pc.restartIce();p.restartAt=now;call.quality?.(p.id,'restart');return true}catch(e){return false}
 }
 async function loadCallIce(){
  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),3500);
@@ -4047,6 +4300,7 @@ async function recoverCallPath(id,p){
  p.refreshing=false;
  if(!call.on||call.peers.get(id)!==p||!AU.on.has(id)||!callAudioInterrupted(p,Date.now()))return;
  if(ice)call.ice=ice;
+ call.quality?.(id,'rebuild');
  rebuildPeer(id,'авто ↻: звук через доску ('+p.pc.connectionState+')');
 }
 function callAudioReady(p,now){
@@ -4107,6 +4361,7 @@ setInterval(()=>{
   sig(null,'hello',{label:myLabel(),repeat:true});
  }
  for(const [id,p] of call.peers){
+  watchRoute(id);
   sampleCallAudio(id,p);
   callRecoveryTick(id,p,now);
  }
@@ -4114,6 +4369,10 @@ setInterval(()=>{
 },2000);
 // ICE и описание приходят в произвольном порядке. Не запускаем два
 // setRemoteDescription параллельно для одного собеседника.
+addEventListener('online',()=>{
+ if(!call.on)return;
+ for(const p of call.peers.values())if(['failed','disconnected'].includes(p.pc.connectionState))restartCallPath(p,Date.now())
+});
 const rtcQueues=new Map();
 function receiveRtc(o){
  if(o.from===me||o.to&&o.to!==me)return;
@@ -4147,6 +4406,7 @@ async function onRtc(o){
   callUI();return;
  }
  if(o.kind==='bye'){
+  if(call.on&&call.peers.has(o.from))call.quality?.(o.from,'ended');
   endedPeers.add(o.from);
   if(endedPeers.size>256)endedPeers.delete(endedPeers.values().next().value);
   call.others.delete(o.from);callRecovery.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
@@ -4206,7 +4466,7 @@ function callInit(list){ // при (пере)подключении к доск�
 }
 // Обрабатываем только свой микрофон. Один выход для WebRTC и запасного звука.
 const nrMode=()=>['auto','strong','normal','off'].includes(S.nr)?S.nr:'auto';
-const procA=(neural=false)=>({echoCancellation:true,noiseSuppression:!neural&&nrMode()!=='off',autoGainControl:true,voiceIsolation:false});
+const procA=(neural=false)=>({echoCancellation:true,noiseSuppression:!neural&&nrMode()!=='off',autoGainControl:true,voiceIsolation:false,channelCount:{ideal:1},sampleRate:{ideal:48000}});
 function wantsNeural(bt){
  return nrMode()==='strong'||nrMode()==='auto'&&!bt&&!(navigator.hardwareConcurrency<=2)&&!(navigator.deviceMemory<=2);
 }
@@ -4274,9 +4534,14 @@ function micFilter(raw){
     if(!valid()||e.data!=='ready')return;
     clearTimeout(timer);
     // Не отключаем браузерный фильтр до первого успешно обработанного блока.
-    raw.applyConstraints(procA(true)).catch(()=>{});
-    direct.gain.value=0;wet.gain.value=1;
-    noiseStatus('Нейросетевое шумоподавление активно');
+    // При отказе браузера отключить свой фильтр не накладываем второй.
+    const current=node;
+    raw.applyConstraints(procA(true)).then(()=>{
+     if(!valid()||node!==current)return;
+     if(raw.getSettings?.().noiseSuppression===true){fallback();return}
+     direct.gain.value=0;wet.gain.value=1;
+     noiseStatus('Нейросетевое шумоподавление активно')
+    },fallback);
    };
    src.connect(node);node.connect(wet);wet.connect(dst);
   }catch(e){fallback()}
@@ -4346,11 +4611,13 @@ async function callStart(){
  try{
   const AC=window.AudioContext||window.webkitAudioContext;if(AC&&!call.ac)try{call.ac=new AC({sampleRate:48000})}catch(e){try{call.ac=new AC()}catch(_){}}
   if(call.ac&&call.ac.state!=='running')call.ac.resume().catch(()=>{}); // создаём сразу по нажатию — иначе iPad не даст звук (нужен и фильтру, и усилителю громкости)
+  const iceReady=loadCallIce();
   let ms=null,merr=null;try{ms=await micGet()}catch(e){merr=e}
   if(ms){call.raw=ms.getAudioTracks()[0];btWarn(call.raw.label);call.flt=micFilter(call.raw);
    call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);call.nomic=null}
   else{call.raw=call.flt=null;call.stream=new MediaStream();call.nomic=await micWhy(merr)} // микрофон не дали — всё равно входим: собеседников слышно, а микрофон подключится, когда появится доступ
-  call.ice=await loadCallIce()||[];
+  call.ice=await iceReady||[];
+  call.session=qualityId();call.logPeers=new Map();
   auWarm(); // запасной звук через доску: готовим проигрыватель, пока есть нажатие (иначе iPad не даст звук)
   if(AU.ctx)callSpeakerTarget(AU.ctx);
   call.on=true;call.mic=!!call.raw;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
@@ -4417,7 +4684,7 @@ const micAuto=async()=>{if(call.on&&!call.raw&&call.nomic&&!document.hidden&&(aw
 document.addEventListener('visibilitychange',micAuto);window.addEventListener('focus',micAuto);
 try{navigator.permissions.query({name:'microphone'}).then(ps=>{ps.onchange=()=>{if(ps.state==='granted'&&call.on&&!call.raw)micAttach(true)}}).catch(()=>{})}catch(e){}
 function callStop(){
- if(!call.on)return;sig(null,'bye');call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
+ if(!call.on)return;for(const id of call.peers.keys())qualityEvent(id,'ended');sig(null,'bye');call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
  [...call.peers.keys()].forEach(dropPeer);auStopAll();callRecovery.clear();call.st={};
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
  noiseStatus('');if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
@@ -4669,7 +4936,7 @@ function sendView(force){
 }
 function applyLeader(){
  const v=leaderView;if(!v||detached)return;applyingView=true;
- try{const sw=v.page!==page&&pages.some(p=>p.id===v.page);if(sw)openPage(v.page);
+ try{const sw=v.page!==page&&pages.some(p=>p.id===v.page);if(sw&&sheetSession?.missing.has(v.page)){requestPage(v.page);return}if(sw)openPage(v.page);
   view.s=limitScale(cw/Math.max(1,v.w));view.x=v.x;view.y=v.y;if(!sw&&v.page===page)viewMoved();else redraw()}finally{applyingView=false} // вслед за преподавателем — тоже плавно
 }
 function userView(){ // ученик сам подвинул доску — отходим от преподавателя

@@ -126,12 +126,28 @@ function flushAll() {
     clearTimeout(r.timer); r.timer = null; r.wn = (r.wn || 0) + 1;
     try { writeAtomic(path.join(DIR, id + '.json'), roomJson(r)); r.pend = false; } catch (e) { console.error('flush ' + id + ': ' + e.message); } }
 }
-['SIGTERM', 'SIGINT'].forEach(sg => process.on(sg, () => { try { flushAll(); try { hmSave(); } catch (e) {} } finally { process.exit(0); } }));
+['SIGTERM', 'SIGINT'].forEach(sg => process.on(sg, () => { try { flushAll(); saveQuality(); try { hmSave(); } catch (e) {} } finally { process.exit(0); } }));
 // доски, которые 30 минут никто не держит открытыми (и всё уже записано на диск), убираем из памяти; при открытии загрузятся снова
 setInterval(() => {
   const now = Date.now();
   for (const id in rooms) { const r = rooms[id]; if (!r.clients.size && !r.call.size && !r.pend && now - r.last > 120 * 60e3) delete rooms[id]; } // памяти теперь много — держим 2 часа
 }, 5 * 60e3);
+// Снимок передаётся по тому же упорядоченному потоку, что и последующие правки.
+function sheetSnapshot(r,id,known) {
+  const data = { strokes: r.s.strokes[id] || {}, images: r.s.images[id] || {} };
+  const stamp = crypto.createHash('sha256').update(JSON.stringify(data)).digest('hex');
+  return { id, stamp, data: known === stamp ? undefined : data };
+}
+function sheetRequest(r, j, res) {
+  const cl = j && typeof j.key === 'string' && [...r.clients].find(c => c.sheetKey === j.key);
+  if (!cl || !cl.missing.has(j.id) || !r.s.pages.some(p => p.id === j.id)) {
+    res.writeHead(409); return res.end();
+  }
+  cl.missing.delete(j.id);
+  cl.write('event: sheet\ndata: ' + JSON.stringify(sheetSnapshot(r,j.id,j.stamp)) + '\n\n');
+  res.writeHead(204); res.end();
+}
+
 function bcast(r, msg) {
   const d = 'data: ' + JSON.stringify(msg) + '\n\n';
   r.clients.forEach(c => c.write(d));
@@ -1172,6 +1188,45 @@ function hmSave() { if (!hmDirty) return; hmDirty = false;
   try { writeAtomic(HMF, JSON.stringify(HM)); } catch (e) { console.error('health save: ' + e.message); } }
 setInterval(hmSave, 5 * 60e3);
 const hmDay = () => { const d = dayKey(); return HM.days[d] || (HM.days[d] = { b: {}, c: {}, e: 0, em: {} }); };
+// Отдельный ограниченный журнал. В общие отчёты и мессенджеры не попадает.
+const qualityFile=path.join(DIR,'_quality.json');
+let qualityRows=loadJSON(qualityFile,[]),qualityDirty=false;
+if(!Array.isArray(qualityRows))qualityRows=[];
+const qualityEvents=new Set(['open','sample','poor','connected','failed','disconnected','reconnected','overlap','backup','main','peer-request','initial','lost','audio','resumed','ended','reduce','restore','restart','rebuild','stall','timeout']);
+function trimQuality(){
+ const cutoff=Date.now()-7*86400000;
+ const n=qualityRows.length;
+ qualityRows=qualityRows.filter(x=>x?.at>cutoff).slice(-3000);
+ if(qualityRows.length!==n)qualityDirty=true;
+}
+function recordQuality(x){
+ if(!x||!qualityEvents.has(x.event)||process.env.BOARD_QUALITY==='0')return;
+ const y={at:Date.now(),event:x.event};
+ const metric=(k,m)=>y[k]=Number.isFinite(x[k])&&x[k]>=0&&x[k]<=m?Math.round(x[k]*10)/10:null;
+ if(x.event==='open'){
+  for(const k of ['start','prepare','received','draw','ready','paint'])metric(k,3600000);
+  metric('bytes',500e6);
+ }else{
+  for(const k of ['session','peer']){
+   if(typeof x[k]!=='string'||!/^[a-f0-9]{16}$/.test(x[k]))return;
+   y[k]=x[k]
+  }
+  y.channel=['main','backup','both','none'].includes(x.channel)?x.channel:null;
+  y.route=['direct','turn'].includes(x.route)?x.route:null;
+  y.fec=typeof x.fec==='boolean'?x.fec:null;
+  for(const k of ['jitter','rtt','lag'])metric(k,60000);
+  for(const k of ['loss','concealed'])metric(k,100)
+ }
+ qualityRows.push(y);qualityDirty=true;
+ if(qualityRows.length>3100)trimQuality()
+}
+function saveQuality(){
+ trimQuality();
+ if(qualityDirty)try{writeAtomic(qualityFile,JSON.stringify(qualityRows));qualityDirty=false}catch{}
+}
+saveQuality();
+setInterval(saveQuality,30000);
+
 const hnum = (v, mx) => { v = +v; return isFinite(v) && v > 0 ? Math.min(v, mx) : 0; };
 function hmCall(event,ms) {
   if (!['attempt','connected','initial','lost','audio','remote','resumed','ended'].includes(event)
@@ -1199,13 +1254,23 @@ function callSummary(a) {
   return lines.join('\n');
 }
 function hmAdd(j) {
+  if(j.quality)return recordQuality(j.quality);
   if (j.callMetric !== undefined) return hmCall(j.callMetric,j.ms);
   const r = String(j.r || ''), k = j.k === 't' ? 't' : 's', d = String(j.d || '?').replace(/[^\w .\/-]/g, '').slice(0, 40);
   if (!/^[a-z0-9]{4,32}$/.test(r)) return;
   const D = hmDay(), key = r + '|' + k + '|' + d, x = D.b[key] || (D.b[key] = { ld: [], lc: [], en: 0, es: 0, em: 0, ln: 0, lm: 0, lt: 0, rc: 0, st: 0, n: 0 });
   if (Object.keys(D.b).length > 3000 && x.n === 0) { delete D.b[key]; return; }
   x.n++;
-  if (hnum(j.ld, 300)) { x.ld.push(Math.round(j.ld * 10) / 10); if (x.ld.length > 30) x.ld.shift(); }
+  if (hnum(j.ld, 300)) {
+    const {waitMs,paintMs}=j;
+    const split=[waitMs,paintMs].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=86400000)
+      && Math.round(j.ld*1000)===waitMs+paintMs;
+    // Сохраняем пару с тем же открытием, включая старые записи без разбивки.
+    if (!x.parts) x.parts=Array(x.ld.length).fill(null);
+    x.ld.push(split?j.ld:hnum(j.ld,300));
+    x.parts.push(split&&j.ld>8?[waitMs,paintMs]:null);
+    if (x.ld.length>30) {x.ld.shift();x.parts.shift()}
+  }
   if (hnum(j.lc, 300)) { x.lc.push(Math.round(j.lc * 10) / 10); if (x.lc.length > 30) x.lc.shift(); }
   x.en += hnum(j.en, 1e6); x.es += hnum(j.es, 1e6); x.em = Math.max(x.em, hnum(j.em, 6e4));
   x.ln += hnum(j.ln, 1e5); x.lt += hnum(j.lt, 1e7); x.lm = Math.max(x.lm, hnum(j.lm, 6e4));
@@ -1233,7 +1298,11 @@ function healthText(day, title) {
   const bad = [];
   if (all.length) L.push('⏱ Доска открывается: обычно за ' + hs(q(.5)) + ', у 9 из 10 — до ' + hs(q(.9)) + '.');
   const slow = B.filter(b => b.x.ld.some(v => v > 8)).sort((a, b) => Math.max(...b.x.ld) - Math.max(...a.x.ld));
-  if (slow.length) bad.push('🐢 Долго открывалась (дольше 8 с):\n' + slow.slice(0, 6).map(b => '• ' + who(b) + ': до ' + hs(Math.max(...b.x.ld)) + (b.x.st ? ', на листе ' + b.x.st + ' записей' : '')).join('\n'));
+  if (slow.length) bad.push('🐢 Долго открывалась (дольше 8 с):\n' + slow.slice(0, 6).map(b => {
+    const max=Math.max(...b.x.ld), parts=b.x.parts?.[b.x.ld.lastIndexOf(max)];
+    const detail=parts?' (до данных '+parts[0]+' мс, до показа после получения '+parts[1]+' мс)':'';
+    return '• '+who(b)+': до '+hs(max)+detail+(b.x.st?', на листе '+b.x.st+' записей':'');
+  }).join('\n'));
   const lag = B.filter(b => b.x.en >= 150 && ((b.x.es / b.x.en > .05 && b.x.em > 300) || b.x.em > 1000)).sort((a, b) => b.x.es / b.x.en - a.x.es / a.x.en);
   if (lag.length) bad.push('✏️ Перо или перенос запаздывали:\n' + lag.slice(0, 6).map(b => '• ' + who(b) + ': ' + Math.round(b.x.es * 100 / b.x.en) + '% движений с задержкой, самая долгая ' + hs(b.x.em / 1000) + (b.x.st ? ', на листе ' + b.x.st + ' записей' : '')).join('\n'));
   const fr = B.filter(b => b.x.ln >= 5 || b.x.lm > 3000).sort((a, b) => b.x.lt - a.x.lt);
@@ -2278,6 +2347,10 @@ function admin(req, res, u) {
   const isOwner = me.id === 'owner';
   statSeen(me.id); tSeen[me.id] = Date.now(); // кабинет открыт — раз в минуту он сам обращается к серверу
   if (req.method === 'GET' && u.pathname === '/api/admin/me') return json(res, who(me));
+  if(req.method==='GET'&&u.pathname==='/api/admin/quality'){
+    if(!isOwner){res.writeHead(403);return res.end()}
+    trimQuality();res.setHeader('Cache-Control','private, no-store');return json(res,qualityRows.slice(-400).reverse())
+  }
   if (req.method === 'GET' && u.pathname === '/api/admin/stats') { // статистика сайта — только владельцу
     if (!isOwner) { res.writeHead(403); return res.end(); }
     return json(res, siteStats());
@@ -2639,10 +2712,12 @@ http.createServer((req, res) => {
     rememberStudent(req, res, index.students.find(x => x.id === sp[1]));
     return PAGE('student.html')(req, res);
   }
-  const m = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/(events|op)$/);
+  const m = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/(events|op|sheet)$/);
   if (m) {
+    const begin=Date.now();
     const r = room(m[1]);
     if (!r) { res.writeHead(404); return res.end(); }
+    if (m[2] === 'sheet' && req.method === 'POST') return body(req,res,512,j=>sheetRequest(r,j,res),true);
     if (m[2] === 'events' && req.method === 'GET') {
       // поток событий сжимаем: доска с картинками при открытии приходит в 3–5 раз быстрее, каждое сообщение уходит сразу (flush)
       const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || '')) && !u.searchParams.has('nogz'); // nogz — сеть ученика задерживает сжатый поток
@@ -2655,8 +2730,17 @@ http.createServer((req, res) => {
       const cid = String(u.searchParams.get('c') || ''), uid = String(u.searchParams.get('u') || '');
       const who = isGroup(r.id) ? groupStudent(req, r.id, uid)?.name || null : null; cl.who = who; cl.tch = u.searchParams.get('t') === '1' || (!!u.searchParams.get('ti') && !!byId(String(u.searchParams.get('ti')))); // в кабинете репетитора или на его устройстве (iPad) // доска открыта в кабинете репетитора
       const peers = () => ({ t: 'peers', n: r.clients.size, who: [...r.clients].map(c => c.who).filter(Boolean) });
+      let state = r.s, firstSheet, sheetKey;
+      if (u.searchParams.get('quick') === '1' && state.pages.length) {
+        const first = state.pages.find(p => p.id === u.searchParams.get('sheet')) || state.pages[0];
+        firstSheet = sheetSnapshot(r, first.id, u.searchParams.get('known'));
+        sheetKey = cl.sheetKey = crypto.randomBytes(16).toString('hex');
+        cl.missing = new Set(state.pages.map(p => p.id).filter(id => id !== first.id));
+        state = { pages: state.pages, folders: state.folders, strokes: {}, images: {} };
+      }
+
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
-      cl.write('data: ' + JSON.stringify({ t: 'init', s: r.s, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
+      cl.write('data: ' + JSON.stringify({ t: 'init', s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       cl.cid = cid; r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);

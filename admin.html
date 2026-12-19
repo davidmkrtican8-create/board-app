@@ -501,6 +501,29 @@ function chanAsk(){ // один раз приглашаем в Telegram-кана
 $('stt').onclick=async()=>{
  const d=dlg('📈 Статистика сайта');d.o.firstChild.style.maxWidth='920px';const ld=el('p',{className:'mut',textContent:'Загружаю…'});d.b.append(ld);
  const r=await api('/api/admin/stats');if(!r.ok){ld.textContent='Не получилось загрузить';return}const S=await r.json();ld.remove();
+ const qBox=el('details'),qList=el('div',{style:'max-height:340px;overflow:auto;line-height:1.55;font-size:13px'});
+ qBox.append(el('summary',{textContent:'Качество звонков и открытие досок',style:'cursor:pointer;font-weight:600'}),qList);
+ d.b.append(qBox);
+ qBox.ontoggle=async()=>{
+  if(!qBox.open)return;
+  qList.textContent='Загрузка…';
+  const names={connected:'Подключение',failed:'Сбой',disconnected:'Обрыв',reconnected:'Повторное подключение',sample:'Замер',poor:'Ухудшение',initial:'Нет соединения',lost:'Потеря связи',audio:'Пропал звук','peer-request':'Запасной по запросу',resumed:'Возврат',ended:'Завершение',reduce:'Снижение битрейта',restore:'Восстановление битрейта',restart:'Перезапуск ICE',rebuild:'Пересоздание соединения',stall:'Пауза браузера',timeout:'Долгое подключение',overlap:'Наложение',backup:'Запасной',main:'Основной',both:'Два канала',none:'Нет воспроизведения'};
+  const val=(v,unit=' мс')=>v==null?'—':v+unit;
+  try{
+   const res=await api('/api/admin/quality');if(!res.ok)throw Error();
+   const rows=await res.json();
+   qList.textContent=rows.length?'МСК · до 400 последних событий за 7 дней. Прочерк означает отсутствие замера.':'Событий пока нет';
+   for(const x of rows){
+    const time=new Date(x.at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
+    const info=x.event==='open'?
+     'Лист · до запроса '+val(x.start)+' · подготовка сервером '+val(x.prepare)+' · от запроса до данных '+val(x.received-x.start)+' · до кадра после данных '+val(x.ready-x.received)+' · всего '+val(x.ready)+' · '+val(Math.round(x.bytes/1024),' КБ до сжатия'):
+     'Звонок '+x.session.slice(0,6)+' / собеседник '+x.peer.slice(0,6)+' · '+names[x.event]+' · '+names[x.channel]+' · '+({turn:'TURN',direct:'Напрямую'}[x.route]||'—')+
+     ' · потери '+val(x.loss,'%')+' · замещение '+val(x.concealed,'%')+' · джиттер '+val(x.jitter)+' · RTT '+val(x.rtt)+' · FEC '+(x.fec==null?'—':x.fec?'да':'нет')+(x.event==='stall'?' · пауза '+val(x.lag):'');
+    qList.append(el('div',{style:'padding:6px 0;border-top:1px solid var(--bd)',textContent:time+' · '+info}))
+   }
+  }catch{qList.textContent='Не удалось загрузить журнал'}
+ };
+
  const T=S.teachers,D=S.days,fmt=k=>{const[y,m,dd]=k.split('-');return dd+'.'+m},fmtY=k=>{const[y,m,dd]=k.split('-');return dd+'.'+m+'.'+y};
  const hm=m=>{m=Math.round(m);return m<60?m+' мин':Math.floor(m/60)+' ч'+(m%60?' '+m%60+' мин':'')},tmOn=!!S.tmSince;
  const sum=(k,A)=>A.reduce((a,x)=>a+(x[k]||0),0);
