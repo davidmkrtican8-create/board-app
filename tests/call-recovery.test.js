@@ -8,7 +8,7 @@ const board = fs.readFileSync(path.join(__dirname, '..', 'board.html'), 'utf8');
 const slice = (from, to) => board.slice(board.indexOf(from), board.indexOf(to, board.indexOf(from)));
 const logic = [
   slice('async function sampleCallAudio', '// ---------- запасной звук'),
-  slice('function auIn', 'function auStart(id,remote)'),
+  slice('function auIn', 'function auStart('),
   slice('const callRecovery=new Map()', 'function auStopAll')
 ].join('\n');
 
@@ -17,14 +17,14 @@ function fixture() {
   const signals = [], actions = [], diagnostics = [];
   const AU = { on: new Set(), rx: {}, ready: {} };
   const track = { readyState: 'live', muted: false };
-  let packets = 0, lost = 0, jitter = 0;
+  let packets = 0, lost = 0, jitter = 0, counters={};
   const p = {
     id: 'peer02', t0: now, connectedAt: now, wasConnected: true,
     stream: { getAudioTracks: () => [track] },
     pc: {
       connectionState: 'connected', signalingState: 'stable',
       restartIce: () => actions.push('restart'),
-      getStats: async () => new Map([['audio', { id: 'audio', kind: 'audio', type: 'inbound-rtp', packetsReceived: packets, packetsLost: lost, jitter }]])
+      getStats: async () => new Map([['audio', { id: 'audio', kind: 'audio', type: 'inbound-rtp', packetsReceived: packets, packetsLost: lost, jitter, ...counters }]])
     }
   };
   const status = { mic: true, auSync: 1 };
@@ -45,13 +45,30 @@ function fixture() {
     p, AU, track, status, signals, actions, diagnostics,
     advance: ms => { now += ms; },
     tick: () => context.api.callRecoveryTick(p.id, p, now),
-    sample: async (received, missing = 0, j = 0) => {
+    sample: async (received, missing = 0, j = 0, stats={}) => {
+      counters=stats;
       packets += received; lost += missing; jitter = j;
       await context.api.sampleCallAudio(p.id, p);
     },
     signal: data => context.api.auIn({ t: 'au', to: 'peer01', from: p.id, ...data })
   };
 }
+
+test('only consecutive long concealment bursts request early fallback',async()=>{
+  const f=fixture();
+  let total=0,concealed=0,count=0;
+  async function step(events){
+    f.advance(2000);total+=96000;concealed+=38400;count+=events||0;
+    await f.sample(60,40,0,{totalSamplesReceived:total,concealedSamples:concealed,
+      concealmentEvents:events==null?undefined:count});
+  }
+  for(const n of [2,2,40,40,null,2,2])await step(n);
+  assert.deepEqual(f.actions,[]);
+  f.status.mic=false;await step(2);await step(2);
+  assert.deepEqual(f.actions,[]);
+  f.status.mic=true;await step(2);await step(2);await step(2);
+  assert.deepEqual(f.actions,['fallback']);
+});
 
 test('packet loss and jitter are recorded without rebuilding a connection that still carries voice', async () => {
   const f = fixture();

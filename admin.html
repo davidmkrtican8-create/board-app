@@ -77,7 +77,7 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 }
 .booksearch{flex:0 1 124px}#tq{width:100%;min-width:44px}
 #tnum{width:52px;text-align:center;padding:3px}#tcnt{font-size:12px;white-space:nowrap}
-.booknav button,#tclose{min-width:28px}#tzlbl{min-width:43px;font-variant-numeric:tabular-nums}
+.booknav button,#tclose{min-width:28px}#tzlbl{min-width:78px;font-variant-numeric:tabular-nums}
 #tmore summary{display:grid;place-items:center;min-width:30px;border:1px solid var(--bd);border-radius:8px;cursor:pointer;list-style:none;font-size:17px}
 #tmore summary::-webkit-details-marker{display:none}
 .bookmore{position:absolute;right:7px;top:36px;width:min(254px,calc(100% - 14px));box-sizing:border-box;padding:7px;border:1px solid var(--bd);border-radius:10px;background:var(--panel);box-shadow:0 8px 22px #0002}
@@ -85,14 +85,14 @@ button,input{font:inherit;color:var(--tx);background:var(--panel);border:1px sol
 #tanal{display:flex;gap:5px;align-items:center;font-size:12px;cursor:pointer}
 #tmsg{margin-top:4px;font-size:12px;color:var(--mut);overflow-wrap:anywhere}#tmsg:empty{display:none}
 @container (max-width:350px){.bookrow.navrow{flex-wrap:wrap}#tol{min-width:90px}}
-#tview{flex:1;min-height:0;overflow:auto;background:#cfc9de;padding:3px}
+#tview{touch-action:none;overflow-anchor:none;overscroll-behavior:contain;flex:1;min-height:0;overflow:auto;background:#cfc9de;padding:3px}
 #tbox{position:relative;margin:0 auto;background:#fff}
 #tcv{display:block}
 #tbot{display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 4px 14px}#tbot button{font-size:14px;padding:7px 14px}#tbnum{font-size:12px;color:#555}
 #tbmid{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px}
 #tocpop{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:min(380px,80vw);max-height:60vh;overflow:auto;background:var(--panel,#fff);border:1px solid var(--bd,#ccc);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:6px;z-index:20}
 #tocpop[hidden]{display:none}#tocpop a{display:block;padding:6px 8px;border-radius:6px;color:inherit;text-decoration:none;font-size:14px;cursor:pointer}#tocpop a:hover{background:rgba(106,63,196,.1)}#tocpop a.cur{background:rgba(106,63,196,.16);color:#5b2fb8}
-#tov{position:absolute;inset:0;touch-action:pan-y pinch-zoom;cursor:crosshair}
+#tov{position:absolute;inset:0;touch-action:none;cursor:crosshair}
 .card{position:absolute;border:2px solid transparent;border-radius:6px;pointer-events:none}
 .card.hot{border-color:var(--ac);background:rgba(106,63,196,.07)}
 .plus{position:absolute;width:30px;height:30px;border-radius:50%;padding:0;background:#2e7d32;color:#fff;border-color:#2e7d32;font-size:20px;line-height:1;cursor:pointer}
@@ -120,6 +120,14 @@ body.nosidebar #side{display:none}
 #hwk{background:var(--ac);color:var(--panel);border:1px solid var(--ac);font-weight:700}#hwk:hover{background:color-mix(in srgb,var(--ac) 88%,var(--tx))}
 #hwkn:not(:empty){background:var(--panel);color:var(--ac);border-radius:10px;font-size:11px;font-weight:800;padding:1px 6px;margin-left:6px}
 .dlg>div.wide{max-width:920px}
+.dlg.photoDialog{padding:8px;overscroll-behavior:contain}
+.dlg.photoDialog>.wide{height:96vh;height:96dvh;max-height:100%;box-sizing:border-box;padding:10px;gap:6px}
+.photoDialog .row{padding:3px 0}
+.photoDialog button{min-height:34px;min-width:34px}
+.photoView{flex:1 1 0;min-height:100px;position:relative;overflow:hidden;touch-action:none;overscroll-behavior:contain;user-select:none;-webkit-user-select:none;background:var(--bg)}
+.photoView textarea{user-select:text;-webkit-user-select:text}
+.photoView:active{cursor:grabbing}
+@media(max-height:550px){.photoDialog .mut{display:none}.photoDialog button{min-height:28px;padding:3px 6px}}
 .dlg.zpic{background:rgba(10,8,20,.82);z-index:80;cursor:zoom-out;flex-direction:column;gap:8px}.dlg.zpic img{width:96vw;height:calc(100vh - 60px);object-fit:contain;border-radius:8px}.dlg.zpic span{color:#ddd;font-size:13px}
 .hwplus{width:auto;padding:0 8px;font-size:12px;border-radius:15px;background:var(--ac);border-color:var(--ac)}
 #hwtray{border-top:2px solid var(--ac);background:var(--panel);padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-height:46%;min-height:0}
@@ -264,7 +272,7 @@ body.nosidebar #side{display:none}
      <div class="bookrow navrow">
       <div class="booknav">
        <button id="tback" title="Назад по истории">↩</button><button id="tprev" aria-label="Предыдущая страница">←</button><input id="tnum" type="number" min="1" aria-label="Страница"><span id="tcnt"></span><button id="tnext" aria-label="Следующая страница">→</button>
-       <button id="tzout" title="Отдалить">−</button><button id="tzlbl" title="Вернуть 100%">100%</button><button id="tzin" title="Приблизить">+</button>
+       <button id="tzout" title="Отдалить">−</button><button id="tzlbl" title="По ширине" aria-label="По ширине">100%</button><button id="tzin" title="Приблизить">+</button>
       </div>
       <select id="tol" aria-label="Оглавление"><option value="">Оглавление…</option></select>
      </div>
@@ -498,14 +506,74 @@ function chanAsk(){ // один раз приглашаем в Telegram-кана
    el('p',{className:'mut',style:'margin:0',textContent:'Ссылка на канал всегда есть внизу слева — кнопка «📣 Канал».'}));
   o.append(b);o.addEventListener('pointerdown',e=>{if(e.target===o)close()});document.body.append(o)},1500)}
 // ---------- статистика сайта (только владельцу) ----------
+async function showCallReports(box,day=''){
+ box.textContent='Загружаю сводку звонков…';
+ try{
+  const res=await api('/api/admin/call-reports?day='+encodeURIComponent(day));
+  if(!res.ok)throw Error();
+  const data=await res.json(),today=data.date;
+  const ago=n=>new Date(Date.parse(today)-n*86400000).toISOString().slice(0,10);
+  const sec=n=>n==null?'—':(n/1000).toFixed(2).replace('.',',')+' с';
+  const pct=(n,total)=>total?(100*n/total).toFixed(1).replace('.',',')+'%':'—';
+  const text=(s,mut=false)=>el('div',{textContent:s,className:mut?'mut':''});
+  const table=el('table',{style:'width:100%;text-align:left;white-space:nowrap;border-spacing:10px 5px'});
+  function line(tag,values){table.append(el('tr',{},...values.map(v=>el(tag,{textContent:v}))))}
+  line('th',['Период','Звонки','Связь у всех¹','Частично','Сбой','Неясно','Без проблем²','До звука','Возвраты³']);
+  for(const [name,from,to] of [['Сегодня',0,0],['Вчера',1,1],['7 дней',0,6],['Предыдущие 7',7,13],['30 дней',0,29]]){
+   const days=data.days.filter(d=>d.day>=ago(to)&&d.day<=ago(from));
+   const sum=k=>days.reduce((s,d)=>s+d[k],0);
+   if(!days.length){line('td',[name,...Array(8).fill('—')]);continue}
+   line('td',[name,sum('calls'),pct(sum('ok'),sum('calls')),sum('partial'),sum('failed'),sum('unknown'),
+    sum('clean'),sec(sum('firsts')?sum('first')/sum('firsts'):null),sum('recovered')+' / '+sum('played')])
+  }
+  const select=el('select',{'ariaLabel':'День звонка по Москве'});
+  for(let n=0;n<30;n++)select.append(el('option',{value:ago(n),textContent:ago(n).split('-').reverse().join('.')+' · '+(data.days.find(d=>d.day===ago(n))?.calls||0)}));
+  select.value=data.selected;select.onchange=()=>showCallReports(box,select.value);
+  const totals=data.days.find(d=>d.day===data.selected);
+  box.replaceChildren(el('div',{style:'overflow:auto'},table),
+   text('¹ По полученным направлениям связи. Один групповой звонок учитывается один раз. Входы без собеседника не учитываются.',true),
+   text('² Завершены с замерами и без зарегистрированных проблем. Время до звука — среднее до первого воспроизведения у слушателя.',true),
+   text('³ Возвраты на основной канал из фактических включений запасного. Прочерк — нет данных. Дни по Москве.',true),
+   el('div',{className:'row',style:'margin:10px 0'},el('b',{textContent:'Отчёты за день'}),select,
+    el('button',{textContent:'Обновить',onclick:()=>showCallReports(box,data.selected)})));
+  if(!totals){box.append(text('За этот день отчётов нет.'));return}
+  box.append(text('Направлений со связью '+totals.connected+' из '+totals.streams+' · обрывов '+totals.breaks+' · восстановлений связи '+totals.rejoins+
+   ' · без воспроизведения '+sec(totals.gaps?totals.gap:null)+' · запросов резерва '+totals.requests+' · включений '+totals.played+' · возвратов '+totals.recovered));
+  if(!data.total){box.append(text('Подробности доступны за последние 7 дней.',true));return}
+  box.append(text('Паузы — оценка по отсутствию обоих каналов в активной вкладке при включённом микрофоне. Тишина в речи не измеряется.',true));
+  const list=el('div',{style:'max-height:300px;overflow:auto;overflow-wrap:anywhere'});
+  if(data.total>data.items.length)list.append(text('Последние '+data.items.length+' из '+data.total));
+  const val=(v,unit)=>v==null?'—':v+unit;
+  for(const c of data.items){
+   const listeners=[...new Set(c.rows.map(x=>x.session))],now=Date.now();
+   const title=new Date(c.at).toLocaleTimeString('ru-RU',{timeZone:'Europe/Moscow'})+' · слушателей '+listeners.length+
+    ' · со связью '+c.rows.filter(x=>x.connected!=null).length+' из '+c.rows.length+' направлений';
+   const details=el('details',{style:'border-top:1px solid var(--bd);padding:6px 0'},el('summary',{style:'cursor:pointer',textContent:title}));
+   for(const x of c.rows){
+    const end=({leave:'выход',peer:'собеседник вышел или потерял связь',page:'уход со страницы'})[x.end]||
+     (now-x.at>100000?'нет итогового отчёта':'промежуточный отчёт');
+    details.append(el('div',{style:'margin:6px 0 0;font-weight:600',textContent:'Слушатель '+(listeners.indexOf(x.session)+1)+' ← поток '+x.peer.slice(0,6)+' · '+x.device+' / '+x.browser+' · '+end}),
+     text('Длительность '+sec(x.duration)+' · связь через '+sec(x.connected)+' · воспроизведение через '+sec(x.first)+' · паузы '+sec(x.gap)),
+     text('Обрывы '+x.breaks+' · восстановлено '+x.rejoins+' · ошибки '+x.failures+' · тайм-ауты '+x.timeouts+' · перезапуски ICE '+x.restarts+' · паузы браузера '+x.stalls),
+     text('Ухудшения '+x.poor+' из '+x.samples+' замеров · максимумы за звонок · потери '+val(x.loss,'%')+' · замещение '+val(x.concealed,'%')+' · джиттер '+val(x.jitter,' мс')+' · RTT '+val(x.rtt,' мс')),
+     text('Резерв · запросы '+x.requests+' · включения '+x.played+' · время на резерве '+sec(x.backTime)+' · среднее ожидание '+sec(x.played&&x.wait!=null?x.wait/x.played:null)+' · возвраты '+x.recovered+' · наложения '+x.overlaps));
+    if(x.requests)details.append(text('Причины · старт '+x.initial+' · обрыв '+x.lost+' · пропал звук '+x.audio+' · длинные пропуски '+x.bursts+' · запрос другой стороны '+x.remote,true))
+   }
+   list.append(details)
+  }
+  box.append(list)
+ }catch{box.textContent='Не удалось загрузить сводку звонков.'}
+}
 $('stt').onclick=async()=>{
  const d=dlg('📈 Статистика сайта');d.o.firstChild.style.maxWidth='920px';const ld=el('p',{className:'mut',textContent:'Загружаю…'});d.b.append(ld);
  const r=await api('/api/admin/stats');if(!r.ok){ld.textContent='Не получилось загрузить';return}const S=await r.json();ld.remove();
  const qBox=el('details'),qList=el('div',{style:'max-height:340px;overflow:auto;line-height:1.55;font-size:13px'});
- qBox.append(el('summary',{textContent:'Качество звонков и открытие досок',style:'cursor:pointer;font-weight:600'}),qList);
+ const reports=el('div',{style:'font-size:13px;line-height:1.55;min-width:0'});
+ qBox.append(el('summary',{textContent:'Качество звонков и открытие досок',style:'cursor:pointer;font-weight:600'}),reports,el('details',{},el('summary',{style:'cursor:pointer',textContent:'Последние события звонков и досок'}),qList));
  d.b.append(qBox);
  qBox.ontoggle=async()=>{
   if(!qBox.open)return;
+  showCallReports(reports);
   qList.textContent='Загрузка…';
   const names={connected:'Подключение',failed:'Сбой',disconnected:'Обрыв',reconnected:'Повторное подключение',sample:'Замер',poor:'Ухудшение',initial:'Нет соединения',lost:'Потеря связи',audio:'Пропал звук','peer-request':'Запасной по запросу',resumed:'Возврат',ended:'Завершение',reduce:'Снижение битрейта',restore:'Восстановление битрейта',restart:'Перезапуск ICE',rebuild:'Пересоздание соединения',stall:'Пауза браузера',timeout:'Долгое подключение',overlap:'Наложение',backup:'Запасной',main:'Основной',both:'Два канала',none:'Нет воспроизведения'};
   const val=(v,unit=' мс')=>v==null?'—':v+unit;
@@ -1265,6 +1333,69 @@ $('mdl').onclick=()=>model();
 
 <script src="/pdf-pages.js"></script>
 <script>
+// Координаты точки на изображении фиксируем в начале жеста, включая смену числа пальцев.
+function viewerGestures(view,content,scale,apply,canDrag,onPinch){
+ const pointers=new Map();
+ let origin=null,moved=false,blockClick=false,safari=null;
+ function anchor(x,y){
+  const r=content.getBoundingClientRect();
+  if(!r.width||!r.height)return null;
+  return {x,y,u:(x-r.left)/r.width,v:(y-r.top)/r.height,z:scale()}
+ }
+ function span(){
+  const [a,b=a]=pointers.values();
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}
+ }
+ function restart(){
+  if(!pointers.size){origin=null;return}
+  const {x,y,d}=span();origin=anchor(x,y);
+  if(origin)origin.d=d
+ }
+ view.addEventListener('pointerdown',e=>{
+  if(e.target.closest('textarea,input,select,#tocpop')||e.button!==0||pointers.size>=2)return;
+  if(e.pointerType!=='touch'&&(!canDrag(e)||pointers.size))return;
+  if(!pointers.size){moved=false;blockClick=false}
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(e.pointerType!=='touch')try{view.setPointerCapture(e.pointerId)}catch(_){}
+  if(pointers.size===2){
+   moved=true;onPinch();e.stopPropagation()
+  }
+  restart()
+ },true);
+ view.addEventListener('pointermove',e=>{
+  if(!origin||!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1&&!canDrag(e))return;
+  const {x,y,d}=span();
+  if(!moved&&Math.hypot(x-origin.x,y-origin.y)<3)return;
+  moved=true;
+  // До начала движения оставляем касание ссылкам и кнопкам на странице PDF.
+  if(e.pointerType==='touch'&&!view.hasPointerCapture(e.pointerId))try{view.setPointerCapture(e.pointerId)}catch(_){}
+  e.preventDefault();e.stopPropagation();
+  apply(origin.z*(origin.d?d/origin.d:1),origin,x,y)
+ },true);
+ function up(e){
+  if(!pointers.delete(e.pointerId))return;
+  if(moved){blockClick=true;e.stopPropagation()}
+  restart()
+ }
+ for(const type of ['pointerup','pointercancel'])view.addEventListener(type,up,true);
+ view.addEventListener('click',e=>{
+  if(blockClick&&e.detail){e.preventDefault();e.stopPropagation();blockClick=false}
+ },true);
+ // Safari на Mac посылает gesture-события, на iPad исключаем двойной зум.
+ for(const type of ['gesturestart','gesturechange','gestureend'])view.addEventListener(type,e=>{
+  e.preventDefault();
+  if(pointers.size||type==='gestureend'){safari=null;return}
+  if(type==='gesturestart')safari=anchor(e.clientX,e.clientY);
+  if(safari&&type==='gesturechange')apply(safari.z*e.scale,safari,safari.x,safari.y)
+ },{passive:false});
+ return (z,x,y)=>{
+  const box=view.getBoundingClientRect();
+  x??=box.left+box.width/2;y??=box.top+box.height/2;
+  const a=anchor(x,y);if(a)apply(z,a,x,y)
+ }
+}
 // Сборники задач: PDF открывается прямо в браузере, файл остаётся на компьютере преподавателя
 (function(){
 const $=i=>document.getElementById(i);
@@ -1466,6 +1597,7 @@ async function cardInfo(fy0,fy1,withRef=true){
  return out;
 }
 function goto(p,y,push=true){
+ clearTimeout(tzT);
  if(!pdf)return;p=Math.max(1,Math.min(pdf.numPages,p|0));
  if(push&&p!==pageNo)hist.push(pageNo);
  pageNo=p;$('tnum').value=p;$('tbnum').textContent=p+' / '+pdf.numPages;localStorage.setItem('tpos:'+book,p);render(y);
@@ -1529,7 +1661,7 @@ async function render(markY,keep){ // keep — перерисовка при п�
 }
 // листание сборника стрелками ← → на клавиатуре (когда открыта панель задач и курсор не в поле ввода)
 function arrowKey(e){
- if(!pdf||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(document.querySelector('.photoView')||!pdf||(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')||e.metaKey||e.ctrlKey||e.altKey)return;
  if($('tasks').hidden)return;const t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
  e.preventDefault();goto(pageNo+(e.key==='ArrowRight'?1:-1));
 }
@@ -1628,18 +1760,30 @@ async function autoAnalog(fy0,fy1,bid,fromSel){
 function logAna(m){try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'autoAnalog: '+String(m).slice(0,200),u:navigator.userAgent,p:location.pathname}))}catch(e){}}
 // ---------- приближение сборника: кнопки − 100% +, ⌘/Ctrl + колесо, щипок на тачпаде и iPad ----------
 let tz=(()=>{const v=+localStorage.getItem('tzoom');return v>=1&&v<=3?v:1})(),tzT=0;
-const tzShow=()=>{$('tzlbl').textContent=Math.round(tz*100)+'%'};tzShow();
-function tzSet(v,cx,cy){ // cx, cy — точка, вокруг которой приближаем (доля ширины и высоты окна сборника)
- v=Math.round(Math.max(1,Math.min(3,v))*100)/100;if(v===tz)return;const tv=$('tview'),o=tz;
- const ax=(tv.scrollLeft+tv.clientWidth*(cx??.5))/Math.max(1,tv.scrollWidth),ay=(tv.scrollTop+tv.clientHeight*(cy??.3))/Math.max(1,tv.scrollHeight);
- tz=v;tzShow();try{localStorage.setItem('tzoom',tz)}catch(e){}
- const b=$('tbox'),r=tz/o;b.style.width=parseFloat(b.style.width||0)*r+'px';b.style.height=parseFloat(b.style.height||0)*r+'px';$('tcv').style.width=b.style.width;$('tcv').style.height=b.style.height; // сразу растягиваем картинку, чётко перерисуем следом
- tv.scrollLeft=ax*tv.scrollWidth-tv.clientWidth*(cx??.5);tv.scrollTop=ay*tv.scrollHeight-tv.clientHeight*(cy??.3);
- clearTimeout(tzT);tzT=setTimeout(()=>{if(pdf)render(null,true)},180)}
+const tv=$('tview'),sheet=$('tbox');
+const tzShow=()=>{$('tzlbl').textContent='По ширине';$('tzlbl').title=Math.round(tz*100)+'% · По ширине'};tzShow();
+const tzSet=viewerGestures(tv,sheet,()=>tz,(z,a,x,y)=>{
+ if(!pdf)return;
+ const next=Math.max(1,Math.min(3,z));
+ if(next!==tz){
+  const ratio=next/tz;
+  tz=next;tzShow();token++; // устаревший рендер не должен вернуть прежний масштаб
+  const w=parseFloat(sheet.style.width)*ratio,h=parseFloat(sheet.style.height)*ratio;
+  sheet.style.width=$('tcv').style.width=w+'px';
+  sheet.style.height=$('tcv').style.height=h+'px';
+  clearTimeout(tzT);tzT=setTimeout(()=>{
+   try{localStorage.setItem('tzoom',tz)}catch(e){}
+   if(pdf&&!$('tasks').hidden)render(null,true)
+  },190)
+ }
+ const r=sheet.getBoundingClientRect();
+ tv.scrollLeft+=r.left+a.u*r.width-x;tv.scrollTop+=r.top+a.v*r.height-y
+},e=>e.pointerType==='touch',()=>{});
 $('tzin').onclick=()=>tzSet(tz+.25);$('tzout').onclick=()=>tzSet(tz-.25);$('tzlbl').onclick=()=>tzSet(1);
-$('tview').addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();const r=$('tview').getBoundingClientRect();
- tzSet(tz*Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.01),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height)},{passive:false});
-let tzg=1;$('tview').addEventListener('gesturestart',e=>{e.preventDefault();tzg=tz});$('tview').addEventListener('gesturechange',e=>{e.preventDefault();tzSet(tzg*e.scale)}); // щипок в Safari (Mac и iPad)
+tv.addEventListener('wheel',e=>{
+ if(!(e.ctrlKey||e.metaKey))return;
+ e.preventDefault();tzSet(tz*Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.01),e.clientX,e.clientY)
+},{passive:false});
 $('tanalc').checked=localStorage.getItem('autoAna')!=='0';$('tanalc').onchange=()=>localStorage.setItem('autoAna',$('tanalc').checked?'1':'0');
 async function openBook(name){
  msg('Открываю сборник…');
@@ -2627,23 +2771,30 @@ async function openList(d,sid){
  });
 }
 // фото тетради ученика: повернуть и сделать пометки (перо, текст). Сохраняется вместо исходного фото — ученик видит пометки в своём кабинете
-async function photoEdit(sid,h,name,done){
- const o=el('div',{className:'dlg'}),b=el('div',{className:'wide'});b.style.maxWidth='1200px';o.append(b);document.body.append(o);
- const im=new Image();im.src=imgU(sid,name);try{await im.decode()}catch(e){alert('Не получилось открыть фото');o.remove();return}
- const IW=im.naturalWidth,IH=im.naturalHeight,K=Math.min(1,3072/Math.max(IW,IH));
+async function photoEdit(sid,h,index,done,edit=false){
+ const photos=h.photos.slice();let name=photos[index];
+ const o=el('div',{className:'dlg photoDialog'}),b=el('div',{className:'wide'});b.style.maxWidth='1200px';o.append(b);document.body.append(o);
+ let im=new Image();im.src=imgU(sid,name);try{await im.decode()}catch(e){alert('Не получилось открыть фото');o.remove();return}
+ if(!o.isConnected)return;
+ let IW=im.naturalWidth,IH=im.naturalHeight,K=Math.min(1,3072/Math.max(IW,IH));
  let rot=0,col='#e53935',mode='pen',wd=5,cur=null,base=null,txt=null;const S=[],R=[]; // S — пометки, R — отменённые (для «Вернуть»)
  const dims=()=>rot%2?[IH,IW]:[IW,IH],U=()=>Math.max(IW,IH)/1000; // U — «единица»: толщина пера и размер текста не зависят от размера фото
- const cv=el('canvas',{style:'max-width:100%;max-height:calc(100vh - 210px);touch-action:none;background:#fff;border-radius:6px;display:block;margin:0 auto;cursor:crosshair'});
- const wrap=el('div',{style:'position:relative;width:fit-content;margin:auto'},cv);
- const view=el('div',{style:'overflow:auto;flex:none;max-height:calc(100dvh - 220px);min-height:120px;overscroll-behavior:contain'},wrap);
- let zoom=1;
- const resize=()=>{
-  const w=view.clientWidth,h=Math.max(120,window.innerHeight-220);
-  if(!w||!cv.width)return;
-  const fit=Math.min(w/cv.width,h/cv.height,1),size=Math.round(cv.width*fit*zoom);
-  cv.style.maxWidth=cv.style.maxHeight='none';cv.style.width=size+'px';cv.style.height='auto';
- };
- const observer=new ResizeObserver(resize);observer.observe(view);
+ const cv=el('canvas',{style:'display:block;width:100%;height:100%;background:#fff;border-radius:6px'});
+ const wrap=el('div',{style:'position:absolute;top:0;left:0'},cv);
+ const view=el('div',{className:'photoView'},wrap);
+ let zoom=1,left=0,top=0;
+ function resize(anchor,x,y){
+  const w=view.clientWidth,h=view.clientHeight;
+  if(!w||!h||!cv.width)return;
+  const fit=Math.min(w/cv.width,h/cv.height,1),W=cv.width*fit*zoom,H=cv.height*fit*zoom;
+  const rect=view.getBoundingClientRect();
+  const limit=(v,gap)=>zoom===1?gap/2:Math.min(Math.max(0,gap),Math.max(Math.min(0,gap),v));
+  left=limit(anchor?x-rect.left-anchor.u*W:left,w-W);
+  top=limit(anchor?y-rect.top-anchor.v*H:top,h-H);
+  wrap.style.width=W+'px';wrap.style.height=H+'px';
+  wrap.style.transform='translate3d('+left+'px,'+top+'px,0)'
+ }
+ const observer=new ResizeObserver(()=>resize());observer.observe(view);
  const drawS=(g,s)=>{g.strokeStyle=g.fillStyle=s.c;g.lineCap=g.lineJoin='round';
   if(s.t){g.font='bold '+s.w+'px system-ui,sans-serif';g.textBaseline='top';s.t.split('\n').forEach((l,i)=>g.fillText(l,s.x,s.y+i*s.w*1.2));return}
   g.lineWidth=s.w;g.beginPath();g.moveTo(s.p[0],s.p[1]);if(s.p.length===2)g.lineTo(s.p[0]+.1,s.p[1]);for(let i=2;i<s.p.length;i+=2)g.lineTo(s.p[i],s.p[i+1]);g.stroke()};
@@ -2676,7 +2827,7 @@ async function photoEdit(sid,h,name,done){
  cv.onpointerup=cv.onpointercancel=e=>{if(cur&&cur.pointer===e.pointerId)cur=null};
  const bt=(t,ti,f)=>el('button',{textContent:t,title:ti,onclick:f});
  const tools=el('div',{className:'row',style:'gap:6px'}),mb={};
- const setMode=m=>{mode=m;for(const k in mb)mb[k].classList.toggle('pri',k===m);mb.ok.style.color=m==='ok'?'#fff':'#2e7d32';mb.bad.style.color=m==='bad'?'#fff':'#e53935';cv.style.touchAction=m==='pan'?'auto':'none';cv.style.cursor=m==='pan'?'grab':m==='text'?'text':m==='pen'?'crosshair':'copy'};
+ const setMode=m=>{mode=m;for(const k in mb)mb[k].classList.toggle('pri',k===m);mb.ok.style.color=m==='ok'?'#fff':'#2e7d32';mb.bad.style.color=m==='bad'?'#fff':'#e53935';view.style.cursor=m==='pan'?'grab':m==='text'?'text':m==='pen'?'crosshair':'copy'};
  mb.pen=bt('✏️ Перо','Рисовать пометки (P)',()=>setMode('pen'));mb.text=bt('T Текст','Нажмите на фото и пишите (T)',()=>setMode('text'));
  mb.ok=bt('✓','Поставить галочку — нажмите на фото',()=>setMode('ok'));mb.bad=bt('✗','Поставить крестик — нажмите на фото',()=>setMode('bad'));
  mb.ok.style.fontWeight=mb.bad.style.fontWeight='700';
@@ -2685,15 +2836,22 @@ async function photoEdit(sid,h,name,done){
  const wb={};[[3,'Тонко'],[5,'Средне'],[9,'Толсто']].forEach(([w,n])=>{wb[w]=el('button',{title:n,style:'width:30px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center'},el('span',{style:'display:block;width:16px;border-radius:9px;background:currentColor;height:'+Math.round(w/1.6)+'px'}));
   wb[w].onclick=()=>{wd=w;for(const k in wb)wb[k].classList.toggle('pri',+k===wd);if(mode!=='pen')setMode('pen')}});wb[wd].classList.add('pri');
  mb.pan=bt('✋ Двигать','Листать фото пальцем',()=>setMode('pan'));
- const resetZoom=bt('100%','Вместить фото',()=>scaleTo(1));
- const scaleTo=n=>{
-  const x=(view.scrollLeft+view.clientWidth/2)/view.scrollWidth,y=(view.scrollTop+view.clientHeight/2)/view.scrollHeight;
-  zoom=Math.max(1,Math.min(8,n));resize();resetZoom.textContent=Math.round(zoom*100)+'%';
-  view.scrollLeft=x*view.scrollWidth-view.clientWidth/2;view.scrollTop=y*view.scrollHeight-view.clientHeight/2;
-  if(zoom>1)setMode('pan');
- };
+ const resetZoom=bt('Вписать','Вписать фото в окно',()=>scaleTo(1));
+ const scaleTo=viewerGestures(view,cv,()=>zoom,(z,a,x,y)=>{
+  zoom=Math.max(1,Math.min(8,z));
+  if(mode!=='pan')setMode('pan');
+  resize(a,x,y)
+ },()=>mode==='pan',()=>{
+  if(cur){S.pop();cur=null;draw()}
+  setMode('pan')
+ });
+ view.addEventListener('wheel',e=>{
+  e.preventDefault();if(cur||txt)return;
+  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?view.clientHeight:1);
+  scaleTo(zoom*Math.exp(-Math.max(-120,Math.min(120,delta))*.003),e.clientX,e.clientY)
+ },{passive:false});
  tools.style.flexWrap='wrap';
- tools.append(bt('−','Уменьшить фото',()=>scaleTo(zoom/2)),resetZoom,bt('+','Увеличить фото',()=>scaleTo(zoom*2)),mb.pan,bt('⟲','Повернуть влево',()=>turn(-1)),bt('⟳','Повернуть вправо',()=>turn(1)),mb.pen,mb.text,mb.ok,mb.bad,...Object.values(cb),...Object.values(wb),
+ tools.append(bt('−','Уменьшить фото',()=>scaleTo(zoom/1.3)),resetZoom,bt('+','Увеличить фото',()=>scaleTo(zoom*1.3)),mb.pan,bt('⟲','Повернуть влево',()=>turn(-1)),bt('⟳','Повернуть вправо',()=>turn(1)),mb.pen,mb.text,mb.ok,mb.bad,...Object.values(cb),...Object.values(wb),
   bt('↶','Отменить (Ctrl+Z)',undo),bt('↷','Вернуть (Ctrl+Shift+Z)',redo),el('span',{className:'grow'}));
  const fin=()=>{observer.disconnect();cv.width=cv.height=base.width=base.height=1;document.removeEventListener('keydown',kd,true);o.remove()};
  const close=()=>{if(txt)txt.fin(true);if((S.length||rot)&&!confirm('Закрыть без сохранения? Пометки пропадут.'))return;fin()};o._esc=close;
@@ -2706,19 +2864,44 @@ async function photoEdit(sid,h,name,done){
     const c2=el('canvas',{width:Math.round(cv.width*k),height:Math.round(cv.height*k)});
     c2.getContext('2d').drawImage(cv,0,0,c2.width,c2.height);src=c2.toDataURL('image/jpeg',.88);c2.width=c2.height=1;
    }
-  const r=await post({t:'photo-set',s:sid,id:h.id,name,src});if(!r){save.disabled=false;save.textContent='Сохранить';return}const i=h.photos.indexOf(name);h.photos=r.find(x=>x.id===h.id).photos;fin();done&&done(h.photos[i])
+  const r=await post({t:'photo-set',s:sid,id:h.id,name,src});if(!r){save.disabled=false;save.textContent='Сохранить';return}const i=h.photos.indexOf(name);h.photos=r.find(x=>x.id===h.id).photos;fin();done&&done(h.photos[i],i)
   }catch(e){alert('Не удалось сохранить фото. Попробуйте ещё раз.');save.disabled=false;save.textContent='Сохранить'}
  } });
+ const prev=bt('←','Предыдущее фото',()=>step(-1)),next=bt('→','Следующее фото',()=>step(1));
+ const count=el('span',{'ariaLive':'polite'});
+ let loading=false;
+ function nav(){
+  count.textContent=(index+1)+' из '+photos.length;
+  prev.disabled=index===0;next.disabled=index===photos.length-1
+ }
+ async function step(delta){
+  const i=index+delta;
+  if(i<0||i>=photos.length||save.disabled||cur)return;
+  if(txt)txt.fin(true);
+  if((S.length||rot)&&!confirm('Перейти без сохранения? Пометки пропадут.'))return;
+  const image=new Image();image.src=imgU(sid,photos[i]);
+  loading=true;view.inert=tools.inert=save.disabled=true;
+  try{await image.decode()}catch(e){if(o.isConnected)alert('Не получилось открыть фото');return}
+  finally{loading=false;view.inert=tools.inert=save.disabled=false}
+  if(!o.isConnected)return;
+  index=i;name=photos[i];im=image;IW=im.naturalWidth;IH=im.naturalHeight;K=Math.min(1,3072/Math.max(IW,IH));
+  S.length=R.length=0;rot=0;zoom=1;setMode('pan');nav();mkBase();draw()
+ }
+ nav();
  // клавиши: Ctrl/⌘+Z — отменить, Ctrl/⌘+Shift+Z или Ctrl+Y — вернуть, Ctrl/⌘+Enter — сохранить, Esc — закрыть, P/T — перо/текст
- const kd=e=>{if(!o.isConnected){document.removeEventListener('keydown',kd,true);return}if(txt&&e.target===txt.ta)return;
+ const kd=e=>{if(!o.isConnected){document.removeEventListener('keydown',kd,true);return}if(e.target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.isComposing)return;
+  if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();e.stopPropagation();step(e.key==='ArrowRight'?1:-1);return
+  }
+  if(loading&&e.key!=='Escape')return;
   const m=e.metaKey||e.ctrlKey,k=e.code;let ok=true;
   if(m&&k==='KeyZ'&&!e.shiftKey)undo();else if(m&&(k==='KeyY'||(k==='KeyZ'&&e.shiftKey)))redo();else if(m&&(k==='Enter'||k==='KeyS'))save.click();
   else if(e.key==='Escape')close();else if(!m&&!e.altKey&&k==='KeyP')setMode('pen');else if(!m&&!e.altKey&&k==='KeyT')setMode('text');else ok=false;
   if(ok){e.preventDefault();e.stopPropagation()}};
  document.addEventListener('keydown',kd,true);
- b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Фото решения — повернуть и сделать пометки'}),save,bt('Закрыть','Без сохранения (Esc)',close)),
+ b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Фото решения'}),...(photos.length>1?[prev,count,next]:[]),save,bt('Закрыть','Без сохранения (Esc)',close)),
   tools,view,el('div',{className:'mut',textContent:'Пометки увидит ученик в своём кабинете: фото сохранится с ними (и повёрнутым). Ctrl+Z — отменить, Ctrl+Enter — сохранить, Esc — закрыть.'}));
- setMode('pen');mkBase();draw();
+ setMode(edit?'pen':'pan');mkBase();draw();resetZoom.focus({preventScroll:true});
 }
 const plB=n=>{const m=n%10,h=n%100;return m===1&&h!==11?'балл':m>=2&&m<=4&&(h<12||h>14)?'балла':'баллов'};
 function hwSc(h){ // «верно 5 из 7» или, если ставили баллы, «12 баллов из 15»
@@ -2825,8 +3008,11 @@ async function openOne(d,sid,id){
  if(h.board)sol.append(el('button',{textContent:'Открыть доску с решением',onclick:()=>{d.close();C().open(sid,'#p='+h.board)}}));
  if(!h.board&&!h.photos.length)sol.append(el('span',{className:'mut',textContent:'Ни доски, ни фото пока нет.'}));
  d.b.append(sol);
- if(h.photos.length){const ph=el('div',{className:'phs'});h.photos.forEach(p=>{const im=el('img',{loading:'lazy',src:imgU(sid,p),title:'Открыть: повернуть, сделать пометки'});im.onclick=()=>photoEdit(sid,h,p,next=>{p=next;im.src=imgU(sid,p)});
-  ph.append(el('div',{style:'display:flex;flex-direction:column;gap:4px;align-items:center'},im,el('button',{textContent:'✏️ Пометки',style:'font-size:12px;padding:2px 8px',onclick:()=>im.onclick()})))});d.b.append(ph)}
+ if(h.photos.length){const ph=el('div',{className:'phs'});h.photos.forEach((p,i)=>{
+  const im=el('img',{loading:'lazy',src:imgU(sid,p),title:'Открыть фото'});
+  const open=edit=>photoEdit(sid,h,i,(name,j)=>{ph.querySelectorAll('img')[j].src=imgU(sid,name)},edit);
+  im.onclick=()=>open(false);
+  ph.append(el('div',{style:'display:flex;flex-direction:column;gap:4px;align-items:center'},im,el('button',{textContent:'✏️ Пометки',style:'font-size:12px;padding:2px 8px',onclick:()=>open(true)})))});d.b.append(ph)}
  const cm=el('textarea',{maxLength:2000,value:draft?draft.comment:h.comment||'',placeholder:'Комментарий ученику (необязательно)'});d.b.append(cm);cm.oninput=changed;if(local){reviews.set(key,state);flush()}
  const pack=()=>{const m={};for(const k in marks)if(marks[k]===0||marks[k]===1)m[k]=marks[k];return m};
  const packP=()=>{const p={},x={};for(const k in max)if(max[k]){p[k]=Math.min(pts[k]||0,max[k]);x[k]=max[k]}return{pts:p,max:x}};

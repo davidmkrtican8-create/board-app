@@ -11,7 +11,7 @@ const ID = /^[\w-]{1,40}$/, RID = /^[a-z0-9]{4,32}$/;
 const RESERVED_IDS = new Set(['prototype', ...Object.getOwnPropertyNames(Object.prototype)]);
 const validId = v => typeof v === 'string' && ID.test(v) && !RESERVED_IDS.has(v);
 const KINDS = ['pen', 'ers', 'line', 'arrow', 'rect', 'ellipse', 'poly', 'text', 'axes', 'shape', 'plot', 'solid', 'hl', 'note', 'card'];
-const SOLIDS = ['cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere']; // вращаемые 3D-тела
+const SOLIDS = ['cube', 'box', 'prism', 'pyr', 'hexpyr', 'tetra', 'cyl', 'cone', 'sphere']; // вращаемые 3D-тела
 // готовые фигуры: плоские и объёмные (школьная программа)
 const SHAPES = ['tri', 'rtri', 'square', 'circle', 'para', 'trap', 'rhomb', 'hex', 'cube', 'box', 'prism', 'pyr', 'tetra', 'cyl', 'cone', 'sphere',
   'table', 'motiontable', 'worktable'];
@@ -155,6 +155,48 @@ function bcast(r, msg) {
 const num = (v, a, b, d) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : d));
 
 const imageLimit = (s, page) => s.pages.find(p => p.id === page)?.infinite ? 1e14 : 1e6;
+// У ручного сечения свой ограниченный список привязок и отрезков внутри параметров тела.
+function validBuild({ t, build }) {
+  const n = { box: 8, cube: 8, prism: 6, pyr: 5, hexpyr: 7, tetra: 4 }[t];
+  if (!n || !build || !Array.isArray(build.points) || !Array.isArray(build.lines)) return false;
+  const { points, lines } = build;
+  if (points.length > 48 || lines.length > 96 || Object.keys(build).length !== 2) return false;
+  const vertex = i => Number.isInteger(i) && i >= 0 && i < n;
+  const weight = v => Number.isFinite(v) && v >= 0 && v <= 1;
+  return points.every(q => Array.isArray(q) && vertex(q[0]) && vertex(q[1]) &&
+    (q.length === 3 ? weight(q[2]) : q.length === 5 && vertex(q[2]) && weight(q[3]) && weight(q[4]) && q[3] + q[4] <= 1.0000001))
+    && lines.every(l => Array.isArray(l) && l.length === 2 && l[0] !== l[1] &&
+      l.every(i => Number.isInteger(i) && i >= 0 && i < points.length));
+}
+function validInkStyle(path) {
+  if (path.d !== undefined && path.d !== 1) return false;
+  if (path.cuts === undefined) return true;
+  const end = Math.max(1, path.pts.length / 2 - 1);
+  return Array.isArray(path.cuts) && path.cuts.length <= 512 && path.cuts.every((pair, i, all) =>
+    Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite) &&
+    pair[0] >= (i ? all[i-1][1] : 0) && pair[0] < pair[1] && pair[1] <= end);
+}
+function validSectionInk(groups) {
+  if (!Array.isArray(groups) || !groups.length || groups.length > 32) return false;
+  let count = 0, coords = 0;
+  for (const g of groups) {
+    if (g?.ray !== undefined && (!Array.isArray(g.ray) || g.ray.length !== 3 ||
+      !g.ray.every(x => Number.isFinite(x) && Math.abs(x) <= 1))) return false;
+    if (!g || !Array.isArray(g.basis) || g.basis.length !== 3 ||
+      !g.basis.every(q => Array.isArray(q) && q.length === 3 && q.every(x => Number.isFinite(x) && Math.abs(x) <= 256)) ||
+      !Array.isArray(g.paths) || !g.paths.length || (count += g.paths.length) > 256) return false;
+    for (const p of g.paths) {
+      if (!p || !Array.isArray(p.pts) || !p.pts.length || p.pts.length % 2 || (coords += p.pts.length) > 20000 ||
+        !p.pts.every(Number.isFinite) || !validInkStyle(p) || !Number.isFinite(p.w) || p.w <= 0 || p.w > 300 ||
+        typeof p.c !== 'string' || !/^#[0-9a-f]{6}$/i.test(p.c)) return false;
+      if (g.ray ? !Array.isArray(p.depth) || p.depth.length !== p.pts.length / 2 ||
+        !p.depth.every(x => Number.isFinite(x) && Math.abs(x) <= 256) : p.depth !== undefined) return false;
+      if (p.pr !== undefined && (!Array.isArray(p.pr) || p.pr.length !== p.pts.length / 2 ||
+        !p.pr.every(v => Number.isFinite(v) && v >= 0 && v <= 1))) return false;
+    }
+  }
+  return JSON.stringify(groups).length <= 420000;
+}
 function apply(s, op) {
   const st = s.strokes, im = s.images;
   if (!op || typeof op !== 'object' || Array.isArray(op)) return false;
@@ -193,18 +235,39 @@ function apply(s, op) {
         o.s = k.s;
       }
       if (kind === 'plot' || kind === 'solid') { // параметры в JSON: график {ax, f, p} или 3D-тело {t, y, p, l}
-        if (typeof k.s !== 'string' || k.s.length > 600) return false;
+        if (typeof k.s !== 'string' || k.s.length > (kind === 'solid' ? 4096 : 600)) return false;
         let j; try { j = JSON.parse(k.s); } catch (e) { return false; }
         if (!j || typeof j !== 'object') return false;
         if (kind === 'plot' && (typeof j.f !== 'string' || j.f.length > 200 || !ID.test(String(j.ax || '')) || !j.p || typeof j.p !== 'object'
           || Object.keys(j.p).length > 8 || !Object.entries(j.p).every(([a, v]) => /^[a-zа-яё]$/i.test(a) && Number.isFinite(+v)))) return false;
         if (kind === 'solid' && (!SOLIDS.includes(j.t) || !Number.isFinite(+j.y) || !Number.isFinite(+j.p))) return false;
+        if (kind === 'solid' && (j.build !== undefined || k.s.length > 600)) {
+          const { build, ...base } = j;
+          if (!validBuild(j) || JSON.stringify(base).length > 600) return false;
+        }
+        if (kind === 'solid' && k.ink3 !== undefined) {
+          if (!['cube','box'].includes(j.t) || !validSectionInk(k.ink3)) return false;
+          o.ink3 = k.ink3;
+        }
         o.s = k.s;
       }
       if (kind === 'ers' && k.s === 'ink') o.s = 'ink';
       if (kind === 'line' && k.d) o.d = 1; // пунктирная линия
+      if (kind === 'pen' && (k.d !== undefined || k.cuts !== undefined)) {
+        if (!validInkStyle(k)) return false;
+        if (k.d) o.d = 1;
+        if (k.cuts) o.cuts = k.cuts;
+      }
       if (['line', 'arrow', 'rect', 'ellipse', 'poly', 'shape'].includes(kind) && Number.isFinite(+k.a) && +k.a) o.a = num(k.a, -7, 7, 0); // поворот фигуры, радианы
       if (kind === 'pen' && Array.isArray(k.pr) && k.pr.length === pts.length / 2 && k.pr.every(v => typeof v === 'number' && v >= 0 && v <= 1)) o.pr = k.pr.map(v => Math.round(v * 100) / 100); // нажим пера
+      // Заменяем только исходные штрихи пера вместе с записью привязанного рисунка.
+      if (op.sectionIds !== undefined) {
+        const ids = op.sectionIds, ps = st[op.page];
+        if (!o.ink3 || !Array.isArray(ids) || ids.length !== o.ink3.at(-1).paths.length ||
+          ps?.[k.id]?.k !== 'solid' || new Set(ids).size !== ids.length ||
+          !ids.every(id => validId(id) && ps[id]?.k === 'pen')) return false;
+        for (const id of ids) delete ps[id];
+      }
       (st[op.page] = st[op.page] || {})[k.id] = o;
       return true;
     }
@@ -1220,7 +1283,95 @@ function recordQuality(x){
  qualityRows.push(y);qualityDirty=true;
  if(qualityRows.length>3100)trimQuality()
 }
+// Короткая сводка живёт независимо от кольцевого журнала. Во время звонка
+// сервер связывает случайные сеансы по факту одновременного участия.
+const reportSessions=new Map(),reportFile=path.join(DIR,'_callReports.json');
+const reportDays=loadJSON(reportFile,{}),reportID=v=>typeof v==='string'&&/^[a-f0-9]{16}$/.test(v);
+let reportDirty=false;
+// После перезапуска участники повторяют hello с тем же случайным сеансом.
+// Восстанавливаем только недавние незавершённые связи, без идентификатора доски.
+for(const [day,D] of Object.entries(reportDays))for(const [id,c] of Object.entries(D.calls||{})){
+ const group={id,day};
+ for(const x of Object.values(c.rows))if(!x.end&&x.at>Date.now()-3600000)
+  reportSessions.set(x.session,{group,seen:x.at})
+}
+function joinReport(r,op){
+ const key=op.qs;delete op.qs;
+ if(process.env.BOARD_QUALITY==='0')return;
+ if(!r.call.size||!r.reportGroup)r.reportGroup={id:crypto.randomBytes(8).toString('hex')};
+ if(!reportID(key))return;
+ const prev=reportSessions.get(key);
+ if(prev){
+  if(!r.call.size)r.reportGroup=prev.group;
+  if(prev.group!==r.reportGroup)return;
+  prev.seen=Date.now();return
+ }
+ if(reportSessions.size<20000)reportSessions.set(key,{group:r.reportGroup,seen:Date.now()})
+}
+function acceptReport(x){
+ const reg=reportSessions.get(x.session);
+ if(!reg||!reportID(x.peer)||!Number.isSafeInteger(x.seq)||x.seq<1||x.seq>100000||process.env.BOARD_QUALITY==='0')return;
+ const now=Date.now(),g=reg.group;
+ if(!g.day)g.day=dayKey(now);
+ const D=reportDays[g.day]||(reportDays[g.day]={calls:{},size:0});
+ if(!D.calls)return;
+ const key=x.session+x.peer,call=D.calls[g.id],prev=call?.rows[key];
+ if(prev&&(prev.seq>=x.seq||prev.end)||!prev&&D.size>=5000)return;
+ const item={seq:x.seq,at:now,session:x.session,peer:x.peer};
+ const choice=(k,options)=>item[k]=options.includes(x[k])?x[k]:null;
+ choice('end',['leave','peer','page']);
+ choice('browser',['Chrome','Safari','Edge','Firefox','Yandex','Other']);
+ choice('device',['iPad','iPhone','Android','Windows','Mac','Other']);
+ const metric=(k,max)=>item[k]=Number.isFinite(x[k])&&x[k]>=0&&x[k]<=max?Math.round(x[k]*10)/10:null;
+ for(const k of ['duration','connected','first','gap','wait','backTime'])metric(k,86400000);
+ for(const k of ['loss','concealed'])metric(k,100);
+ for(const k of ['jitter','rtt'])metric(k,60000);
+ for(const k of ['breaks','rejoins','failures','timeouts','restarts','stalls','poor','samples','requests','played','recovered','initial','lost','audio','remote','bursts','overlaps'])
+  item[k]=Number.isSafeInteger(x[k])&&x[k]>=0&&x[k]<=100000?x[k]:0;
+ if(item.duration==null)return;
+ if(!prev)D.size++;
+ const group=call||(D.calls[g.id]={at:now-item.duration,rows:{}});
+ group.rows[key]=item;reg.seen=now;reportDirty=true
+}
+function callTotals(calls){
+ const s={calls:0,ok:0,partial:0,failed:0,unknown:0,clean:0,streams:0,connected:0,firsts:0,first:0,breaks:0,rejoins:0,requests:0,played:0,recovered:0,gap:0,gaps:0};
+ for(const c of Object.values(calls)){
+  const a=Object.values(c.rows);
+  s.calls++;s.streams+=a.length;
+  const connected=a.filter(x=>x.connected!=null).length;
+  s.connected+=connected;
+  if(connected===a.length)s.ok++;
+  else if(connected)s.partial++;
+  else if(a.every(x=>x.end&&(x.timeouts||x.failures)))s.failed++;
+  else s.unknown++;
+  if(a.every(x=>x.end&&x.first!=null&&x.samples&&!x.poor&&!x.breaks&&!x.timeouts&&!x.failures&&!x.requests&&!x.stalls&&!x.gap&&!x.overlaps))s.clean++;
+  for(const x of a){
+   if(x.first!=null){s.firsts++;s.first+=x.first}
+   if(x.gap!=null){s.gaps++;s.gap+=x.gap}
+   for(const k of ['breaks','rejoins','requests','played','recovered'])s[k]+=x[k]
+  }
+ }
+ return s
+}
+function trimReports(){
+ const now=Date.now(),detail=dayKey(now-6*864e5),old=dayKey(now-29*864e5);
+ for(const [k,r] of reportSessions)if(now-r.seen>864e5)reportSessions.delete(k);
+ for(const [day,D] of Object.entries(reportDays)){
+  if(day<old){delete reportDays[day];reportDirty=true}
+  else if(day<detail&&D.calls){reportDays[day]={totals:callTotals(D.calls)};reportDirty=true}
+ }
+}
+function reportView(day){
+ trimReports();
+ const days=Object.entries(reportDays).map(([day,D])=>({day,...(D.totals||callTotals(D.calls))}));
+ const date=dayKey(),selected=typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&day<=date&&day>=dayKey(Date.now()-29*864e5)?day:date;
+ const items=Object.values(reportDays[selected]?.calls||{}).sort((a,b)=>b.at-a.at);
+ return {date,days,selected,total:items.length,items:items.slice(0,200).map(c=>({at:c.at,rows:Object.values(c.rows)}))}
+}
 function saveQuality(){
+ trimReports();
+ if(reportDirty)try{writeAtomic(reportFile,JSON.stringify(reportDays));reportDirty=false}catch{}
+
  trimQuality();
  if(qualityDirty)try{writeAtomic(qualityFile,JSON.stringify(qualityRows));qualityDirty=false}catch{}
 }
@@ -1254,6 +1405,7 @@ function callSummary(a) {
   return lines.join('\n');
 }
 function hmAdd(j) {
+  if(j.quality?.event==="summary")return acceptReport(j.quality);
   if(j.quality)return recordQuality(j.quality);
   if (j.callMetric !== undefined) return hmCall(j.callMetric,j.ms);
   const r = String(j.r || ''), k = j.k === 't' ? 't' : 's', d = String(j.d || '?').replace(/[^\w .\/-]/g, '').slice(0, 40);
@@ -2347,6 +2499,10 @@ function admin(req, res, u) {
   const isOwner = me.id === 'owner';
   statSeen(me.id); tSeen[me.id] = Date.now(); // кабинет открыт — раз в минуту он сам обращается к серверу
   if (req.method === 'GET' && u.pathname === '/api/admin/me') return json(res, who(me));
+  if(req.method==='GET'&&u.pathname==='/api/admin/call-reports'){
+    if(!isOwner){res.writeHead(403);return res.end()}
+    res.setHeader('Cache-Control','private, no-store');return json(res,reportView(u.searchParams.get('day')))
+  }
   if(req.method==='GET'&&u.pathname==='/api/admin/quality'){
     if(!isOwner){res.writeHead(403);return res.end()}
     trimQuality();res.setHeader('Cache-Control','private, no-store');return json(res,qualityRows.slice(-400).reverse())
@@ -2772,7 +2928,7 @@ http.createServer((req, res) => {
         changes.add(changeId);
         if (changes.size > 2048) changes.delete(changes.values().next().value);
       }
-      if (op.t === 'rtc') { if (op.kind === 'hello') r.call.add(op.from); if (op.kind === 'bye') r.call.delete(op.from); }
+      if (op.t === 'rtc') { if (op.kind === 'hello') {joinReport(r,op);r.call.add(op.from)} if (op.kind === 'bye') r.call.delete(op.from); }
       if (op.t === 'calc' && op.k !== 'req') r.calc = op.k === 'on';
       bcast(r, op); statOp(m[1], op);
       if (!['cursor', 'view', 'away', 'snow', 'rtc', 'au', 'calc', 'timer'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)

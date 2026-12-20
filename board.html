@@ -248,6 +248,16 @@ body.focus #main{padding:4px;gap:4px}
 #solidbar[hidden]{display:none}
 #solidbar{width:max-content;max-width:calc(100% - 8px);flex-wrap:wrap;box-sizing:border-box}
 #shint{white-space:normal}
+#solidbar:not(.building) [data-build],#solidbar.building button:not([data-build]):not(#sbuild){display:none}
+#solidbar.building{width:394px}
+#solidbar.building #shint{flex-basis:100%}
+#solidbar.building button{min-height:30px}
+#solidbar.building #sbuild{order:1}
+#solidbar.inking button:not(#sectionDash),#solidbar:not(.inking) #sectionDash{display:none}
+#solidbar #sectionDash{min-height:32px;padding:4px 10px}
+#sectionDash::before{content:"";display:inline-block;width:25px;border-top:2px dashed currentColor;vertical-align:middle;margin-right:6px}
+#solidbar.inking #shint{max-width:380px}
+#boxChoice{max-width:510px;max-height:90vh;overflow:auto;box-sizing:border-box}
 #vlabels{max-height:48vh;overflow:auto}
 #vlabels label{display:grid;grid-template-columns:2em minmax(0,1fr);align-items:center}
 #vlabels input{width:100%;min-width:0}
@@ -401,9 +411,14 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
  </div>
  <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden>
   <span id="shint">Тяните внутри фигуры — вращать</span>
+  <button id="sectionDash" aria-pressed="false" title="Рисовать пером пунктирные штрихи на фигуре">Пунктир</button>
   <button id="supright" title="Поставить параллелепипед длинным ребром вертикально">На торец</button>
   <button id="sletters" title="Показать или скрыть подписи вершин">A B C</button>
   <button id="slabels" title="Изменить обозначения вершин">Подписи…</button>
+  <button id="sbuild" title="Поставить точки и соединить их вручную">Построение на фигуре</button>
+  <button data-build="edge">Точка на ребре</button>
+  <button data-build="face" title="Только на видимой грани">Точка на грани</button>
+  <button data-build="line" title="Соединить две поставленные точки">Отрезок</button>
   <button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button>
   <button id="sreset" title="Вернуть исходный вид">↺ Вид</button>
  </div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><select id="callNr" aria-label="Шумоподавление моего микрофона" aria-describedby="nrstatus"></select><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать объекты без изменения размера (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
@@ -426,6 +441,7 @@ const ME=/^[\w-]{22}$/.test(tag||'')?tag:''; // метку группы пров
 const linkedPage=()=>location.hash.match(/^#p=([\w-]+)$/)?.[1];
 addEventListener('hashchange',()=>{const hp=linkedPage();if(hp&&pages.some(p=>p.id===hp))openPage(hp)});
 let pages=[],folders=[],strokes={},images={},page=null,live={},color='#1a1a1a',cur=null,lastEmit=0,mine=[],redo=[];
+let sectionPen=null;
 let cw=1,ch=1,dpr=1,view={x:0,y:0,s:1},gest=null,pan=null,space=false,holdT=0,holdA=null,holdAt=0,lastP=[0,0],editImg=null,editStroke=null,jump=null,fingerPan=false;
 let ovRaf=0,rectO=null,lastAct=0,rectC=null,rq=0,pendErase=[],pendPage=null,eraseT=0,peersTxt='',msel=null; // msel — выделение рамкой: {ids,imgs,box}
 const PEN_KEEP=10*60e3; // стилус писал меньше 10 мин назад — палец только листает; дольше (стилус сел, его убрали) — палец снова пишет
@@ -629,7 +645,7 @@ addEventListener('online',()=>flushQ());
 addEventListener('beforeunload',e=>{if(outQ.some(q=>!q.saved)){e.preventDefault();e.returnValue=''}});
 function reapplyQ(){ // доска заново загрузилась с сервера — наши ещё не отправленные изменения кладём поверх, чтобы они не пропали с экрана
  outQ.forEach(q=>{const o=JSON.parse(q.b),P=o.page,ps=()=>(strokes[P]=strokes[P]||{}),is=()=>(images[P]=images[P]||{});
-  if(o.t==='stroke'&&o.stroke)ps()[o.stroke.id]=o.stroke;
+  if(o.t==='stroke'&&o.stroke){ps()[o.stroke.id]=o.stroke;if(o.sectionIds)for(const id of o.sectionIds)delete ps()[id]}
   else if(o.t==='strokeset'&&ps()[o.id]){const sk=ps()[o.id];sk.pts=o.pts;if(o.a!==undefined){if(+o.a)sk.a=+o.a;else delete sk.a}inval(sk)}
   else if(o.t==='image'&&o.img){const g=Object.assign({},o.img);delete g.id;is()[o.img.id]=g}
   else if(o.t==='imgset'&&is()[o.id])Object.assign(is()[o.id],{x:o.x,y:o.y,w:o.w,h:o.h});
@@ -1026,7 +1042,7 @@ function drawStroke0(s){
  }
  if(k==='note'){drawNote(s);return}
  if(k==='axes'){if(s.s)drawAxes(s,col);return}
- if(k==='pen'){drawPen(s,col);return}
+ if(k==='pen'){if(s.d||s.cuts)drawSectionDraft(s,col);else drawPen(s,col);return}
  ctx.strokeStyle=col;ctx.lineWidth=s.w;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
  if(k==='poly'){ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.closePath()}
  else if(p.length>=4){
@@ -1558,7 +1574,7 @@ function redraw(lo){ // lo===true — изменились только черн
    if(inkC.hl){hctx.save();hctx.setTransform(1,0,0,1,0,0);hctx.drawImage(inkC.hlc,0,0);hctx.restore();hlUsed=true}
    drawCarry();
   }else{
-   for(const id of ids){if(ps[id].k==='text'||(!ordered&&carry&&carry[id]))continue;const sk=ps[id],B=bbox(sk);if(B[2]<vx0||B[0]>vx1||B[3]<vy0||B[1]>vy1)continue;drawStroke(sk)} // за экраном не рисуем
+   for(const id of ids){if(ps[id].k==='text'||(!ordered&&carry&&carry[id]))continue;const sk=ps[id],B=bbox(sk);if(!sk.ink3&&(B[2]<vx0||B[0]>vx1||B[3]<vy0||B[1]>vy1))continue;drawStroke(sk)} // следы сечения могут выходить за габариты тела
    if(!moving()){ // запоминаем готовые записи картинкой (пока доску двигают, это бесполезно — вид меняется каждый кадр)
     const mk=w=>{const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;return c};
     inkC=inkC&&inkC.ink.width===cv.width&&inkC.ink.height===cv.height?inkC:{ink:mk(),hlc:mk()};
@@ -1892,6 +1908,7 @@ function onOp(o,received){
   cursors[o.from]={x,y,dx:jump?x:old.dx,dy:jump?y:old.dy,page:o.page,label:String(o.label||'Участник'),color:/^#[0-9a-f]{6}$/i.test(o.color)?o.color:'#0e9f8e',t:Date.now()};curAnim()}return}
  if(o.t==='live'){if(o.from!==me)onLive(o);return}
  if(o.t==='stroke'){const P=(strokes[o.page]=strokes[o.page]||{}),old=P[o.stroke.id],L=live[o.from];
+  if(o.sectionIds)for(const id of o.sectionIds)delete P[id];
   P[o.stroke.id]=o.stroke;inval(o.stroke);delete live[o.from];doneIds.add(o.stroke.id);
   if(o.page===page&&!old&&inkAdd(o.stroke)){if(L&&ovLive(L))drawOverlay();return}if(inkC)inkC.key=null; // чужая готовая линия — дорисовываем поверх (на iPad без «подтормаживания» своей линии)
  }
@@ -2160,7 +2177,7 @@ function lineVertices(){
   if(sk.k==='line'||sk.k==='arrow'||sk.k==='poly')pts=sk.pts;
   else if(sk.k==='rect')pts=[x,y,a,y,a,b,x,b];
   else if(sk.k==='shape'&&['tri','rtri','square','para','trap','rhomb','hex'].includes(sk.s))pts=shapeGeo(sk)[0].p;
-  else if(sk.k==='solid'&&['cube','box','prism','pyr','tetra'].includes(solidJ(sk).t)){
+  else if(sk.k==='solid'&&['cube','box','prism','pyr','hexpyr','tetra'].includes(solidJ(sk).t)){
    for(const p of solidProjection(sk,solidJ(sk)).P)out.push(p.slice(0,2));
    continue
   }else continue;
@@ -2316,9 +2333,31 @@ function adjust(p){ // после привязки фигуру можно тя�
  rd();const t=Date.now();
  if(t-lastEmit>80){lastEmit=t;send({t:'live',page:page,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts,a:cur.a})}
 }
+// Проверяем исходный штрих до trimEnds: у 6 и 9 сама петля может идеально подходить.
+function penEllipseFits(flat,box){
+ const [x,y,a,b]=box,rx=(a-x)/2,ry=(b-y)/2,cx=x+rx,cy=y+ry;
+ // Небольшой вертикальный овал трудно отличить от рукописного нуля.
+ if(ry*2*view.s<=96&&rx<.8*ry)return false;
+ const end=flat.length-2;
+ if(Math.hypot((flat[end]-flat[0])/rx,(flat[end+1]-flat[1])/ry)>.38)return false;
+ let prev=0,turn=0,travel=0;
+ for(let i=0;i<flat.length;i+=2){
+  const u=(flat[i]-cx)/rx,v=(flat[i+1]-cy)/ry;
+  if(Math.abs(Math.hypot(u,v)-1)>.28)return false;
+  const angle=Math.atan2(v,u);
+  if(i){
+   const delta=Math.atan2(Math.sin(angle-prev),Math.cos(angle-prev));
+   turn+=delta;travel+=Math.abs(delta)
+  }
+  prev=angle
+ }
+ // Один полный обход без заметного возврата вдоль петли.
+ return Math.abs(Math.abs(turn)-2*Math.PI)<.4&&travel-Math.abs(turn)<.6
+}
 function snapNow(){
- if(!cur||cur.k!=='pen'||cur.erasing||cur.mv||cur.mvs)return;
+ if(!cur||cur.k!=='pen'||cur.boxes?.some(sk=>inkTouches(sk,cur.pts))||cur.erasing||cur.mv||cur.mvs)return;
  const tp=trimEnds(cur.pts),r=recognize(tp)||recognizeLoose(tp);if(!r)return;
+ if(r.k==='ellipse'&&!penEllipseFits(cur.pts,r.pts))return;
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
  cur.base={k:cur.k,pts:q.slice(),p:bp,a:cur.a};redraw();
@@ -2352,6 +2391,7 @@ function hit(sk,x,y,rad,forMove){
  if(sk.k==='note'&&sk.s)return inBox(noteBox(sk),x,y);
  if(sk.k==='axes'&&sk.s&&forMove)return inBox(axesBox(sk),x,y);
  if(sk.k==='solid')return inBox(bbox(sk),x,y);
+ if(sk.k==='pen'&&sk.cuts)return inkPieces(sk).some(p=>near(p.pts,x,y,rad));
  if(sk.k==='shape'&&sk.s)return forMove&&!roundOutline(sk)?inBox(B,x,y):shapeGeo(sk).some(g=>near(rotFlat(g.p,sk),x,y,rad));
  return near(smp(sk),x,y,rad);
 }
@@ -2381,13 +2421,13 @@ function eraseAt(x,y){
  const ps=strokes[page]||{},rad=erR();let any=false;
  // Скрытый под карточкой ответ нельзя удалить вместе с ней.
  for(const id in ps)if(ps[id].k==='card'&&inBox(bbox(ps[id]),x,y))return;
- for(const id in ps)if(!['ers','text','card'].includes(ps[id].k)&&hit(ps[id],x,y,rad+(ps[id].k!=='hl'&&ps[id].w<60?ps[id].w/2:0),false)){if(cur&&cur.gone)cur.gone.push({id:id,stroke:ps[id]});delete ps[id];pendPage=page;pendErase.push(id);any=true} // стёртое запоминаем для ⌘Z
+ for(const id in ps)if(!['ers','text','card'].includes(ps[id].k)&&!sectionBox(ps[id])&&!sectionPen?.targets.has(id)&&hit(ps[id],x,y,rad+(ps[id].k!=='hl'&&ps[id].w<60?ps[id].w/2:0),false)){if(cur&&cur.gone)cur.gone.push({id:id,stroke:ps[id]});delete ps[id];pendPage=page;pendErase.push(id);any=true} // стёртое запоминаем для ⌘Z
  // картинки и задачи ластик не трогает — их удаляют кнопкой 🗑 (инструмент «Двигать» → клик по картинке)
  if(any){rd();if(!eraseT)eraseT=setTimeout(flushErase,70)}
 }
 function imgAt(x,y){const ims=images[page]||{};let f=null;
  for(const id in ims){const g=ims[id];if(x>=g.x&&x<=g.x+g.w&&y>=g.y&&y<=g.y+g.h&&(!f||(g.z||0)>=(ims[f].z||0)))f=id}return f}
-const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr)r.pr=o.pr;if(o.a)r.a=o.a;return r};
+const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr)r.pr=o.pr;if(o.a)r.a=o.a;if(o.ink3)r.ink3=o.ink3;if(o.cuts)r.cuts=o.cuts;return r};
 function addObj(o){ // добавить свой объект на доску (штрих, текст, оси)
  (strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});redraw();
 }
@@ -2532,6 +2572,11 @@ cv.addEventListener('pointerdown',e=>{
  const vertices=t==='line'?lineVertices():null;
  const vertex=vertices&&lineVertex(vertices,p);
  if(vertex&&editStroke){editStroke=null;redraw()}
+ const boxes=sectionTool(t)?sectionBoxes():null;
+ const probe=isEr(t)&&boxes.length?startInkErase(boxes,t==='er'):null;
+ if(probe&&eraseInkTo(probe,p)){
+  cur={sectionErase:probe};return
+ }
  if(editStroke){ // сразу после создания фигуры/оси: можно перенести, клик в стороне — выход
   const sk=(strokes[page]||{})[editStroke];
   if(!sk||t==='er'||t==='ers'){editStroke=null;redraw()}
@@ -2540,9 +2585,12 @@ cv.addEventListener('pointerdown',e=>{
    if(sk.k==='solid'&&inBox(bb,p[0],p[1])){
     const cross=solidMoveAt(sk,p);
     if(!cross&&secMode&&secPick(sk,p))return;
-    if(cross||!insideSolid(sk,p)){cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};return}
-    const j=solidJ(sk);cur={orbit:editStroke,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0};
-    if(j.t==='sphere'&&j.equator===1)cur.fixedPitch=newSolid('sphere').p;
+    if(cross||!insideSolid(sk,p))cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};
+    else{
+     const j=solidJ(sk);cur={orbit:editStroke,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0};
+     if(j.t==='sphere'&&j.equator===1)cur.fixedPitch=newSolid('sphere').p;
+    }
+    if(!cross&&building(sk))cur.buildTap={p,x:e.clientX,y:e.clientY};
     return}
    if(sk.k==='axes'&&sk.s&&Math.abs(p[0]-bb[2])<16/view.s&&Math.abs(p[1]-bb[3])<16/view.s){const c=axesCfg(sk);cur={axres:editStroke,tl:[c.ox+(c.xa-.9)*c.u,c.oy-(c.yb+1.2)*c.u],c:c};return}
    if(onRotHandle(sk,p)){const c=rawC(sk);cur={rot:editStroke,c:c,a0:sk.a||0,st:Math.atan2(p[1]-c[1],p[0]-c[0])};return}
@@ -2564,7 +2612,7 @@ cv.addEventListener('pointerdown',e=>{
    editImg=null;redraw();
   }
  }
- if(t==='er'){cur={erasing:1,gone:[],le:p};eraseAt(p[0],p[1]);return}
+ if(t==='er'){cur={erasing:1,gone:[],le:p,inkProbe:probe};eraseAt(p[0],p[1]);return}
  if(t==='text'){const id=strokeAt(p[0],p[1],true,true);openText(id?strokes[page][id].pts[0]:p[0],id?strokes[page][id].pts[1]:p[1],id);return}
  if(t==='mv'){ // двигать: внутри выделенной области — тащим всё сразу; потом фигуры/линии/текст, картинки; пустое место — рамка выделения
   if(msel&&!mvBtn){
@@ -2575,7 +2623,11 @@ cv.addEventListener('pointerdown',e=>{
   const hh=handleAt(p[0],p[1]);
   if(hh){const g2=images[page][hh.id];cur={mv:hh.id,size:hh.type==='size',c:hh.c,dx:p[0]-g2.x,dy:p[1]-g2.y,r:g2.h/g2.w,ax:hh.c&&hh.c[1]==='e'?g2.x:g2.x+g2.w,ay:hh.c&&hh.c[0]==='s'?g2.y:g2.y+g2.h};if(hh.id!==editImg){editImg=hh.id;editStroke=null;redraw()}return}
   const sid=strokeAt(p[0],p[1],true);
-  if(sid){const sk=strokes[page][sid];editImg=null;editStroke=sid;cur={mvs:sid,sx:p[0],sy:p[1],orig:sk.pts.slice()};redraw();return}
+  if(sid){const sk=strokes[page][sid];editImg=null;editStroke=sid;
+   if(sectionBox(sk)&&insideSolid(sk,p)&&!mvBtn){
+    const j=solidJ(sk);cur={orbit:sid,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0}
+   }else cur={mvs:sid,sx:p[0],sy:p[1],orig:sk.pts.slice()};
+   redraw();return}
   const iid=imgAt(p[0],p[1]);
   if(iid){const g=images[page][iid];editStroke=null;if(editImg===iid&&!g.anim&&imgDbl(iid,e)){cropStart();return}imgDbl(iid,e);editImg=iid;cur={mv:iid,size:false,dx:p[0]-g.x,dy:p[1]-g.y,r:g.h/g.w};redraw();return}
   if(mvBtn){editImg=null;editStroke=null;redraw();return} // нижняя кнопка стилуса — только хватать картинки и фигуры, рамку выделения не рисуем
@@ -2590,6 +2642,12 @@ cv.addEventListener('pointerdown',e=>{
     :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify(newSolid(t.slice(3))),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
  if(vertices){cur.vertices=vertices;if(vertex)cur.pts=[...vertex,...vertex]}
+ if(probe)cur.inkProbe=probe;
+ if(boxes?.length&&(t==='pen'||t==='dline')){
+  cur.boxes=boxes;
+  if(cur.sm)cur.edgeTrace=p.slice();
+  if(sectionPen?.dashed&&t==='pen'&&boxes.some(sk=>sectionHit(sk,p,10))){cur.d=1;cur.nofast=1}
+ }
  if(wasEd&&!editStroke&&!editImg)cur.exitTap=1; // если это просто касание (без линии) — оно только снимает выделение, точку не ставим
  if(lastTap&&(cur.k==='pen'||cur.k==='hl'))lastTap.dot=cur.id;
  if(cur.k==='pen'&&pfOk()&&canvasCurrent()){pf={key:pfKey(),n:0,vis:drawn.vis};drawOverlay();return} // касание пером: доска уже нарисована — не перерисовываем её целиком (при приближении это и «заедало»)
@@ -2608,11 +2666,11 @@ cv.addEventListener('pointermove',e=>{
  if(pan&&pan.id===e.pointerId){view.x=pan.vx-(e.clientX-pan.x)/view.s;view.y=pan.vy-(e.clientY-pan.y)/view.s;viewMoved();userView();return}
  if(cur&&curPid!==null&&e.pointerId!==curPid)return; // чужое касание (ладонь) не дорисовывает линию
  if(cur&&e.pointerId===curPid){curTr+=Math.hypot(e.clientX-curX,e.clientY-curY);curX=e.clientX;curY=e.clientY}
- if(!cur&&editStroke&&e.pointerType!=='touch'&&!space){
+ if(!cur&&editStroke&&!sectionTarget()&&e.pointerType!=='touch'&&!space){
   const q=pos(e),sk=(strokes[page]||{})[editStroke];
   const axc=sk&&sk.k==='axes'&&sk.s&&(()=>{const b=strokeBox(sk);return Math.abs(q[0]-b[2])<16/view.s&&Math.abs(q[1]-b[3])<16/view.s})();
   const rq=sk&&rszAt(sk,q);
-  if(sk?.k==='solid'&&!rq&&inBox(strokeBox(sk),...q))cv.style.cursor=solidMoveAt(sk,q)||!insideSolid(sk,q)?'move':'grab';
+  if(sk?.k==='solid'&&!rq&&inBox(strokeBox(sk),...q))cv.style.cursor=solidMoveAt(sk,q)?'move':building(sk)?'crosshair':!insideSolid(sk,q)?'move':'grab';
   else if(sk)cv.style.cursor=rq?.cursor||(rq?(rq==='nw'||rq==='se'?'nwse-resize':'nesw-resize'):axc?'nwse-resize':onRotHandle(sk,q)?'grab':inBox(strokeBox(sk),q[0],q[1])?'move':(S.ring&&ringTools.includes(tool())?ringCur():'crosshair'));
  }
  if(!cur&&!pan&&!msel&&!editImg&&!editStroke&&e.pointerType!=='touch'&&/move|resize|^grab$/.test(cv.style.cursor))setCursor(); // вышли из правки картинки/фигуры — курсор «перенести» больше не нужен (раньше оставался со стрелками)
@@ -2624,10 +2682,19 @@ cv.addEventListener('pointermove',e=>{
   cv.style.cursor=h2?(h2.c==='nw'||h2.c==='se'?'nwse-resize':'nesw-resize'):(ins?'grab':tool()==='mv'?'default':S.ring&&ringTools.includes(tool())?ringCur():'crosshair');
  }
  if(!cur)return;
+ if(cur.buildTap){
+  if(Math.hypot(e.clientX-cur.buildTap.x,e.clientY-cur.buildTap.y)<5)return;
+  if(buildMode)buildMode.message='';
+  delete cur.buildTap
+ }
  if(cur.sweep!==undefined){smRoll(cur,pos(e));return}
  if(cur.smv){smDrag(cur,pos(e));return}
  if(cur.snapped){adjust(pos(e));return}
  const evs=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!evs.length)evs.push(e);
+ if(cur.inkProbe||cur.sectionErase){
+  for(const v of evs)probeInkErase(cur,pos(v));
+  if(cur.sectionErase)return
+ }
  if(cur.erasing){evs.forEach(v=>{const p=pos(v),l=cur.le; // кружок маленький — между точками мыши проверяем промежуток, чтобы не перескочить линию
   if(l){const d=Math.hypot(p[0]-l[0],p[1]-l[1]),k=Math.min(40,Math.floor(d/(erR()*1.5)));for(let i=1;i<=k;i++)eraseAt(l[0]+(p[0]-l[0])*i/(k+1),l[1]+(p[1]-l[1])*i/(k+1))}
   eraseAt(p[0],p[1]);cur.le=p});return}
@@ -2692,6 +2759,7 @@ cv.addEventListener('pointermove',e=>{
   cur.sb=null;
   const min=(cur.sm?2:1.5)/view.s;
   evs.forEach(v=>{let p=pos(v);const n=cur.pts.length;
+   if(cur.edgeTrace&&cur.edgeTrace.length<19000)cur.edgeTrace.push(p[0],p[1]);
    if(cur.sm){cur.ex+=(p[0]-cur.ex)*.4;cur.ey+=(p[1]-cur.ey)*.4;p=[r2(cur.ex),r2(cur.ey)]} // мышь шагает по пикселю — сглаживаем «лесенку»
    if(n<19000&&Math.hypot(p[0]-cur.pts[n-2],p[1]-cur.pts[n-1])>=min){cur.pts.push(p[0],p[1]);if(cur.pr)cur.pr.push(pn(v))}});
  }else{const p=cur.vertices?lineEnd(cur,pos(e,true)):pos(e);let x=p[0],y=p[1];const R=(cur.k==='shape'&&RATIO[cur.s])||(cur.k==='solid'?1:0);
@@ -2715,8 +2783,16 @@ function end(e){
  // iPad сам перехватывает долгое нажатие стилусом (~0,5 с) и обрывает линию (pointercancel) — как раз когда держат перо ради ровной фигуры.
  // Перо уже стояло на месте 0,25 с — значит, фигуру и хотели: выпрямляем, а не бросаем линию как есть
  if(e.type==='pointercancel'&&cur&&cur.k==='pen'&&!cur.snapped&&S.snap&&holdA&&performance.now()-holdAt>=250)snapNow();
- clearTimeout(holdT);if(!cur)return;const s=cur;cur=null;curPid=null;if(s._eb)edDone(s._eb,s._ep);if(s.erasing){flushErase();if(s.gone&&s.gone.length){mine.push({page:page,dels:s.gone});redo=[]}return}
+ clearTimeout(holdT);if(!cur)return;const s=cur;cur=null;curPid=null;if(s._eb)edDone(s._eb,s._ep);
+ if(e.type==='pointerup'&&(s.inkProbe||s.sectionErase))probeInkErase(s,pos(e));
+ if(s.erasing){flushErase();if(s.gone&&s.gone.length){mine.push({page:page,dels:s.gone});redo=[]}if(!s.sectionErase)return}
  if(s.crop){redraw();return}
+ if(s.sectionErase){finishInkErase(s.sectionErase);return}
+ if(s.buildTap){
+  const sk=selectedSolid();
+  if(e.type==='pointerup'&&sk&&building(sk)&&sk.id===(s.orbit||s.mvs))buildPick(sk,s.buildTap.p,e.pointerType==='touch');
+  return
+ }
  if(s.lnk){if(performance.now()-s.t0<700&&Math.hypot(e.clientX-s.cx,e.clientY-s.cy)<12)linkOpen(s.lnk);return}
  if(s.mvs){const sk=(strokes[page]||{})[s.mvs];if(sk)send({t:'strokeset',page:page,id:s.mvs,pts:sk.pts});return}
  if(s.mq){const q=s.mq;if((Math.abs(q[2]-q[0])+Math.abs(q[3]-q[1]))*view.s<8&&!lassoPoly(s))msel=null;else mselPick(q,lassoPoly(s));redraw();return}
@@ -2753,7 +2829,9 @@ function end(e){
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
  const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
- if(!s.snapped&&(canRot(o)||o.k==='solid'))editStroke=s.id; // новую фигуру сразу можно двигать и вращать; выпрямленную от руки — нет: пишем дальше без «Готово»
+ if(s.boxes&&(o.k==='pen'||o.k==='line'&&o.d))rememberSectionStroke(s,o);
+ if(sectionBox(o))editStroke=null;
+ else if(!s.snapped&&(canRot(o)||o.k==='solid'))editStroke=s.id;
  // отрыв пера: вся линия, кроме кончика, уже на холсте — дорисовываем кончик вместо полной перерисовки доски
  const fk=page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.height+'|'+dark+'|'+s.id;
  if(o.k==='pen'&&!s.snapped&&!s.nofast&&pf&&pf.key===fk&&canvasCurrent()&&!msel&&!liveMain()){
@@ -2826,6 +2904,7 @@ document.addEventListener('keydown',e=>{
  if((e.metaKey||e.ctrlKey)&&e.code==='KeyV'&&!viewOnly&&a!==pcatch){pcatch.focus({preventScroll:true});setTimeout(()=>{pcatch.textContent='';if(document.activeElement===pcatch)pcatch.blur()},300);return}
  if(e.code==='Space'&&!(tg==='SELECT'||tg==='BUTTON')){space=true;setCursor();e.preventDefault();return}
  if(cropM&&(e.key==='Enter'||e.key==='Escape')&&tg!=='SELECT'){e.preventDefault();if(e.key==='Enter')cropApply();else cropCancel();return}
+ if(sectionTarget()&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();setTool('mv');return}
  if((editImg||editStroke||msel)&&(e.key==='Enter'||e.key==='Escape')&&tg!=='SELECT'){editImg=null;editStroke=null;msel=null;redraw();e.preventDefault();return}
  if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key==='0'){fit();return}
  const plain=!e.metaKey&&!e.ctrlKey&&!e.altKey&&tg!=='SELECT'&&!viewOnly; // быстрые клавиши (работают в любой раскладке)
@@ -3886,7 +3965,7 @@ async function callDevices(){
  if(input.value!==S.mic&&await micSwitch(input.value)){S.mic=input.value;saveS();micList()}
 }
 const myLabel=()=>isTeacher?'Преподаватель':(myName||'Ученик');
-const sig=(to,kind,data)=>send({t:'rtc',kind:kind,to:to,data:data});
+const sig=(to,kind,data)=>send({t:'rtc',kind:kind,to:to,data:data,qs:kind==='hello'?call.session:undefined});
 function callUI(){
  if(isTeacher)try{parent.postMessage({t:'callstate',on:call.on},location.origin)}catch(e){} // кабинет преподавателя знает, где идёт звонок
  const b=$('callb'),n=call.others.size;
@@ -3942,7 +4021,7 @@ function tile(id,label,stream,me){
  if(!t){t=document.createElement('div');t.id='tile-'+id;t.className='tile'+(me?' me':'');
   const v=document.createElement('video');v.autoplay=true;v.playsInline=true;v.muted=true;
   const nm=document.createElement('span');nm.className='nm';const av=document.createElement('div');av.className='av';const mu=document.createElement('span');mu.className='mu';mu.textContent='🔇';mu.title='Микрофон выключен';mu.hidden=true;t.append(av,v,nm,mu); // без камеры — кружок с первой буквой имени
-  if(!me){const a=document.createElement('audio');a.autoplay=true;t.appendChild(a);setCallSink(a,S.speaker).catch(()=>{});volUI(t,label)}
+  if(!me){const a=document.createElement('audio');a.autoplay=true;a.addEventListener('playing',()=>reportRoute(id,outputRoute(id)));t.appendChild(a);setCallSink(a,S.speaker).catch(()=>{});volUI(t,label)}
   $('tiles').appendChild(t)}
  t.querySelector('.nm').textContent=label;t.querySelector('.av').textContent=(String(label).trim()[0]||'?');
  const st=me?{mic:call.mic}:(call.st&&call.st[id])||{};t.querySelector('.mu').hidden=st.mic!==false;
@@ -3976,7 +4055,8 @@ function volOff(t){if(t._g){try{t._src.disconnect();t._g.disconnect()}catch(e){}
 function volApply(t){
  const a=t.querySelector('audio');if(!a)return;
  // пока голос этого собеседника идёт через доску, его звук из звонка молчит: иначе слышно два голоса с разной задержкой — как эхо
- if(AU.on.has(t.id.slice(5))){volOff(t);a.muted=true;return}
+ const backup=AU.play[t.id.slice(5)];
+ if(backup?.playing){backup.gain.gain.value=(t._vol??100)/100;volOff(t);a.muted=true;return}
  const v=(t._vol==null?100:t._vol)/100;
  const st=a.srcObject,tr=st&&st.getAudioTracks()[0];
  const AC=window.AudioContext||window.webkitAudioContext;
@@ -4003,22 +4083,106 @@ function outputRoute(id){
  const primary=track?.readyState==='live'&&!track.muted&&track.enabled&&
   ((!el.paused&&!el.muted&&el.volume>0)||(tile._g?.gain.value>0&&call.ac?.state==='running'));
  const t=AU.ctx?.currentTime;
- const backup=AU.ctx?.state==='running'&&[...(AU.play[id]?.sources||[])].some(s=>s.startAt<=t&&t<s.endAt&&s.audible);
+ const queue=AU.play[id];
+ const backup=AU.ctx?.state==='running'&&queue?.gain.gain.value>0&&[...queue.sources].some(s=>s.startAt<=t&&t<s.endAt);
  return primary?(backup?'both':'main'):backup?'backup':'none'
+}
+// Одна накопительная запись на направление. Пересоздание RTCPeerConnection
+// не сбрасывает счётчики. Только категории, без строки User-Agent.
+function reportStart(id){
+ if(!call.on||!call.logPeers)return;
+ const q=call.logPeers.get(id);
+ if(q?.report&&!q.report.end)return;
+ const ua=navigator.userAgent;
+ const device=/iPad/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1?'iPad':
+  /iPhone/.test(ua)?'iPhone':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'Mac':'Other';
+ const browser=/YaBrowser/.test(ua)?'Yandex':/Edg/.test(ua)?'Edge':/Firefox|FxiOS/.test(ua)?'Firefox':
+  /Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other';
+ const now=performance.now();
+ call.logPeers.set(id,{key:qualityId(),last:new Map(),start:now,sent:now,report:{device,browser,seq:0}});
+}
+function reportSend(q,end){
+ if(!q?.report||q.report.end)return;
+ const r=q.report,now=performance.now();
+ r.seq++;q.sent=now;r.duration=Math.round(now-q.start);
+ if(end)r.end=end;
+ qualitySend({event:'summary',session:call.session,peer:q.key,...r})
+}
+call.finishReport=id=>reportSend(call.logPeers?.get(id),'peer');
+function reportAll(end){
+ if(call.on)for(const q of call.logPeers.values())reportSend(q,end)
+}
+function reportRoute(id,route,tick=false){
+ const q=call.logPeers?.get(id),r=q?.report;
+ if(!r||r.end)return;
+ const now=performance.now(),dt=now-q.check;
+ const backup=route==='backup'||route==='both';
+ const output=backup||route==='main';
+ if(output&&call.st?.[id]?.mic!==false)r.first??=Math.round(now-q.start);
+ if(backup){
+  r.connected??=Math.round(now-q.start);
+  if(q.request!=null&&!q.playing){
+   q.playing=true;r.played=(r.played||0)+1;
+   r.wait=(r.wait||0)+Math.round(now-q.request)
+  }
+ }
+ if(!tick)return;
+ // Не засчитываем тишину в речи, отключённый микрофон, фон или зависание таймера.
+ const tile=document.getElementById('tile-'+id);
+ const valid=!document.hidden&&call.st?.[id]?.mic===true&&r.first!=null&&tile&&tile._vol!==0;
+ const down=valid&&!output;
+ if(valid&&q.valid&&dt>0&&dt<3500){
+  r.gap??=0;
+  if(down&&q.down)r.gap+=Math.round(dt);
+  if(backup&&q.back)r.backTime=(r.backTime||0)+Math.round(dt)
+ }
+ q.down=down;q.check=now;q.valid=valid;q.back=backup;
+ if(!r.seq||now-q.sent>=60000)reportSend(q)
+}
+function reportEvent(id,q,event,metrics,channel){
+ const r=q.report;if(!r||r.end)return;
+ const now=performance.now(),inc=k=>r[k]=(r[k]||0)+1;
+ if(event==='sample'||event==='poor'){
+  inc('samples');if(event==='poor')inc('poor');
+  for(const k of ['loss','concealed','rtt','jitter'])if(Number.isFinite(metrics?.[k]))r[k]=Math.max(r[k]??0,metrics[k])
+ }
+ if(event==='connected'||event==='reconnected'){
+  r.connected??=Math.round(now-q.start);
+  if(q.broken){inc('rejoins');q.broken=false}
+ }
+ if(event==='failed'||event==='disconnected'){
+  if(event==='failed')inc('failures');
+  if(r.connected!=null&&!q.broken){inc('breaks');q.broken=true}
+ }
+ if(event==='timeout')inc('timeouts');
+ if(event==='stall')inc('stalls');
+ if(event==='overlap')inc('overlaps');
+ if(event==='restart')inc('restarts');
+ if(['initial','lost','audio','peer-request'].includes(event)){
+  inc('requests');q.request=now;q.playing=false;
+  inc(event==='peer-request'?'remote':event==='audio'&&call.peers.get(id)?.bursts>=2?'bursts':event)
+ }
+ if(event==='resumed'||event==='ended'){
+  if(event==='resumed'&&q.playing)inc('recovered');
+  q.request=null;q.playing=false
+ }
+ reportRoute(id,channel)
 }
 function qualityEvent(id,event,metrics){
  if(!call.session||!call.on)return;
  let q=call.logPeers.get(id);
  if(!q){q={key:qualityId(),last:new Map()};call.logPeers.set(id,q)}
  const now=Date.now(),channel=outputRoute(id);
+ reportEvent(id,q,event,metrics,channel);
  if(metrics&&event!=='stall')q.sample=metrics;
  if(now-(q.last.get(event)||0)<(event==='poor'||event==='sample'?30000:2000))return;
  q.last.set(event,now);
  qualitySend({event,session:call.session,peer:q.key,channel,...q.sample,...metrics})
 }
-call.quality=qualityEvent;
+call.quality=qualityEvent;call.reportBackup=id=>reportRoute(id,'backup');
 function watchRoute(id){
  const route=outputRoute(id),p=call.peers.get(id);
+ reportRoute(id,route,true);
  if(!p||route===p.route)return;
  p.route=route;
  if(route==='both'){qualityEvent(id,'overlap');auVol(id)}
@@ -4120,6 +4284,7 @@ function peer(id,round='',waitForOffer=false){
  const pol=localStorage.getItem('call-relay')==='1'?'relay':'all'; // для проверки ретранслятора
  const pc=new RTCPeerConnection({iceServers:call.ice||[],iceTransportPolicy:pol});
  const p={id,round,waitForOffer,pending:new Map(),seen:new Set(),acks:new Set(),t0:Date.now(),pc:pc,polite:me>id,making:false,ignore:false,iceBeforeDescription:[],stream:new MediaStream()};
+ reportStart(id);
  if(isTeacher&&!call.firstPeerAt){call.firstPeerAt=p.t0;callMetric('attempt')}
  call.peers.set(id,p);p.dc=setTimeout(()=>{if(pc.connectionState!=='connected'&&call.peers.get(id)===p){qualityEvent(id,'timeout');callDiag(id,p,'долго соединяется')}},15000);
  call.stream.getTracks().forEach(t=>pc.addTrack(t,call.stream));
@@ -4141,7 +4306,7 @@ function peer(id,round='',waitForOffer=false){
   if(st==='failed')callDiag(id,p,'не соединилось');
   if(st==='failed'||st==='disconnected'){qualityEvent(id,st);p.lastStats=null;p.high=p.low=0}
   if(st==='connected'){qualityEvent(id,p.wasConnected?'reconnected':'connected');p.limited=false;p.disconnectedAt=0;p.connectedAt=Date.now();p.wasConnected=true;audioPrio(pc)}
-  else{p.disconnectedAt=p.disconnectedAt||Date.now();p.connectedAt=0;p.goodSince=0;p.lastAudioAt=0;p.bad=0;p.q=null}
+  else{p.disconnectedAt=p.disconnectedAt||Date.now();p.connectedAt=0;p.goodSince=0;p.lastAudioAt=0;p.bad=0;p.bursts=0;p.q=null}
   if(st==='failed'&&p.wasConnected)callRecoveryTick(id,p,Date.now());
   callUI()};
  tile(id,call.others.get(id)||'Участник',null);callUI();
@@ -4172,8 +4337,9 @@ async function sampleCallAudio(id,p){
   if(call.peers.get(id)!==p||p.pc.connectionState!=='connected')return;
   const a=[...stats.values()].find(r=>r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='audio');
   try{call.sampleQuality?.(id,p,stats,a)}catch{}
-  if(!a)return;
+  if(!a){p.bursts=0;p.q=null;return}
   const now=Date.now(), c={id:a.id,rx:a.packetsReceived||0,lost:a.packetsLost||0,sm:a.totalSamplesReceived||0,cs:a.concealedSamples||0},o=p.q;
+  c.at=now;c.events=a.concealmentEvents;
   p.q=c;
   const same=o&&o.id===c.id&&c.rx>=o.rx;
   const rx=same?c.rx-o.rx:c.rx, lost=same?Math.max(0,c.lost-o.lost):0;
@@ -4186,15 +4352,25 @@ async function sampleCallAudio(id,p){
   else if(rx>0&&(!p.goodSince||now-p.lastAudioAt>4500))p.goodSince=now;
   else if(rx===0&&now-(p.lastAudioAt||0)>4500)p.goodSince=0;
   if(rx>0)p.lastAudioAt=now;
+  // Доля замещённых отсчётов сама по себе не отличает короткие потери от длинных провалов.
+  // Оцениваем среднюю длину пропуска по двум соседним замерам одного потока.
+  const dt=same?now-o.at:0,events=same?c.events-o.events:0;
+  const burst=dt>=1000&&dt<=3500&&rx>0&&sm>8000&&cs/sm>.20&&
+   events>0&&dt*(cs/sm)/events>=80&&call.st?.[id]?.mic!==false;
+  p.bursts=burst?(p.bursts||0)+1:0;
+  if(p.bursts===2){
+   if(!AU.on.has(id))auStart(id,false,true);
+   else if(!AU.receiveOnly.has(id))send({t:'au',k:'on',to:id})
+  }
   p.bad=why?(p.bad||0)+1:0;
   if(p.bad===4)callDiag(id,p,why);
- }catch(e){}finally{p.sampling=false}
+ }catch(e){p.bursts=0}finally{p.sampling=false}
 }
 // ---------- запасной звук через доску ----------
 // Если основной звонок не соединяется или обрывается, голос идёт тем же путём, что и записи на доске:
 // Микрофон → 8 кГц, μ-law → короткие фрагменты через сервер.
 // Как только настоящий звонок соединился и звук пошёл — запасной путь выключается сам.
-const AU={on:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},ready:{},hearT:0,hearL:0};
+const AU={on:new Set(),receiveOnly:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},ready:{},hearT:0,hearL:0};
 const auVol=id=>{const t=document.getElementById('tile-'+id);if(t)volApply(t)};
 const peerUp=p=>p.pc.connectionState==='connected'||(AU.on.has(p.id)&&Date.now()-(AU.rx[p.id]||0)<4000);
 const MU=(()=>{const t=new Float32Array(256);for(let i=0;i<256;i++){const u=~i&255,sg=u&128,e=(u>>4)&7,m=u&15;let v=((m<<3)+132<<e)-132;t[i]=(sg?-v:v)/32768}return t})();
@@ -4209,13 +4385,39 @@ function auCap(on){ // микрофон → кусочки μ-law
    for(let i=0;i<x.length;i++){acc+=x[i];n++;ph+=1;if(ph>=R){ph-=R;const v=acc/n;out.push(v);en+=v*v;acc=0;n=0}}
    if(out.length<1300)return;const k=out;out=[];
    const lv=Math.sqrt(en/k.length);en=0; // уровень за весь фрагмент, включая начало слова
-   if(!call.on||!call.mic||!AU.on.size||lv<.003)return; // молчим — ничего не шлём
+   if(!call.on||!call.mic||AU.on.size===AU.receiveOnly.size||lv<.003)return; // молчим — ничего не шлём
    // глушитель эха: звук через доску играет мимо эхоподавления браузера, и микрофон слышит собеседника из колонок.
    // Пока собеседник говорит, наш микрофон не шлём (как рация), если только мы не говорим заметно громче его эха
    if(ac.currentTime<AU.hearT&&lv<AU.hearL*2.5)return;
    let b='';for(let i=0;i<k.length;i++)b+=String.fromCharCode(muEnc(k[i]*1.4));
    send({t:'au',d:btoa(b)})};
   src.connect(pr);pr.connect(g);g.connect(ac.destination);AU.src=src;AU.proc=pr;AU.gain=g}catch(e){}}
+// Запрос резерва не выключает WebRTC. Открываем ровно один выход на собеседника.
+function auSwitch(id,P){
+ if(AU.play[id]!==P)return;
+ clearTimeout(P.timer);
+ const ac=AU.ctx,now=ac.currentTime;
+ const first=P.sources.values().next().value;
+ const wait=first?first.startAt-now:Infinity;
+ const play=ac.state==='running'&&wait<=.01&&P.t>now;
+ if(play!==P.playing){
+  P.playing=play;
+  if(!play)P.gain.gain.value=0;
+  auVol(id);
+  if(play)P.gain.gain.value=(document.getElementById('tile-'+id)?._vol??100)/100;
+  if(play&&P.gain.gain.value>0)call.reportBackup?.(id);
+ }
+ if(first&&ac.state==='running'&&wait>.01)
+  P.timer=setTimeout(()=>auSwitch(id,P),wait*1000-5)
+}
+function auClear(P){
+ if(!P)return;
+ clearTimeout(P.timer);
+ AU.ctx.removeEventListener('statechange',P.change);
+ P.gain.disconnect();
+ for(const source of P.sources)try{source.stop()}catch{}
+ P.sources.clear()
+}
 function auIn(o){ // кусочек звука от собеседника
  if(o.from===me||!call.on)return;
  if(o.k==='on'){
@@ -4244,20 +4446,30 @@ function auIn(o){ // кусочек звука от собеседника
  const ac=AU.ctx;if(!ac)return;if(ac.state!=='running')ac.resume().catch(()=>{});
  let s;try{s=atob(o.d)}catch(e){return}if(!s.length)return;AU.rx[o.from]=Date.now();
  const ab=ac.createBuffer(1,s.length,8000),ch=ab.getChannelData(0);for(let i=0;i<s.length;i++)ch[i]=MU[s.charCodeAt(i)];
- const P=AU.play[o.from]||(AU.play[o.from]={t:0,sources:new Set()}),now=ac.currentTime;
- if(P.t>now+1){
-  for(const old of P.sources)try{old.stop()}catch{}
-  P.sources.clear();P.t=0
+ const id=o.from,now=ac.currentTime;
+ let P=AU.play[id];
+ if(P&&P.t>now+1){
+  auClear(P);delete AU.play[id];auVol(id);P=null
+ }
+ if(!P){
+  const gain=ac.createGain();gain.gain.value=0;gain.connect(callSpeakerTarget(ac));
+  P=AU.play[id]={t:0,sources:new Set(),gain,playing:false,change:()=>auSwitch(id,P)};
+  ac.addEventListener('statechange',P.change)
  }
  if(P.t<now+.03)P.t=now+.25; // запас 0,25 с на неровную доставку; отстали больше чем на секунду — догоняем
- const bs=ac.createBufferSource(),g=ac.createGain(),t=document.getElementById('tile-'+o.from);g.gain.value=t&&t._vol!=null?t._vol/100:1;
- bs.buffer=ab;bs.connect(g);g.connect(callSpeakerTarget(ac));P.sources.add(bs);
- bs.onended=()=>{P.sources.delete(bs);bs.disconnect();g.disconnect()};
- bs.startAt=P.t;bs.audible=g.gain.value>0;bs.start(P.t);P.t+=ab.duration;bs.endAt=P.t;
- let e2=0;for(let i=0;i<ch.length;i++)e2+=ch[i]*ch[i];const lv=Math.sqrt(e2/ch.length)*g.gain.value;
+ const bs=ac.createBufferSource();
+ bs.buffer=ab;bs.connect(P.gain);P.sources.add(bs);
+ bs.onended=()=>{P.sources.delete(bs);bs.disconnect();P.change()};
+ bs.startAt=P.t;bs.start(P.t);P.t+=ab.duration;bs.endAt=P.t;
+ P.change();
+ let e2=0;for(let i=0;i<ch.length;i++)e2+=ch[i]*ch[i];const lv=Math.sqrt(e2/ch.length)*(document.getElementById('tile-'+id)?._vol??100)/100;
  if(lv>.01){AU.hearL=AU.hearT>now?Math.max(AU.hearL,lv):lv;AU.hearT=Math.max(AU.hearT,P.t+.15)}} // до какого времени играет голос собеседника (+0,15 с на отзвук)
-function auStart(id,remote){
+function auStart(id,remote,receiveOnly=false){
+ // При длинных пропусках запрашиваем только входящий звук. Обратный путь
+ // нужен, лишь если собеседник тоже попросил резерв.
+ if(remote)AU.receiveOnly.delete(id);
  if(AU.on.has(id))return;AU.on.add(id);
+ if(receiveOnly)AU.receiveOnly.add(id);
  fallbackSince.set(id,Date.now());
  const link=call.peers.get(id);
  callMetric(remote?'remote':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
@@ -4269,13 +4481,13 @@ function auStart(id,remote){
  callUI()}
 function auStop(id,remote,resumed=false){
  if(!AU.on.delete(id))return;
+ AU.receiveOnly.delete(id);
  if(fallbackSince.has(id)){
   callMetric(resumed?'resumed':'ended',Date.now()-fallbackSince.get(id));
   fallbackSince.delete(id);
  }
  const peer=call.peers.get(id);if(peer)peer.sentReady=false;
- const playback=AU.play[id];
- if(playback)for(const source of playback.sources)try{source.stop()}catch(e){}
+ auClear(AU.play[id]);
  delete AU.play[id];delete AU.rx[id];delete AU.ready[id];auVol(id);
  call.quality?.(id,resumed?'resumed':'ended');
  if(!remote&&call.on)send({t:'au',k:'off',to:id});
@@ -4407,6 +4619,7 @@ async function onRtc(o){
  }
  if(o.kind==='bye'){
   if(call.on&&call.peers.has(o.from))call.quality?.(o.from,'ended');
+  if(call.on)call.finishReport?.(o.from);
   endedPeers.add(o.from);
   if(endedPeers.size>256)endedPeers.delete(endedPeers.values().next().value);
   call.others.delete(o.from);callRecovery.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
@@ -4684,7 +4897,7 @@ const micAuto=async()=>{if(call.on&&!call.raw&&call.nomic&&!document.hidden&&(aw
 document.addEventListener('visibilitychange',micAuto);window.addEventListener('focus',micAuto);
 try{navigator.permissions.query({name:'microphone'}).then(ps=>{ps.onchange=()=>{if(ps.state==='granted'&&call.on&&!call.raw)micAttach(true)}}).catch(()=>{})}catch(e){}
 function callStop(){
- if(!call.on)return;for(const id of call.peers.keys())qualityEvent(id,'ended');sig(null,'bye');call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
+ if(!call.on)return;for(const id of call.peers.keys())qualityEvent(id,'ended');reportAll('leave');sig(null,'bye');call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
  [...call.peers.keys()].forEach(dropPeer);auStopAll();callRecovery.clear();call.st={};
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
  noiseStatus('');if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
@@ -4750,7 +4963,7 @@ $('callpill').onclick=()=>{$('callbox').classList.remove('min');$('callmin').tex
  new MutationObserver(()=>setTimeout(refit,0)).observe($('tiles'),{childList:true});new MutationObserver(()=>{restore();setTimeout(refit,0)}).observe(box,{attributes:true,attributeFilter:['hidden']});
  addEventListener('resize',()=>setTimeout(refit,50));
 })();
-window.addEventListener('pagehide',()=>{if(call.on)navigator.sendBeacon&&navigator.sendBeacon('/api/'+room+'/op',JSON.stringify({t:'rtc',kind:'bye',from:me}))});
+window.addEventListener('pagehide',()=>{reportAll('page');if(call.on)navigator.sendBeacon&&navigator.sendBeacon('/api/'+room+'/op',JSON.stringify({t:'rtc',kind:'bye',from:me}))});
 setInterval(()=>{if(call.on)callUI()},2000);
 
 // ---------- указка-комета: огненный след с хвостом, сияющая головка и искры; исчезает через секунду, не сохраняется ----------
@@ -5063,7 +5276,7 @@ async function insertPlot(){
 }
 
 // ---------- вращаемые 3D-тела: kind 'solid', невидимые рёбра пунктиром ----------
-const SOLID_NAMES={cube:'Куб',box:'Параллеле­пипед',prism:'Призма',pyr:'Пирамида',tetra:'Тетраэдр',cyl:'Цилиндр',cone:'Конус',sphere:'Шар'};
+const SOLID_NAMES={cube:'Куб',box:'Параллеле­пипед',prism:'Призма',pyr:'Пирамида',hexpyr:'Шести­угольная пирамида',tetra:'Тетраэдр',cyl:'Цилиндр',cone:'Конус',sphere:'Шар'};
 const solidJ=s=>{try{return JSON.parse(s.s)}catch(e){return{t:'cube',y:-.6,p:.35}}};
 const models={};
 function solidModel(t){
@@ -5075,6 +5288,13 @@ function solidModel(t){
  else if(t==='box')box(1.35,.8,.85);
  else if(t==='prism'){const tri=[90,210,330].map(d=>[Math.cos(d*DEG),Math.sin(d*DEG)]);V=tri.map(q=>[q[0],-1,q[1]]).concat(tri.map(q=>[q[0],1,q[1]]));F=[[0,1,2],[3,4,5],[0,1,4,3],[1,2,5,4],[2,0,3,5]];L=['A','B','C','A₁','B₁','C₁']}
  else if(t==='pyr'){V=[[-1,-.8,1],[1,-.8,1],[1,-.8,-1],[-1,-.8,-1],[0,1.15,0]];F=[[0,1,2,3],[0,1,4],[1,2,4],[2,3,4],[3,0,4]];L=['A','B','C','D','S']}
+ else if(t==='hexpyr'){
+  const base=[0,1,2,3,4,5];
+  V=base.map(i=>{const a=(2-i)*Math.PI/3;return [1.2*Math.cos(a),-.8,1.2*Math.sin(a)]});
+  V.push([0,1.2,0]);
+  F=[base,...base.map(i=>[i,(i+1)%6,6])];
+  L=['A','B','C','D','E','F','S']
+ }
  else if(t==='tetra'){V=[90,210,330].map(d=>[1.15*Math.cos(d*DEG),-.75,1.15*Math.sin(d*DEG)]).concat([[0,1.15,0]]);F=[[0,1,2],[0,1,3],[1,2,3],[2,0,3]];L=['A','B','C','S']}
  else if(t==='cyl'){V=ring(.9,-1.1).concat(ring(.9,1.1));F.push([...Array(N).keys()]);F.push([...Array(N).keys()].map(i=>N+i));
   for(let i=0;i<N;i++){const j=(i+1)%N;F.push([i,j,N+j,N+i]);smooth.add(Math.min(i,N+i)+'-'+Math.max(i,N+i))}}
@@ -5088,6 +5308,7 @@ function solidModel(t){
  return(models[t]={V:V,F:F,N:norms,E:[...E.entries()].map(([k,e])=>Object.assign(e,{sm:smooth.has(k)})),L:L,R:R});
 }
 function newSolid(t){
+ if(t==='hexpyr')return{t,y:0,p:.4,l:0};
  if(t==='sphere')return{t,y:0,p:.32,l:0,equator:1};
  if(t==='box'||t==='cube')return{t,y:0,p:0,r:t==='box'?Math.PI/2:0,l:0,oblique:1};
  return{t,y:-.6,p:.35,l:0}
@@ -5162,10 +5383,922 @@ function drawSolid(s,col){
   if(e.sm){if(diff)shown.push(e)}else(any?shown:hidden).push(e)});
  hidden.forEach(e=>seg(P[e.a],P[e.b],true));shown.forEach(e=>seg(P[e.a],P[e.b],false));
  if(Array.isArray(j.sec)&&j.sec.length&&m.L)drawSection(j,m,P,front,seg,sc,col,lw);
+ if(j.build&&m.L)drawBuild(j.build,m,P,front,seg,lw);
+ if(s.ink3)drawSectionInk(s.ink3,m,P,front,sc);
  if(j.l&&m.L){ctx.setLineDash([]);ctx.globalAlpha=1;ctx.font='italic '+Math.max(13,sc*.32)+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';
   const cx=P.reduce((a,q)=>a+q[0],0)/P.length,cy=P.reduce((a,q)=>a+q[1],0)/P.length;
   m.L.forEach((_,i)=>{const q=P[i];let dx=q[0]-cx,dy=q[1]-cy;const d=Math.hypot(dx,dy)||1;ctx.fillText(vertexLabel(j,m,i),q[0]+dx/d*sc*.22,q[1]+dy/d*sc*.22)})}
  ctx.restore();
+}
+// До выбора плоскости штрихи остаются на листе. Выделение курсором для пера не требуется.
+const sectionBox=sk=>sk?.k==='solid'&&['cube','box'].includes(solidJ(sk).t);
+function sectionBoxes(){
+ const ps=strokes[page]||{},boxes=[];
+ for(const id in ps)if(sectionBox(ps[id]))boxes.push(ps[id]);
+ return boxes
+}
+function sectionTarget(){
+ if(!sectionPen||sectionPen.page!==page||viewOnly)return null;
+ const sk=strokes[page]?.[sectionPen.id];
+ return sectionBox(sk)?sk:null
+}
+function sectionFrame(sk){
+ const {t,y,p,r,dims,oblique}=solidJ(sk);
+ return JSON.stringify([sk.pts,t,y,p,r,dims,oblique])
+}
+function sectionHit(sk,p,tolerance=1.5){
+ const [x,y,a,b]=bbox(sk),pad=tolerance/view.s;
+ if(!inBox([x-pad,y-pad,a+pad,b+pad],...p))return false;
+ const {m,P}=solidProjection(sk,solidJ(sk));
+ return m.F.some(f=>inPoly(f.flatMap(i=>P[i].slice(0,2)),...p))||
+  m.E.some(e=>segDist(p,P[e.a],P[e.b])*view.s<=tolerance)
+}
+function inkTouches(sk,pts){
+ const [x,y,a,b]=bbox(sk),pad=1.5/view.s;
+ if(pts.length===2&&!inBox([x-pad,y-pad,a+pad,b+pad],...pts))return false;
+ let l=Infinity,r=-Infinity,t=Infinity,h=-Infinity;
+ for(let i=0;i<pts.length;i+=2){
+  l=Math.min(l,pts[i]);r=Math.max(r,pts[i]);t=Math.min(t,pts[i+1]);h=Math.max(h,pts[i+1])
+ }
+ if(l>a+pad||r<x-pad||t>b+pad||h<y-pad)return false;
+ const {m,P}=solidProjection(sk,solidJ(sk)),faces=m.F.map(f=>f.flatMap(i=>P[i].slice(0,2)));
+ // Проверяем весь путь, включая первый участок от руки за границей силуэта.
+ for(let i=0;i<pts.length;i+=2){
+  const q=[pts[i],pts[i+1]];
+  if(faces.some(f=>inPoly(f,...q))||m.E.some(e=>segDist(q,P[e.a],P[e.b])*view.s<=1.5))return true;
+  if(!i)continue;
+  const x=pts[i-2],y=pts[i-1],dx=q[0]-x,dy=q[1]-y;
+  for(const {a,b} of m.E){
+   const A=P[a],B=P[b],u=B[0]-A[0],v=B[1]-A[1],det=dx*v-dy*u;
+   if(Math.abs(det)<1e-8)continue;
+   const t=((A[0]-x)*v-(A[1]-y)*u)/det,s=((A[0]-x)*dy-(A[1]-y)*dx)/det;
+   if(t>=0&&t<=1&&s>=0&&s<=1)return true
+  }
+ }
+ return false
+}
+function beginSectionPen(){
+ return {page,id:null,traces:new Map(),targets:new Map(),frames:new Map(),dots:new Map(),dashed:false}
+}
+const inkDot=pts=>pts.every((v,i)=>Math.abs(v-pts[i%2])*view.s<5);
+function rememberSectionStroke(s,o){
+ const boxes=s.boxes.filter(sk=>strokes[page]?.[sk.id]===sk&&inkTouches(sk,o.pts));
+ const dot=inkDot(o.pts);
+ if(!boxes.length&&!dot&&!sectionPen?.traces.size)return;
+ const session=sectionPen||(sectionPen=beginSectionPen());
+ // Точка на продолжении или штрих точно от его конца. Близость к рамке не является опорой.
+ const touches=(q,path)=>inkPieces(path).some(part=>near(part.pts,q[0],q[1],path.w/2+3/view.s));
+ const ids=boxes.map(sk=>sk.id);
+ if(!ids.length){
+  const joined=new Set();
+  for(const [id,targets] of session.targets){
+   const path=strokes[page][id];
+   if(!path||path.pts.length<4)continue;
+   const endMatch=part=>[part.pts.slice(0,2),part.pts.slice(-2)].some(q=>
+    [o.pts.slice(0,2),o.pts.slice(-2)].some(p=>Math.hypot(p[0]-q[0],p[1]-q[1])*view.s<=3));
+   if(dot?touches(o.pts,path):inkPieces(path).some(endMatch))for(const target of targets)joined.add(target)
+  }
+  ids.push(...joined)
+ }
+ if(!ids.length){
+  if(dot){
+   if(session.dots.size>=128)session.dots.delete(session.dots.keys().next().value);
+   session.dots.set(o.id,o)
+  }
+  return
+ }
+ for(const sk of boxes)if(!session.frames.has(sk.id))session.frames.set(sk.id,sectionFrame(sk));
+ if(session.id!==ids[0]||o.d||session.dashed)s.nofast=1;
+ session.id=ids[0];
+ if(o.d||session.dashed){o.k='pen';o.d=1}
+ // Сглаживание мыши скругляет угол у самого ребра. Для опор помним реальные касания.
+ session.traces.set(o.id,s.edgeTrace&&!s.sb?s.edgeTrace.concat(o.pts.slice(-2)):o.pts);
+ session.targets.set(o.id,ids);
+ for(const [id,p] of session.dots)if(strokes[page][id]===p&&touches(p.pts,o)){
+  session.traces.set(id,p.pts);session.targets.set(id,ids);session.dots.delete(id)
+ }
+}
+// Координаты модели в долях её полуосей. Переход на другую ширину/глубину не меняет привязку.
+function inkAxes(P){
+ return [[0,1],[0,4],[3,0]].map(([i,k])=>v3(P[k],P[i]).map(x=>x/2))
+}
+function inkMap(axes,q){
+ return [0,1,2].map(i=>q[0]*axes[0][i]+q[1]*axes[1][i]+q[2]*axes[2][i])
+}
+// Обратная проекция на n·X=d. Луч вдоль плоскости не даёт единственной глубины.
+function inkBasis(P,r,n,d){
+ const axes=inkAxes(P),u=axes.map(a=>a[0]/r),v=axes.map(a=>a[1]/r);
+ const ray=crs3(u,v),det=dot3(n,ray);
+ if(Math.abs(det)<.025*Math.hypot(...ray))return null;
+ const basis=[ray.map(x=>x*d/det),crs3(v,n).map(x=>x/det),crs3(n,u).map(x=>x/det)];
+ return basis.flat().every(x=>Number.isFinite(x)&&Math.abs(x)<=256)?basis:null
+}
+function inkSupports(paths,m,P,zoom){
+ const V=m.V.map(q=>q.map(Math.sign)),anchors=[],cuts=[];
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])*zoom;
+ let conflict=false;
+ function hit(q,corner){
+  const hits=[];
+  for(const {a,b} of m.E){
+   const A=P[a],B=P[b],len=dist(A,B),delta=segDist(q,A,B)*zoom;
+   if(delta>(corner?9:1))continue;
+   if(len<4){if(corner)conflict=true;return}
+   const x=B[0]-A[0],y=B[1]-A[1];
+   const t=Math.max(0,Math.min(1,((q[0]-A[0])*x+(q[1]-A[1])*y)/(x*x+y*y)));
+   const f=dist(q,A)<7?0:dist(q,B)<7?1:t;
+   hits.push({delta,at:lerp3(A,B,f),q:lerp3(V[a],V[b],f)})
+  }
+  if(!hits.length)return;
+  hits.sort((a,b)=>a.delta-b.delta);
+  const h=hits[0];
+  if(hits.some(s=>s.delta<=h.delta+3&&Math.hypot(...v3(s.q,h.q))>.02)){
+   if(corner)conflict=true;
+   return
+  }
+  const list=corner?anchors:cuts;
+  if(list.length<32&&!list.some(s=>dist(s.at,h.at)<12))list.push(h)
+ }
+ for(const path of paths){
+  // Прореженная копия нужна только для поиска изломов. В чернила попадут все отсчёты пера.
+  const raw=[],step=Math.max(1,Math.floor(path.pts.length/1024));
+  for(let i=0;i<path.pts.length-2;i+=2*step)raw.push(path.pts.slice(i,i+2));
+  raw.push(path.pts.slice(-2));
+  const trace=rdp(raw,4/zoom);
+  for(let i=0;i<trace.length;i++){
+   const a=trace[i],b=trace[i+1];
+   if(!i||!b)hit(a,true);
+   else{
+    const c=trace[i-1],dot=(c[0]-a[0])*(b[0]-a[0])+(c[1]-a[1])*(b[1]-a[1]);
+    if(dot*zoom*zoom>-.88*dist(a,b)*dist(a,c))hit(a,true)
+   }
+   if(!b)continue;
+   const x=b[0]-a[0],y=b[1]-a[1];
+   for(const e of m.E){
+    const A=P[e.a],B=P[e.b],s=B[0]-A[0],t=B[1]-A[1],det=x*t-y*s;
+    if(Math.abs(det)<1e-8)continue;
+    const k=((A[0]-a[0])*t-(A[1]-a[1])*s)/det;
+    if(k>0&&k<1){
+     const q=[a[0]+x*k,a[1]+y*k];
+     if(segDist(q,A,B)*zoom<.01)hit(q,false)
+    }
+   }
+  }
+  // Замкнутый контур задаёт плоскость независимо от последующих вспомогательных штрихов.
+  if(anchors.length>=3&&trace.length>=4&&dist(trace[0],trace[trace.length-1])<16)break
+ }
+ // Сквозные пересечения с проекцией противоположной грани сами по себе не опоры.
+ if(anchors.length===2)for(const h of cuts)if(!anchors.some(s=>dist(s.at,h.at)<12))anchors.push(h);
+ return {anchors,conflict}
+}
+// Замкнутый контур может состоять из отдельных штрихов в любом порядке.
+function closedInkLoop(paths,r,zoom){
+ if(!paths.length||paths.length>6)return false;
+ const ends=paths.map(({pts})=>[pts.slice(0,2),pts.slice(-2)]);
+ const gap=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const tol=Math.min(22/zoom,.075*r);
+ const [start,first]=ends.shift();
+ let end=first;
+ while(ends.length){
+  const i=ends.findIndex(pair=>pair.some(q=>gap(end,q)<=tol));
+  if(i<0)return false;
+  const [a,b]=ends.splice(i,1)[0];
+  end=gap(end,a)<gap(end,b)?b:a
+ }
+ return gap(start,end)<=tol
+}
+function inkPlane({anchors,conflict},zoom,closed=false){
+ if(conflict||anchors.length<3||anchors.length>12)return null;
+ // Самый устойчивый треугольник опор. Проверяем согласие со всеми остальными.
+ let best=0,n;
+ for(let i=0;i<anchors.length;i++)for(let k=i+1;k<anchors.length;k++)for(let l=k+1;l<anchors.length;l++){
+  const a=anchors[i],b=anchors[k],c=anchors[l];
+  const area=Math.abs(crs3(v3(b.at,a.at),v3(c.at,a.at))[2]);
+  const side=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const longest=Math.max(side(a.at,b.at),side(a.at,c.at),side(b.at,c.at));
+  if(area<=best||area*zoom<7*longest)continue;
+  const normal=crs3(v3(b.q,a.q),v3(c.q,a.q)),length=Math.hypot(...normal);
+  if(length<.02)continue;
+  n=normal.map(x=>x/length);best=area
+ }
+ if(!n||best*zoom*zoom<160)return null;
+ const offsets=anchors.map(a=>dot3(a.q,n)),d=offsets.reduce((x,y)=>x+y,0)/offsets.length;
+ if(offsets.every(t=>Math.abs(t-d)<.07))return {n,d};
+ if(!closed||anchors.length<4||anchors.length>6)return null;
+ // У выпуклого сечения соседние опоры лежат на одной грани. Усредняем
+ // нормаль по всему контуру, чтобы ошибка одной точки не наклоняла плоскость.
+ const mean=key=>[0,1,2].map(k=>anchors.reduce((s,h)=>s+h[key][k],0)/anchors.length);
+ const center=mean('q'),screen=mean('at');
+ const angle=h=>Math.atan2(h.at[1]-screen[1],h.at[0]-screen[0]);
+ const ring=anchors.slice().sort((a,b)=>angle(a)-angle(b));
+ let sum=[0,0,0];
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i].q,b=ring[(i+1)%ring.length].q;
+  if(!a.some((x,k)=>Math.abs(x)===1&&x===b[k]))return null;
+  const cross=crs3(v3(a,center),v3(b,center));
+  sum=sum.map((x,k)=>x+cross[k])
+ }
+ const length=Math.hypot(...sum);
+ if(length<.02)return null;
+ const normal=sum.map(x=>x/length);
+ return ring.every(h=>Math.abs(dot3(v3(h.q,center),normal))<.07)?{n:normal,d:dot3(center,normal)}:null
+}
+// Проверка всей плоскости вместе с вспомогательными штрихами в координатах единичного куба.
+function inkExtent(basis,samples){
+ let max=0,u,v,axis,value;
+ for(let i=0;i<samples.length;i+=2)for(let k=0;k<3;k++){
+  const q=basis[0][k]+basis[1][k]*samples[i]+basis[2][k]*samples[i+1];
+  if(Math.abs(q)>max){max=Math.abs(q);u=samples[i];v=samples[i+1];axis=k;value=q}
+ }
+ return {max,u,v,axis,value}
+}
+// Меняем только общую плоскость вдоль луча проекции. На исходном виде все отсчёты неподвижны.
+// Если вершины не лежат в одной плоскости, меняем только глубину вдоль
+// луча исходного вида. Отсчёты пера и границы стирания остаются на месте.
+function bindInkDepth(P,m,r,paths,closed){
+ const axes=inkAxes(P),ray=crs3(axes.map(q=>q[0]),axes.map(q=>q[1]));
+ const normal=ray.map(x=>x/Math.hypot(...ray)),basis=inkBasis(P,r,normal,0);
+ const center=lerp3(P[0],P[6],.5);
+ const V=m.V.map(q=>q.map(Math.sign));
+ // Интервал луча внутри тела. Не ограничиваем вспомогательные продолжения за силуэтом.
+ function limit(u,v,t){
+  let lo=-Infinity,hi=Infinity;
+  for(let k=0;k<3;k++){
+   const h=normal[k],x=basis[1][k]*u+basis[2][k]*v;
+   if(Math.abs(h)<1e-7)continue;
+   const a=(-1-x)/h,b=(1-x)/h;
+   lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b))
+  }
+  return lo<=hi?Math.max(lo,Math.min(hi,t)):t
+ }
+ const pins=[];
+ function pin(u,v){
+  const x=center[0]+u*r,y=center[1]+v*r;
+  let distance=.12*r,depth=0;
+  for(const {a,b} of m.E){
+   const A=P[a],B=P[b],dx=B[0]-A[0],dy=B[1]-A[1],l=dx*dx+dy*dy;
+   if(l<1e-6)continue;
+   const t=Math.max(0,Math.min(1,((x-A[0])*dx+(y-A[1])*dy)/l));
+   const d=Math.hypot(x-A[0]-t*dx,y-A[1]-t*dy);
+   if(d<distance){distance=d;depth=dot3(normal,lerp3(V[a],V[b],t))}
+  }
+  return limit(u,v,depth)
+ }
+ for(const path of paths){
+  const p=path.pts,points=[];
+  for(let i=0;i<p.length;i+=2)points.push([p[i],p[i+1],i/2]);
+  const start=points[0],end=points.at(-1);
+  const mark=points.every(q=>Math.hypot(q[0]-start[0],q[1]-start[1])<.17);
+  let knots;
+  if(mark){
+   const near=pins.find(q=>Math.hypot(q[0]-start[0],q[1]-start[1])<.16);
+   knots=[start,end];start[3]=end[3]=near?near[3]:pin(...start)
+  }else{
+   const step=Math.ceil(points.length/512);
+   knots=rdp(step===1?points:points.filter((q,i)=>i%step===0||q===end),.045);
+   for(const q of knots){
+    const same=pins.find(a=>Math.hypot(a[0]-q[0],a[1]-q[1])<.06);
+    q[3]=same?same[3]:pin(...q);
+    if(!same&&pins.length<32)pins.push(q)
+   }
+  }
+  let j=1;
+  path.depth=points.map(([u,v,i])=>{
+   while(j<knots.length-1&&knots[j][2]<i)j++;
+   const a=knots[j-1],b=knots[j],dx=b[0]-a[0],dy=b[1]-a[1];
+   const t=((u-a[0])*dx+(v-a[1])*dy)/(dx*dx+dy*dy||1);
+   const h=a[3]+(b[3]-a[3])*t;
+   return Math.round((closed&&!mark?limit(u,v,h):h)*1e6)/1e6
+  })
+ }
+ return {basis,ray:normal}
+}
+function chooseInkBox(session,ids,next){
+ const ov=document.createElement('div'),dialog=document.createElement('div');
+ ov.className='mo';dialog.className='mc';dialog.id='boxChoice';dialog.setAttribute('role','dialog');
+ dialog.textContent='Штрихи пересекают несколько фигур. К какой их привязать?';
+ session.choosing=true;
+ const choices=ids.map(id=>strokes[page][id]).filter(sectionBox).sort((a,b)=>solidFrame(a).cx-solidFrame(b).cx);
+ function select(id){
+  ov.remove();session.choosing=false;
+  if(session!==sectionPen||id===false)return;
+  for(const [key,targets] of session.targets)if(targets.join()===ids.join())session.targets.set(key,id?[id]:[]);
+  setTool(next)
+ }
+ function button(label,id){
+  const b=document.createElement('button');b.textContent=label;b.onclick=()=>select(id);dialog.append(b)
+ }
+ const all=sectionBoxes();
+ let positions=[];
+ if(choices.length===2){
+  const [a,b]=choices.map(solidFrame),dx=b.cx-a.cx,dy=b.cy-a.cy;
+  if(Math.max(dx,Math.abs(dy))*view.s>10){
+   positions=dx>Math.abs(dy)?['слева','справа']:dy>0?['сверху','снизу']:['снизу','сверху']
+  }
+ }
+ choices.forEach((sk,i)=>button(SOLID_NAMES[solidJ(sk).t]+' · '+(positions[i]||(all.indexOf(sk)+1)+'-я фигура по порядку вставки'),sk.id));
+ button('Оставить на листе',null);button('Дорисовать',false);
+ ov.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape')select(false)};
+ ov.append(dialog);document.body.append(ov);dialog.lastChild.focus()
+}
+function finishSectionInk(next){
+ const session=sectionPen;
+ if(session.choosing)return true;
+ const groups=new Map();
+ if(session.page===page&&!viewOnly)for(const [id,targets] of session.targets){
+  const o=strokes[page]?.[id];
+  if(o?.k!=='pen'||!inkPieces(o).length||!targets.length)continue;
+  if(targets.length>1){chooseInkBox(session,targets,next);return true}
+  const target=targets[0];
+  if(!groups.has(target))groups.set(target,[]);
+  groups.get(target).push(o)
+ }
+ for(const [id,paths] of groups){
+  const sk=strokes[page][id];
+  if(!sectionBox(sk)||sectionFrame(sk)!==session.frames.get(id)){
+   note('Фигура изменилась во время рисования. Штрихи оставлены на листе','',3500,'section');
+   continue
+  }
+  if(bindSectionInk(session,sk,paths,next))return true
+ }
+ sectionPen=null;return false
+}
+// Одиночный штрих на видимой грани задаёт плоскость и без трёх опор на рёбрах.
+function strokeFaceBasis(m,P,front,r,pts){
+ const triangles=buildFaces(m,P,front);
+ let faces=null,outside=false;
+ for(let i=0;i<pts.length;i+=2){
+  const q=[pts[i],pts[i+1]],hits=new Set();
+  for(const f of triangles)if(f.weights(q).every(w=>w>=-1e-8))hits.add(f.fi);
+  if(!hits.size){
+   if(!faces)return null;
+   outside=true;continue // конец за силуэтом остаётся в плоскости той же грани
+  }
+  if(outside)return null;
+  if(!faces)faces=hits;
+  else for(const fi of faces)if(!hits.has(fi))faces.delete(fi);
+  if(!faces.size)return null
+ }
+ if(faces?.size!==1)return null;
+ // В координатах inkBasis грани куба и параллелепипеда лежат на ±1 по своей оси.
+ const [fi]=faces;
+ return inkBasis(P,r,m.N[fi].map(Math.sign),1)
+}
+// Для замкнутого контура ищем сечение тех же рёбер с минимальным
+// смещением вершин на экране. Между вершинами сохраняем отклонения пера.
+function fitEdgeLoop(m,P,r,paths){
+ if(paths.length<3||paths.length>6)return null;
+ const center=lerp3(P[0],P[6],.5),V=m.V.map(q=>q.map(Math.sign));
+ const uv=P.map(q=>[(q[0]-center[0])/r,(q[1]-center[1])/r]);
+ const anchors=[],links=[];
+ for(const path of paths){
+  const pair=[];
+  for(const p of [path.pts.slice(0,2),path.pts.slice(-2)]){
+   let best=.05,hit;
+   for(const e of m.E){
+    const a=uv[e.a],b=uv[e.b],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;
+    if(l<.005)continue;
+    const t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l;
+    const d=segDist(p,a,b);
+    if(t<0||t>1||d>=best)continue;
+    const axis=V[e.a].findIndex((v,i)=>v!==V[e.b][i]);
+    best=d;hit={e,axis,q:lerp3(V[e.a],V[e.b],t),scale:l/4}
+   }
+   if(!hit)return null;
+   let h=anchors.find(h=>h.e===hit.e);
+   if(!h){h=hit;h.count=0;anchors.push(h)}
+   if(++h.count>2||Math.abs(h.q[h.axis]-hit.q[h.axis])>.18)return null;
+   h.q[h.axis]=(h.q[h.axis]+hit.q[h.axis])/2;
+   pair.push(h)
+  }
+  if(pair[0]===pair[1])return null;
+  links.push(pair)
+ }
+ if(anchors.length!==paths.length||anchors.some(h=>h.count!==2))return null;
+ const faces=new Set();
+ for(const [a,b] of links){
+  const f=a.e.f.find(i=>b.e.f.includes(i));
+  if(f===undefined||faces.has(f))return null;
+  faces.add(f)
+ }
+ const mean=[0,1,2].map(k=>anchors.reduce((s,h)=>s+h.q[k],0)/anchors.length);
+ const points=anchors.map(h=>v3(h.q,mean));
+ // Для фиксированной нормали оптимальное смещение — взвешенное среднее.
+ let best=null;
+ function tryPlane(n){
+  let lo=-Infinity,hi=Infinity,total=0,weight=0;
+  for(const h of anchors){
+   const c=n[h.axis],v=dot3(n,h.q),mid=v-c*h.q[h.axis];
+   if(Math.abs(c)<.015)return;
+   lo=Math.max(lo,mid-Math.abs(c));hi=Math.min(hi,mid+Math.abs(c));
+   const w=h.scale/(c*c);total+=w*v;weight+=w
+  }
+  if(lo>=hi)return;
+  const d=Math.max(lo,Math.min(hi,total/weight));
+  let error=0;
+  for(const h of anchors)error+=h.scale*((d-dot3(n,h.q))/n[h.axis])**2;
+  if(!best||error<best.error)best={n,d,error}
+ }
+ for(let i=0;i<points.length;i++)for(let j=0;j<i;j++){
+  const n=crs3(points[i],points[j]),len=Math.hypot(...n);
+  if(len>.01)tryPlane(n.map(x=>x/len))
+ }
+ if(!best)return null;
+ for(let step=.15;step>.0005;step/=2){
+  for(let k=0;k<3;k++)for(const sign of [-1,1]){
+   const n=best.n.slice();n[k]+=sign*step;
+   const len=Math.hypot(...n);tryPlane(n.map(x=>x/len))
+  }
+ }
+ const {n,d}=best,basis=inkBasis(P,r,n,d);
+ if(!basis)return null;
+ for(const h of anchors){
+  const q=h.q.slice();q[h.axis]+=(d-dot3(q,n))/n[h.axis];
+  const a=h.e.a,b=h.e.b,t=(q[h.axis]/V[b][h.axis]+1)/2;
+  if(t<.001||t>.999)return null;
+  h.at=uv[a].map((x,i)=>x+t*(uv[b][i]-x))
+ }
+ for(const [i,path] of paths.entries()){
+  const p=path.pts,[a,b]=links[i],x=p[0],y=p[1],dx=p.at(-2)-x,dy=p.at(-1)-y;
+  const l=dx*dx+dy*dy;
+  if(l<.01)return null;
+  for(let j=0;j<p.length;j+=2){
+   const t=((p[j]-x)*dx+(p[j+1]-y)*dy)/l;
+   p[j]+=(1-t)*(a.at[0]-x)+t*(b.at[0]-x-dx);
+   p[j+1]+=(1-t)*(a.at[1]-y)+t*(b.at[1]-y-dy)
+  }
+ }
+ return basis
+}
+// Продолжения рёбер и прямые на гранях имеют свою глубину.
+// Сохраняем её как поправку вдоль луча, совместимую с обычным ластиком.
+function bindInkGuides(m,P,r,paths,basis){
+ const axes=inkAxes(P),center=lerp3(P[0],P[6],.5);
+ const n=crs3(axes.map(q=>q[0]),axes.map(q=>q[1])),ray=n.map(x=>x/Math.hypot(...n));
+ const V=m.V.map(q=>q.map(Math.sign)),pins=[],guides=new Map();
+ const uv=P.map(q=>[(q[0]-center[0])/r,(q[1]-center[1])/r]);
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ for(const path of paths){
+  const p=path.pts,start=p.slice(0,2),end=p.slice(-2);
+  if(dist(start,end)<.18)continue;
+  let best=.055,match;
+  for(const {a,b} of m.E){
+   const A=uv[a],B=uv[b],x=B[0]-A[0],y=B[1]-A[1],l=x*x+y*y;
+   if(l<.01)continue;
+   const at=(u,v)=>((u-A[0])*x+(v-A[1])*y)/l;
+   const t=at(...start),s=at(...end);
+   if(Math.min(t,s)>1.12||Math.max(t,s)<-.12)continue;
+   let err=0;
+   for(let i=0;i<p.length&&err<best;i+=2)
+    err=Math.max(err,Math.abs((p[i]-A[0])*y-(p[i+1]-A[1])*x)/Math.sqrt(l));
+   if(err>=best)continue;
+   best=err;match=(u,v)=>lerp3(V[a],V[b],at(u,v))
+  }
+  if(match){
+   guides.set(path,match);
+   for(const point of [start,end]){
+    const q=match(...point);
+    for(let k=0;k<3;k++)if(Math.abs(Math.abs(q[k])-1)<.07)q[k]=Math.sign(q[k]);
+    pins.push({p:point,q});
+    const v=inkMap(axes,q),i=point===start?0:p.length-2;
+    p[i]=v[0]/r;p[i+1]=v[1]/r
+   }
+  }
+ }
+ if(!guides.size)return null;
+ for(const path of paths){
+  const p=path.pts;
+  let target=guides.get(path);
+  // При индивидуальной глубине у контура уже есть привязка. Исправляем
+  // только совпавшие с рёбрами прямые, не обнуляя глубину остальных штрихов.
+  if(!target&&path.depth)continue;
+  if(!target){
+   const ends=[p.slice(0,2),p.slice(-2)];
+   const hits=ends.map(q=>{
+    const corner=pins.find(h=>dist(h.p,q)<.08);
+    if(corner)return corner;
+    for(const [guide,model] of guides){
+     if(segDist(q,guide.pts.slice(0,2),guide.pts.slice(-2))<.055)return {p:q,q:model(...q)}
+    }
+   });
+   if(dist(...ends)<.16&&hits[0]){
+    const h=hits[0];target=(u,v)=>h.q.map((x,k)=>x+(u-h.p[0])*basis[1][k]+(v-h.p[1])*basis[2][k])
+   }else if(hits.some(Boolean)){
+    const q=ends.map(([u,v],i)=>hits[i]?.q||basis[0].map((x,k)=>x+u*basis[1][k]+v*basis[2][k]));
+    for(let k=0;k<3;k++){
+     const side=Math.sign(q[0][k]);
+     if(!q.every(a=>Math.abs(a[k]-side)<.09))continue;
+     const face=inkBasis(P,r,[0,1,2].map(i=>+(i===k)),side);
+     if(face){target=(u,v)=>face[0].map((x,j)=>x+u*face[1][j]+v*face[2][j]);break}
+    }
+   }
+  }
+  path.depth=[];
+  for(let i=0;i<p.length;i+=2){
+   const u=p[i],v=p[i+1];
+   const q=basis[0].map((x,k)=>x+u*basis[1][k]+v*basis[2][k]);
+   path.depth.push(target?dot3(ray,v3(target(u,v),q)):0)
+  }
+ }
+ return ray
+}
+function bindSectionInk(session,sk,paths,next){
+ const {m,P,front}=solidProjection(sk,solidJ(sk)),{cx,cy,r}=solidFrame(sk);
+ const traces=paths.flatMap(o=>o.cuts?inkPieces(o):[{pts:session.traces.get(o.id)}]);
+ const sides=traces.filter(({pts})=>{
+  for(let i=2;i<pts.length;i+=2)if(Math.hypot(pts[i]-pts[0],pts[i+1]-pts[1])>.17*r)return true;
+  return false
+ });
+ const closed=closedInkLoop(sides,r,view.s);
+ const supports=inkSupports(closed?sides:traces,m,P,view.s);
+ const plane=inkPlane(supports,view.s,closed);
+ const strokes3=paths.map(o=>{
+   const pts=o.pts.map((x,i)=>Math.round((x-(i%2?cy:cx))/r*1e6)/1e6);
+   const path={pts,c:o.c,w:o.w};if(o.pr)path.pr=o.pr;if(o.d)path.d=1;if(o.cuts)path.cuts=o.cuts;return path
+ });
+ const face=paths.length===1&&!paths[0].d&&strokeFaceBasis(m,P,front,r,paths[0].pts);
+ if(closed&&!plane&&sides.length===paths.length){
+  const fitted=fitEdgeLoop(m,P,r,strokes3);
+  if(fitted){attach(fitted);return false}
+ }
+ const samples=strokes3.flatMap(inkPieces).flatMap(p=>p.pts);
+ function attach(basis,ray){
+  if(!closed&&!face&&hasExtension())ray=bindInkGuides(m,P,r,strokes3,basis)||ray;
+  const ink3=[...(sk.ink3||[]),{basis,paths:strokes3,ray}];
+  const all=ink3.flatMap(g=>g.paths);
+  if(ink3.length>32||all.length>256||all.reduce((s,o)=>s+o.pts.length,0)>20000||JSON.stringify(ink3).length>420000){
+   note('Слишком много штрихов для одной фигуры. Рисунок оставлен на листе','',4000,'section');return
+  }
+  const ids=paths.map(o=>o.id),before=edSnap([sk.id]);
+  sk.ink3=ink3;inval(sk);
+  for(const id of ids)delete strokes[page][id];
+  mine=mine.filter(e=>e.page!==page||!ids.includes(e.id));
+  edDone(before);if(inkC)inkC.key=null;
+  send({t:'stroke',page,stroke:clean(sk),sectionIds:ids})
+ }
+ const basis=face||plane&&inkBasis(P,r,plane.n,plane.d);
+ // Плоскость продолжается за рёбра. Не обрезаем следы и не отбрасываем их из-за масштаба.
+ const extent=basis&&inkExtent(basis,samples).max;
+ function hasExtension(){
+  const faces=m.F.map(f=>f.flatMap(i=>P[i].slice(0,2)));
+  for(let i=0;i<samples.length;i+=2){
+   const q=[cx+r*samples[i],cy+r*samples[i+1]];
+   if(!faces.some(f=>inPoly(f,...q))&&!m.E.some(e=>segDist(q,P[e.a],P[e.b])*view.s<=6))return true
+  }
+  return false
+ }
+ if(basis&&(extent<=1.10||extent<=4&&(face||!closed&&hasExtension()))){
+  attach(basis);return false
+ }
+ const marks=inkSupports(traces.filter(s=>inkDot(s.pts)),m,P,view.s);
+ const marked=inkPlane(marks,view.s);
+ const markedBasis=marked&&inkBasis(P,r,marked.n,marked.d);
+ if(!closed&&markedBasis&&hasExtension())attach(markedBasis);
+ else{
+  const fallback=bindInkDepth(P,m,r,strokes3,closed);
+  attach(fallback.basis,fallback.ray)
+ }
+ return false
+}
+// Границы стирания лежат между отсчётами пера. Поворот меняет только их проекцию.
+function inkPieces(path){
+ if(!path.cuts?.length)return [path];
+ const {pts,pr,depth}=path,out=[],end=pts.length/2-1;
+ function piece(a,b){
+  if(b-a<1e-7)return;
+  const seg={pts:[],depth:depth?[]:null,pr:pr?[]:null,c:path.c,w:path.w,d:path.d,start:a};
+  function point(t){
+   const i=Math.floor(t),k=Math.min(end,i+1),f=t-i;
+   for(let j=0;j<2;j++)seg.pts.push(pts[2*i+j]*(1-f)+pts[2*k+j]*f);
+   if(depth)seg.depth.push(depth[i]*(1-f)+depth[k]*f);
+   if(pr)seg.pr.push(pr[i]*(1-f)+pr[k]*f)
+  }
+  point(a);for(let i=Math.floor(a)+1;i<b;i++)point(i);point(b);out.push(seg)
+ }
+ let a=0;
+ for(const [lo,hi] of path.cuts){piece(a,lo);a=hi}
+ piece(a,end);return out
+}
+function inkPhase(pts,t){
+ let d=0;
+ for(let i=0;i<t;i++)d+=Math.min(1,t-i)*Math.hypot(pts[2*i+2]-pts[2*i],pts[2*i+3]-pts[2*i+1]);
+ return d
+}
+function drawSectionDraft(s,col){
+ ctx.save();
+ for(const part of inkPieces(s)){
+  if(part.d){
+   ctx.setLineDash([Math.max(4,s.w*2.4),Math.max(4,s.w*2.2)]);
+   ctx.lineDashOffset=inkPhase(s.pts,part.start||0)
+  }
+  drawPen(part.d&&part.pr?{...part,pr:null}:part,col)
+ }
+ ctx.restore()
+}
+function projectedInk(basis,P,ray){
+ const axes=inkAxes(P),center=lerp3(P[0],P[6],.5);
+ const [offset,U,V]=basis.map(q=>inkMap(axes,q)),O=center.map((x,i)=>x+offset[i]);
+ const D=ray?inkMap(axes,ray):[0,0,0];
+ return {O,U,V,point:(u,v,h=0)=>O.map((x,k)=>x+U[k]*u+V[k]*v+D[k]*h)}
+}
+function projectSamples(path,projection){
+ const p=path.pts,out=[];
+ for(let i=0;i<p.length;i+=2){
+  const q=projection.point(p[i],p[i+1],path.depth?.[i/2]);out.push(q[0],q[1])
+ }
+ return out
+}
+function startInkErase(boxes,whole){
+ const entries=[];
+ for(const id of sectionPen?.traces.keys()||[]){
+  const path=strokes[page][id];
+  if(path?.k==='pen'&&inkPieces(path).length)entries.push({owner:path,path,pts:path.pts})
+ }
+ for(const sk of boxes)if(sk.ink3){
+  const {P}=solidProjection(sk,solidJ(sk));
+  for(const g of sk.ink3){
+   const projection=projectedInk(g.basis,P,g.ray);
+   for(const path of g.paths)entries.push({owner:sk,path,pts:projectSamples(path,projection)})
+  }
+ }
+ return {page,boxes,entries,whole,r:whole?erR():ersW()/2,before:{s:{},i:{}},last:null}
+}
+// Даже если ластик начался на свободном листе, не оставляем поверх сечения плоскую маску.
+function probeInkErase(s,p){
+ const probe=s.sectionErase||s.inkProbe;
+ if(eraseInkTo(probe,p)&&!s.sectionErase){
+  s.sectionErase=probe;s.inkProbe=null;
+  if(s.k==='ers'){delete s.pts;clearLive();rd()}
+ }
+}
+function eraseInkTo(state,p){
+ if(state.page!==page)return;
+ const a=state.last||p,dx=p[0]-a[0],dy=p[1]-a[1];
+ const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/(.5*state.r)));
+ state.last=p;
+ if(state.whole&&state.picked)return true;
+ let best=null;
+ for(const {owner,path,pts} of state.entries){
+  if(state.picked&&state.picked!==path)continue;
+  const radius=state.r+path.w/2,last=pts.length/2-1,intervals=[];
+  let distance=Infinity;
+  if(strokes[page]?.[owner.id]!==owner)continue;
+  for(let i=0;i<Math.max(1,last);i++){
+   const x=pts[i*2],y=pts[i*2+1],u=last?pts[i*2+2]-x:0,v=last?pts[i*2+3]-y:0,l=u*u+v*v;
+   if(Math.min(x,x+u)>Math.max(a[0],p[0])+radius||Math.max(x,x+u)<Math.min(a[0],p[0])-radius||
+      Math.min(y,y+v)>Math.max(a[1],p[1])+radius||Math.max(y,y+v)<Math.min(a[1],p[1])-radius)continue;
+   for(let k=1;k<=steps;k++){
+    const ex=a[0]+k*dx/steps-x,ey=a[1]+k*dy/steps-y;
+    if(!l){if(ex*ex+ey*ey<=radius*radius){intervals.push([i,i+1]);distance=Math.min(distance,ex*ex+ey*ey)}continue}
+    const t=(ex*u+ey*v)/l,h=radius*radius-(ex*v-ey*u)**2/l;
+    if(h<=0)continue;
+    const d=Math.sqrt(h/l),lo=Math.max(0,t-d),hi=Math.min(1,t+d);
+    if(hi>lo){
+     const q=Math.min(hi,Math.max(lo,t));
+     intervals.push([i+lo,i+hi]);distance=Math.min(distance,(ex-u*q)**2+(ey-v*q)**2)
+    }
+   }
+  }
+  if(!intervals.length||best&&distance>best.distance)continue;
+  if(path.cuts&&intervals.every(([a,b])=>path.cuts.some(([x,y])=>a>=x&&b<=y)))continue;
+  best={owner,path,intervals,distance,last}
+ }
+ if(best){
+  const {owner,path,intervals,last}=best;
+  const cuts=[];
+  if(state.whole)cuts.push([0,Math.max(1,last)]);
+  else for(const [lo,hi] of intervals.concat(path.cuts||[]).sort((a,b)=>a[0]-b[0])){
+   const tail=cuts[cuts.length-1];
+   if(tail&&lo<=tail[1]+1e-7)tail[1]=Math.max(tail[1],hi);else cuts.push([lo,hi])
+  }
+  if(cuts.length>512)return true;
+  if(!state.before.s[owner.id])state.before.s[owner.id]=JSON.stringify(clean(owner));
+  state.picked=path;path.cuts=cuts;
+  if(inkC)inkC.key=null;rd();return true
+ }
+ return !!state.picked||state.boxes.some(sk=>sectionHit(sk,p,state.r*view.s)||inkTouches(sk,[...a,...p]))
+}
+function finishInkErase(state){
+ if(state.page!==page)return;
+ for(const id in state.before.s){
+  const sk=strokes[page][id];if(!sk)continue;
+  if(sk.ink3){
+   for(const g of sk.ink3)g.paths=g.paths.filter(path=>inkPieces(path).length);
+   sk.ink3=sk.ink3.filter(g=>g.paths.length);
+   if(!sk.ink3.length)delete sk.ink3
+  }else if(sk.k==='pen'&&!inkPieces(sk).length){
+   mine.push({page,dels:[{id,stroke:JSON.parse(state.before.s[id])}]});redo=[];
+   delete strokes[page][id];delete state.before.s[id];send({t:'erase',page,id});continue
+  }
+  if(sk.ink3&&JSON.stringify(sk.ink3).length>420000){
+   sk.ink3=JSON.parse(state.before.s[id]).ink3;note('Слишком много фрагментов на фигуре','',3000,'section');continue
+  }
+  send({t:'stroke',page,stroke:clean(sk)})
+ }
+ edDone(state.before);redraw()
+}
+// Непрерывные участки нужны, чтобы пунктир не начинался заново на каждом отсчёте пера.
+function drawSectionInk(groups,m,P,front,sc){
+ const faces=buildFaces(m,P,front);
+ ctx.save();
+ for(const group of groups){
+  const projection=projectedInk(group.basis,P,group.ray),{O,U,V}=projection;
+  // Одинаковое дрожание пера даёт разную ошибку глубины на пологой и крутой плоскости.
+  const det=U[0]*V[1]-U[1]*V[0];
+  const slopes=faces.map(f=>{
+   if(Math.abs(det)<1e-8)return 1/sc;
+   const z=(x,y)=>f.depth(f.weights([O[0]+x,O[1]+y]));
+   return Math.hypot(z(1,0)-z(0,0)-(U[2]*V[1]-U[1]*V[2])/det,
+                     z(0,1)-z(0,0)-(U[0]*V[2]-U[2]*V[0])/det)
+  });
+  for(const source of group.paths)for(const path of inkPieces(source)){
+   const {pts,c,w,pr}=path,col=inkCol(c),dash=[Math.max(4,w*2.4),Math.max(4,w*2.2)];
+   let run=null,prev;
+   // Допуск в одну толщину пера устраняет мерцание от дрожания линии вдоль видимой грани.
+   const near=faces.map((f,i)=>({...f,depth:weights=>f.depth(weights)-Math.min(m.R*.045,w*slopes[i])}));
+   function flush(){
+    if(!run)return;
+    ctx.globalAlpha=run.hidden ? .74 : 1;ctx.setLineDash(run.hidden?dash:[]);
+    ctx.lineDashOffset=0;
+    // У одиночного касания обе проекции совпадают. Нулевой отрезок Canvas пропускает.
+    if(pts.length===2){drawPen({pts:run.pts.slice(0,2),w},col);return}
+    if(run.hidden&&pr){
+     // При переменном нажиме drawPen рисует отдельные кусочки. Сохраняем фазу пунктира.
+     let length=ctx.lineDashOffset;
+     for(let i=2;i<run.pts.length;i+=2){
+      const a=run.pts.slice(i-2,i+2);
+      ctx.lineDashOffset=length;
+      drawPen({pts:a,w:w*(.7+.6*run.pr[i/2])},col);
+      length+=Math.hypot(a[2]-a[0],a[3]-a[1])
+     }
+     ctx.lineDashOffset=0
+    }else drawPen(run,col)
+   }
+   for(let i=0;i<pts.length;i+=2){
+    const q=projection.point(pts[i],pts[i+1],path.depth?.[i/2]);
+    if(i===0&&pts.length>2){prev=q;continue}
+    if(!prev)prev=q;
+    // После привязки даже для ручного пунктира стиль задаёт видимость в текущем ракурсе.
+    for(const [lo,hi,hidden] of buildSpans(prev,q,near)){
+     const pressure=t=>pr[Math.max(0,i/2-1)]*(1-t)+pr[i/2]*t;
+     if(!run||hidden!==run.hidden){
+      flush();const a=lerp3(prev,q,lo);
+      run={hidden,pts:[a[0],a[1]],pr:pr?[pressure(lo)]:null,w}
+     }
+     const b=lerp3(prev,q,hi);run.pts.push(b[0],b[1]);
+     if(pr)run.pr.push(pressure(hi))
+    }
+    prev=q
+   }
+   flush()
+  }
+ }
+ ctx.restore()
+}
+// ---------- ручные построения на многограннике ----------
+// Проекция линейна, поэтому те же веса задают точку и в модели, и на экране с глубиной.
+// Ребро [a,b,t], грань [a,b,c,u,v] в треугольнике abc. Индексы относятся к вершинам тела.
+function buildPoint(P,q){
+ if(!Array.isArray(q)||![3,5].includes(q.length)||!q.every(Number.isFinite))return null;
+ const [a,b,c,u,v]=q,A=P[a],B=P[b];
+ if(!A||!B)return null;
+ if(q.length===3)return c>=0&&c<=1?lerp3(A,B,c):null;
+ if(!P[c]||u<0||v<0||u+v>1.0000001)return null;
+ return A.map((x,i)=>x+(B[i]-x)*u+(P[c][i]-x)*v)
+}
+function buildFaces(m,P,front){
+ const triangles=[];
+ m.F.forEach((face,fi)=>{
+  if(!front[fi])return;
+  for(let i=1;i<face.length-1;i++){
+   const ids=[face[0],face[i],face[i+1]], [A,B,C]=ids.map(n=>P[n]);
+   const x=B[0]-A[0],y=B[1]-A[1],s=C[0]-A[0],t=C[1]-A[1],det=x*t-y*s;
+   if(Math.abs(det)<1e-10)continue;
+   const weights=q=>{
+    const dx=q[0]-A[0],dy=q[1]-A[1],u=(dx*t-dy*s)/det,v=(dy*x-dx*y)/det;
+    return [1-u-v,u,v]
+   };
+   triangles.push({fi,ids,weights,depth:w=>A[2]*w[0]+B[2]*w[1]+C[2]*w[2]})
+  }
+ });
+ return triangles
+}
+// В пределах треугольника разница глубин линейна по параметру отрезка.
+// Пересекаем три полуплоскости и условие «строго за гранью», затем объединяем интервалы.
+function buildSpans(a,b,faces){
+ const covered=[],eps=1e-8;
+ for(const f of faces){
+  const u=f.weights(a),v=f.weights(b);
+  u.push(f.depth(u)-a[2]);v.push(f.depth(v)-b[2]);
+  if(u[3]<=eps&&v[3]<=eps)continue; // в том числе линия на самой грани
+  let lo=0,hi=1;
+  for(let i=0;i<4;i++){
+   const x=Math.abs(u[i])<eps?0:u[i],y=Math.abs(v[i])<eps?0:v[i];
+   if(x<0&&y<0){hi=0;break}
+   if(x<0)lo=Math.max(lo,x/(x-y));
+   if(y<0)hi=Math.min(hi,x/(x-y))
+  }
+  if(hi-lo>eps)covered.push([lo,hi])
+ }
+ const spans=[];let end=0;
+ for(const [lo,hi] of covered.sort((x,y)=>x[0]-y[0])){
+  if(hi<=end)continue;
+  if(lo>end+eps)spans.push([end,lo,false]);
+  const last=spans[spans.length-1];
+  if(last?.[2])last[1]=hi;else spans.push([lo,hi,true]);
+  end=hi
+ }
+ if(end<1-eps)spans.push([end,1,false]);
+ return spans
+}
+function drawBuild(build,m,P,front,seg,lw){
+ if(!Array.isArray(build.points)||!Array.isArray(build.lines))return;
+ const pts=build.points.map(q=>buildPoint(P,q)),faces=buildFaces(m,P,front);
+ ctx.save();ctx.strokeStyle=ctx.fillStyle=dark?'#c5a5ff':'#7137c6';
+ for(const line of build.lines){
+  if(!Array.isArray(line))continue;
+  const a=pts[line[0]],b=pts[line[1]];if(!a||!b)continue;
+  for(const [lo,hi,hidden] of buildSpans(a,b,faces))seg(lerp3(a,b,lo),lerp3(a,b,hi),hidden)
+ }
+ ctx.setLineDash([]);ctx.globalAlpha=1;
+ for(const p of pts)if(p){
+  ctx.beginPath();ctx.arc(p[0],p[1],Math.max(3,lw*1.5),0,2*Math.PI);ctx.fill()
+ }
+ ctx.restore()
+}
+let buildMode=null;
+function building(sk){return buildMode&&buildMode.page===page&&buildMode.id===sk.id&&editStroke===sk.id}
+function setBuildMode(mode){
+ const sk=selectedSolid();if(!sk||!solidModel(solidJ(sk).t).L)return;
+ buildMode=mode?{page,id:sk.id,mode,from:null}:null;
+ redraw()
+}
+$('sbuild').onclick=()=>setBuildMode(buildMode?null:'edge');
+const buildButtons=$('solidbar').querySelectorAll('[data-build]');
+for(const btn of buildButtons)btn.onclick=()=>setBuildMode(btn.dataset.build);
+function buildHint(){
+ if(buildMode.message)return buildMode.message;
+ if(buildMode.mode==='line')return buildMode.from===null?'Выберите первую точку':'Выберите вторую точку. Для отмены нажмите первую';
+ return (buildMode.mode==='edge'?'Нажмите на ребро':'Нажмите на видимую грань')+'. Тяните внутри фигуры для поворота'
+}
+function buildPick(sk,p,touch){
+ const j=solidJ(sk),{m,P,front}=solidProjection(sk,j),{mode,from}=buildMode;
+ if(!m.L)return;
+ const {points,lines}=j.build||{points:[],lines:[]};
+ if(!Array.isArray(points)||!Array.isArray(lines))return;
+ const hint=message=>{buildMode.message=message;redraw()};
+ const ambiguous=()=>hint('Здесь несколько вариантов. Поверните фигуру и нажмите ещё раз');
+ const dist=q=>Math.hypot(q[0]-p[0],q[1]-p[1])*view.s,r=touch?13:8;
+ const pts=points.map(q=>buildPoint(P,q));
+ buildMode.message='';
+ if(mode==='line'){
+  const hits=pts.map((q,i)=>q&&dist(q)<=r+2?i:-1).filter(i=>i>=0);
+  if(!hits.length)return hint('Выберите поставленную точку');
+  if(hits.length!==1)return ambiguous();
+  const to=hits[0];
+  if(from===null||from===to||!pts[from]){
+   buildMode.from=from===to?null:to;redraw();return
+  }
+  buildMode.from=null;
+  if(lines.some(l=>Array.isArray(l)&&l.includes(from)&&l.includes(to)))return hint('Этот отрезок уже есть');
+  if(lines.length>=96)return hint('На одной фигуре можно построить до 96 отрезков');
+  lines.push([from,to])
+ }else{
+  if(points.length>=48)return hint('На одной фигуре можно поставить до 48 точек');
+  let anchor;
+  if(mode==='edge'){
+   const hits=[];
+   for(const {a,b} of m.E){
+    const A=P[a],B=P[b],dx=B[0]-A[0],dy=B[1]-A[1],l2=dx*dx+dy*dy;
+    const t=Math.max(0,Math.min(1,((p[0]-A[0])*dx+(p[1]-A[1])*dy)/(l2||1)));
+    const d=dist(lerp3(A,B,t));if(d>r)continue;
+    // У общей вершины несколько рёбер дают одну и ту же точку. У пересечения проекций — разные.
+    const nearA=dist(A)<=r,nearB=dist(B)<=r;
+    if(nearA&&nearB)return ambiguous();
+    const v=nearA?a:nearB?b:null;
+    const position=Math.abs(t-.5)*Math.sqrt(l2)*view.s<3 ? .5 : Math.round(t*1e5)/1e5;
+    const q=v!==null?[v,v,0]:[a,b,position];
+    hits.push({d,q})
+   }
+   if(!hits.length)return hint('Нажмите ближе к ребру');
+   hits.sort((a,b)=>a.d-b.d);anchor=hits[0].q;
+   if(hits.some(h=>h.d<=hits[0].d+2&&(h.q[0]!==anchor[0]||h.q[1]!==anchor[1])))return ambiguous()
+  }else{
+   // Выбираем только видимую поверхность. Диагональ триангуляции не является ребром.
+   let face;
+   for(const f of buildFaces(m,P,front)){
+    const w=f.weights(p);if(w.some(x=>x< -1e-8))continue;
+    if(face!==undefined&&face!==f.fi)return ambiguous();
+    face=f.fi;
+    const u=Math.round(w[1]*1e5),v=Math.min(1e5-u,Math.round(w[2]*1e5));
+    anchor=[...f.ids,u/1e5,v/1e5]
+   }
+   if(!anchor)return hint('Выберите видимую грань или поверните фигуру')
+  }
+  const q=buildPoint(P,anchor);
+  if(pts.some(v=>v&&Math.hypot(v[0]-q[0],v[1]-q[1])*view.s<=r+2))return hint('Слишком близко к другой точке. Поверните фигуру или приблизьте доску');
+  points.push(anchor)
+ }
+ setSolid(sk,{build:{points,lines}},true)
 }
 // ---------- сечение многогранника плоскостью через три точки на рёбрах ----------
 let secMode=false;
@@ -5218,7 +6351,7 @@ $('ssec').onclick=()=>{const sk=(strokes[page]||{})[editStroke];if(!sk||sk.k!=='
  secMode=true;redraw()};
 function solidMoveAt(sk,p){const bb=strokeBox(sk),z=24/view.s;return p[0]>=bb[0]&&p[0]<=bb[0]+z&&p[1]>=bb[1]&&p[1]<=bb[1]+z}
 function boxHandles(sk){
- const j=solidJ(sk);if(j.t!=='box'||secMode||viewOnly)return [];
+ const j=solidJ(sk);if(j.t!=='box'||secMode||building(sk)||viewOnly)return [];
  const {m,sc,P,front}=solidProjection(sk,j),dims=m.V[0].map(Math.abs);
  const wide=Math.abs(Math.sin(j.r||0))>.7071?1:0;
  // По одному наружному ребру каждого направления. На исходном виде — снизу, слева и сверху.
@@ -5252,6 +6385,14 @@ function stretchBox(sk,R,p){
  sk.s=change?JSON.stringify({...JSON.parse(R.initial),dims:next}):R.initial;inval(sk)
 }
 function drawSolidHandle(sk){const bb=strokeBox(sk),s=view.s,z=24/s,c=z/2,a=z*.3;
+ if(sectionTarget()===sk)return;
+ if(building(sk)&&buildMode.from!==null){
+  const j=solidJ(sk),q=buildPoint(solidProjection(sk,j).P,j.build?.points?.[buildMode.from]);
+  if(q){
+   ctx.save();ctx.setLineDash([]);ctx.beginPath();ctx.arc(q[0],q[1],Math.max(9/s,sk.w*1.5+4/s),0,2*Math.PI);
+   ctx.strokeStyle=dark?'#c5a5ff':'#7137c6';ctx.lineWidth=2/s;ctx.stroke();ctx.restore()
+  }else buildMode.from=null
+ }
  ctx.save();ctx.fillStyle='rgba(106,63,196,.92)';ctx.fillRect(bb[0],bb[1],z,z);ctx.strokeStyle='#fff';ctx.lineWidth=2/s;ctx.lineCap='round';ctx.beginPath();
  ctx.moveTo(bb[0]+c-a,bb[1]+c);ctx.lineTo(bb[0]+c+a,bb[1]+c);ctx.moveTo(bb[0]+c,bb[1]+c-a);ctx.lineTo(bb[0]+c,bb[1]+c+a);ctx.stroke();ctx.restore();
  for(const h of boxHandles(sk)){
@@ -5266,12 +6407,34 @@ function drawSolidHandle(sk){const bb=strokeBox(sk),s=view.s,z=24/s,c=z/2,a=z*.3
 function solidGap(){return coarseQ?.matches?34:14}
 function placeSolidBar(){
  const bar=$('solidbar'),sk=editStroke&&(strokes[page]||{})[editStroke];
- if(!sk||sk.k!=='solid'||viewOnly){bar.hidden=true;secMode=false;return}
+ if(sectionPen&&(sectionPen.page!==page||viewOnly))sectionPen=null;
+ const inking=sectionTarget();
+ bar.classList.toggle('inking',!!inking);
+ if(inking){
+  bar.hidden=false;secMode=false;buildMode=null;bar.classList.remove('building');
+  $('shint').textContent=isEr(tool())?'Ластик стирает только штрихи сечения':'Для поворота выберите стрелку';
+  const dashed=tool()==='pen'&&sectionPen.dashed||tool()==='dline';
+  $('sectionDash').classList.toggle('on',dashed);$('sectionDash').setAttribute('aria-pressed',String(dashed));
+  bar.style.left='6px';bar.style.top='6px';return
+ }
+ if(!sk||sk.k!=='solid'||viewOnly){bar.hidden=true;secMode=false;buildMode=null;return}
  bar.hidden=false;const bb=strokeBox(sk),j=solidJ(sk),ns=(j.sec||[]).length,poly=!['sphere','cyl','cone'].includes(j.t);
  $('ssec').hidden=!poly;$('ssec').classList.toggle('on',secMode);$('ssec').textContent=secMode?'Готово':ns?'✕ Сечение':'✂ Сечение';
  $('shint').textContent=secMode?'Нажмите на ребро: точка '+SEC_L[ns%3]+' ('+(ns%3+1)+' из 3)':cur?.axis?.name||(j.t==='box'?'Стрелки на рёбрах — размеры, углы рамки — масштаб':j.t==='sphere'&&j.equator===1?'Вращайте влево и вправо. Наклон экватора закреплён':'Внутри — вращение, в свободной части рамки — перенос');
  $('sletters').classList.toggle('on',!!j.l);$('sletters').hidden=$('slabels').hidden=!poly;
  $('supright').hidden=j.t!=='box';
+ if(!building(sk)||!poly)buildMode=null;
+ bar.classList.toggle('building',!!buildMode);
+ $('sbuild').hidden=!poly||secMode;
+ $('sbuild').textContent=buildMode?'К фигуре':'Построение на фигуре';
+ $('sbuild').title=buildMode?'Закончить построение и вернуться к управлению фигурой':'Поставить точки и соединить их вручную';
+ if(buildMode){
+  $('shint').textContent=buildHint();
+  for(const btn of buildButtons){
+   const active=btn.dataset.build===buildMode.mode;
+   btn.classList.toggle('on',active);btn.setAttribute('aria-pressed',String(active))
+  }
+ }
  const x=(bb[0]-view.x)*view.s;
  let y=(bb[1]-view.y)*view.s-bar.offsetHeight-solidGap();
  if(y<4){
@@ -5290,7 +6453,7 @@ $('sletters').onclick=()=>{const sk=selectedSolid();if(sk)setSolid(sk,{l:solidJ(
 function resetSolidView(upright){
  const sk=selectedSolid();if(!sk)return;
  const j=solidJ(sk);if(upright&&j.t!=='box')return;
- const {y,p,r}=obliqueBox(j)||(j.t==='sphere'&&j.equator===1)?newSolid(j.t):{y:-.6,p:.35,r:upright?Math.PI/2:0};
+ const {y,p,r}=j.t==='hexpyr'||obliqueBox(j)||(j.t==='sphere'&&j.equator===1)?newSolid(j.t):{y:-.6,p:.35,r:upright?Math.PI/2:0};
  setSolid(sk,{y,p,r},true)
 }
 $('sreset').onclick=()=>resetSolidView(false);
@@ -5334,7 +6497,15 @@ const ic=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 [['hp','layout-sidebar'],['tpen','pencil'],['wdb','chevron-down'],['pe','eraser'],['ersb','chevron-down'],['lzb','chevron-down'],['ttext','typography'],['tshape','triangle-square-circle'],['tmv','pointer'],['thand','hand-stop'],['tlaser','laser'],['leadb','eye'],['tmrtb','alarm'],['undo','arrow-back-up'],['redo','arrow-forward-up'],['stkb','mood-smile'],['more','dots'],['fsb','maximize'],['micb','microphone'],['camb','video']].forEach(([id,n])=>{$(id).innerHTML=ic(n)});
 document.querySelectorAll('#mmenu .mic').forEach(e=>{e.innerHTML=ic(e.dataset.i)});
 $('callb').innerHTML=ic('phone')+'<span class="lbl">Звонок</span>';
+function sectionTool(t){return t==='pen'||t==='dline'||isEr(t)}
+$('sectionDash').onclick=()=>{
+ if(!sectionTarget())return;
+ sectionPen.dashed=!(tool()==='pen'&&sectionPen.dashed||tool()==='dline');setTool('pen')
+};
 function setTool(v){
+ if(sectionPen&&!sectionTool(v)&&finishSectionInk(v))return;
+ if(buildMode){buildMode=null;editStroke=null}
+ if(sectionTool(v)&&sectionBox(selectedSolid())){secMode=false;editStroke=null}
  if(v==='axes'){insertAxes();return}
  if(v==='plot'){insertPlot();return}
  if(v==='trig'||v==='trigt'||v==='trign'){insertTrig(v==='trigt',v==='trign');return}
@@ -5342,7 +6513,11 @@ function setTool(v){
  if(v==='text'){editImg=null;editStroke=null;cropM=null}
  curTool=v;if(v!=='mv')msel=null;closeText();updTools();setCursor();drawOverlay();redraw();
 }
-function togglePE(){setTool(tool()==='pen'?ersTool():'pen')} // перо ⇄ ластик одной кнопкой
+function togglePE(){
+ const sk=selectedSolid();
+ if(sectionBox(sk)||sectionTarget()||tool()==='mv'&&sectionBoxes().some(s=>s.ink3)){setTool(isEr(tool())?'pen':ersTool());return}
+ setTool(tool()==='pen'?ersTool():'pen')
+}
 function updTools(){
  const t=tool(),er=isEr(t),pe=$('pe');
  $('tpen').classList.toggle('on',t==='pen');pe.classList.toggle('on',er);
@@ -5355,7 +6530,7 @@ const SHAPE_MENU=[
  ['Таблицы 3×3',[['sh:table','Пустая'],['sh:motiontable','На движение'],['sh:worktable','На работу']]],
  ['Линии',[['line','Линия'],['dline','Пунктир'],['arrow','Стрелка']]],
  ['Плоские фигуры',[['rect','Прямо­угольник'],['sh:square',SHP.square],['sh:circle',SHP.circle],['ellipse','Эллипс'],['sh:tri',SHP.tri],['sh:rtri',SHP.rtri],['sh:para',SHP.para],['sh:trap',SHP.trap],['sh:rhomb',SHP.rhomb],['sh:hex',SHP.hex]]],
- ['Объёмные — можно вращать',[['3d:cube',SOLID_NAMES.cube],['3d:box',SOLID_NAMES.box],['3d:prism',SOLID_NAMES.prism],['3d:pyr',SOLID_NAMES.pyr],['3d:tetra',SOLID_NAMES.tetra],['3d:cyl',SOLID_NAMES.cyl],['3d:cone',SOLID_NAMES.cone],['3d:sphere',SOLID_NAMES.sphere]]],
+ ['Объёмные — можно вращать',[['3d:cube',SOLID_NAMES.cube],['3d:box',SOLID_NAMES.box],['3d:prism',SOLID_NAMES.prism],['3d:pyr',SOLID_NAMES.pyr],['3d:hexpyr',SOLID_NAMES.hexpyr],['3d:tetra',SOLID_NAMES.tetra],['3d:cyl',SOLID_NAMES.cyl],['3d:cone',SOLID_NAMES.cone],['3d:sphere',SOLID_NAMES.sphere]]],
  ['Графики',[['plot','График функции…'],['axes','Координат­ная плоскость'],['trig','Тригоно­метри­ческая окружность'],['trign','Окружность без подписей углов'],['trigt','Окружность с осями tg и ctg'],['trig4','Окружность для №13: радиус 4 клетки, без фона']]]
 ];
 // ---------- тригонометрическая окружность (для №13): вставляется картинкой — двигать, растягивать, рисовать поверх ----------
@@ -5452,7 +6627,7 @@ function buildShapeMenu(){
   m.appendChild(g)});
 }
 $('pe').onclick=()=>{if(!viewOnly)togglePE()};
-$('tpen').onclick=()=>{if(!viewOnly)setTool('pen')};
+$('tpen').onclick=()=>{if(!viewOnly){if(sectionPen)sectionPen.dashed=false;setTool('pen')}};
 // выбор ластика во всплывающем меню: панель не прыгает при переключении перо ⇄ ластик
 const ERS=[['12','Маленький',6],['25','Средний',10],['50','Большой',16],['90','Огромный',24],['obj','Стирает объект целиком',0]];
 $('ersb').onclick=()=>{const m=$('ersp');if(!m.hidden){m.hidden=true;return}
@@ -5582,7 +6757,7 @@ if(!isTeacher){
 if(isTeacher){$('addf').hidden=false;$('addf').onclick=()=>folderName();$('cpb').hidden=false;$('cpb').onclick=()=>{const p=pages.find(x=>x.id===page);try{parent.postMessage({t:'copyBoard',page:page,title:(p&&p.title)||'Доска'},location.origin)}catch(e){}}}
 $('cp').onclick=()=>{const t=location.origin+location.pathname;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{$('cp').textContent='Скопировано'},()=>{prompt('Ссылка:',t)});setTimeout(()=>{$('cp').textContent='Копировать ссылку'},1500)};
 function selectedFigure(){
- if(viewOnly||editImg)return null;
+ if(viewOnly||editImg||sectionTarget())return null;
  const id=msel?(msel.ids.length===1&&!msel.imgs.length?msel.ids[0]:null):editStroke;
  const sk=id&&strokes[page]?.[id];
  return canRot(sk)||sk?.k==='solid'?sk:null
@@ -5619,7 +6794,7 @@ function showColor(c){
   m.style.top=(pb.offsetTop+pb.offsetHeight+4)+'px';m.style.left=Math.max(10,Math.min(pb.offsetLeft-100,$('main').clientWidth-m.offsetWidth-10))+'px';popFix(m,pb)};
  document.addEventListener('pointerdown',e=>{const m=$('palp');if(!m.hidden&&!m.contains(e.target)&&e.target!==pb)m.hidden=true},true)}
 $('erot').onclick=()=>rotImg();
-$('edone').onclick=()=>{if(cropM){cropApply();return}editImg=null;editStroke=null;msel=null;redraw()};
+$('edone').onclick=()=>{if(cropM){cropApply();return}if(sectionTarget()){setTool('mv');return}editImg=null;editStroke=null;msel=null;redraw()};
 $('ecrop').onclick=()=>{if(cropM)cropCancel();else cropStart()};
 $('ernd').onclick=e=>{e.stopPropagation();const p=$('rndp'),b=$('ernd');p.hidden=!p.hidden;if(!p.hidden){p.style.left=Math.max(6,Math.min(cw-p.offsetWidth-6,b.offsetLeft))+'px';const y=b.offsetTop+b.offsetHeight+6;p.style.top=(y+p.offsetHeight>ch-6?b.offsetTop-p.offsetHeight-6:y)+'px'}};
 $('rndp').onclick=e=>{const q=e.target.closest('button');if(q)rndApply(q.dataset.r)};$('rndp').onpointerdown=e=>e.stopPropagation();
