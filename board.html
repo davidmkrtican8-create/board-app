@@ -415,6 +415,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
   <button id="supright" title="Поставить параллелепипед длинным ребром вертикально">На торец</button>
   <button id="sletters" title="Показать или скрыть подписи вершин">A B C</button>
   <button id="slabels" title="Изменить обозначения вершин">Подписи…</button>
+  <button id="hideTraces" hidden>Скрыть следы</button>
   <button id="sbuild" title="Поставить точки и соединить их вручную">Построение на фигуре</button>
   <button data-build="edge">Точка на ребре</button>
   <button data-build="face" title="Только на видимой грани">Точка на грани</button>
@@ -2367,10 +2368,21 @@ function penEllipseFits(flat,box){
  return Math.abs(Math.abs(turn)-2*Math.PI)<.4&&travel-Math.abs(turn)<.6
 }
 function snapNow(){
- if(!cur||cur.k!=='pen'||cur.boxes?.some(sk=>inkTouches(sk,cur.pts))||cur.erasing||cur.mv||cur.mvs)return;
+ if(!cur||cur.k!=='pen'||cur.erasing||cur.mv||cur.mvs)return;
  const tp=trimEnds(cur.pts),r=recognize(tp)||recognizeLoose(tp);if(!r)return;
+ // На теле разрешаем выпрямление, но не замену контура сечения фигурой.
+ if(r.k!=='line'&&cur.boxes?.some(sk=>inkTouches(sk,cur.pts)))return;
  // Распознаём по очищенной траектории, но концы берём из реальных касаний.
- if(curPen&&r.k==='line')r.pts=[cur.pts[0],cur.pts[1],...lastP];
+ if(curPen&&r.k==='line'){
+  r.pts=[cur.pts[0],cur.pts[1],...lastP];
+  // Две отдельные отметки задают концы даже при небольшом дрожании Pencil.
+  const dots=[];
+  for(const o of Object.values(strokes[page]||{})){
+   if(o.k==='pen'&&!o._hide&&!o.cuts&&inkDot(o.pts))dots.push(o.pts.slice(0,2))
+  }
+  const a=lineVertex(dots,r.pts),b=lineVertex(dots,lastP);
+  if(a&&b&&a!==b){r.pts=[...a,...b];cur.endDot=b}
+ }
  if(r.k==='ellipse'&&!penEllipseFits(cur.pts,r.pts))return;
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
@@ -2658,7 +2670,7 @@ cv.addEventListener('pointerdown',e=>{
  if(vertices){cur.vertices=vertices;if(vertex)cur.pts=[...vertex,...vertex]}
  if(curPen&&cur.k==='pen')holdA=null;
  if(probe)cur.inkProbe=probe;
- if(boxes?.length&&(t==='pen'||t==='dline')){
+ if(boxes?.length&&(t==='pen'||t==='dline'||t==='line')){
   cur.boxes=boxes;
   if(cur.sm)cur.edgeTrace=p.slice();
   if(sectionPen?.dashed&&t==='pen'&&boxes.some(sk=>sectionHit(sk,p,10))){cur.d=1;cur.nofast=1}
@@ -2704,7 +2716,11 @@ cv.addEventListener('pointermove',e=>{
  }
  if(cur.sweep!==undefined){smRoll(cur,pos(e));return}
  if(cur.smv){smDrag(cur,pos(e));return}
- if(cur.snapped){adjust(pos(e));return}
+ if(cur.snapped){
+  const p=pos(e);
+  if(cur.endDot&&Math.hypot(p[0]-cur.endDot[0],p[1]-cur.endDot[1])*view.s>=8)cur.endDot=null;
+  adjust(cur.endDot||p);return
+ }
  const evs=(e.getCoalescedEvents&&e.getCoalescedEvents())||[];if(!evs.length)evs.push(e);
  if(cur.inkProbe||cur.sectionErase){
   for(const v of evs)probeInkErase(cur,pos(v));
@@ -2844,7 +2860,7 @@ function end(e){
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
  const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
- // boxes есть только у пера и пунктира. После удержания перо тоже даёт line.
+ // После доводки концов у прямой и пунктира одинаковая проверка попадания.
  if(s.boxes&&(o.k==='pen'||o.k==='line'))rememberSectionStroke(s,o);
  if(sectionBox(o))editStroke=null;
  else if(!s.snapped&&(canRot(o)||o.k==='solid'))editStroke=s.id;
@@ -5400,7 +5416,7 @@ function drawSolid(s,col){
  hidden.forEach(e=>seg(P[e.a],P[e.b],true));shown.forEach(e=>seg(P[e.a],P[e.b],false));
  if(Array.isArray(j.sec)&&j.sec.length&&m.L)drawSection(j,m,P,front,seg,sc,col,lw);
  if(j.build&&m.L)drawBuild(j.build,m,P,front,seg,lw);
- if(s.ink3)drawSectionInk(s.ink3,m,P,front,sc);
+ if(s.ink3)drawSectionInk(s.ink3,m,P,front,sc,solidJ(s).hideTraces);
  if(j.l&&m.L){ctx.setLineDash([]);ctx.globalAlpha=1;ctx.font='italic '+Math.max(13,sc*.32)+'px '+FONT;ctx.textAlign='center';ctx.textBaseline='middle';
   const cx=P.reduce((a,q)=>a+q[0],0)/P.length,cy=P.reduce((a,q)=>a+q[1],0)/P.length;
   m.L.forEach((_,i)=>{const q=P[i];let dx=q[0]-cx,dy=q[1]-cy;const d=Math.hypot(dx,dy)||1;ctx.fillText(vertexLabel(j,m,i),q[0]+dx/d*sc*.22,q[1]+dy/d*sc*.22)})}
@@ -5486,7 +5502,7 @@ function rememberSectionStroke(s,o){
  for(const sk of boxes)if(!session.frames.has(sk.id))session.frames.set(sk.id,sectionFrame(sk));
  if(session.id!==ids[0]||o.d||session.dashed)s.nofast=1;
  session.id=ids[0];
- if(o.d||session.dashed)o.d=1;
+ if(o.d||session.dashed&&!s.vertices)o.d=1;
  // Только после попадания в построение. Для выпрямленного следа опоры —
  // окончательные концы, а не траектория до удержания.
  if(o.k==='line'){o.k='pen';s.edgeTrace=null}
@@ -5850,7 +5866,7 @@ function fitEdgeLoop(m,P,r,paths){
 }
 // Продолжения рёбер и прямые на гранях имеют свою глубину.
 // Сохраняем её как поправку вдоль луча, совместимую с обычным ластиком.
-function bindInkGuides(m,P,r,paths,basis){
+function bindInkGuides(m,P,r,paths,basis,marks){
  const axes=inkAxes(P),center=lerp3(P[0],P[6],.5);
  const n=crs3(axes.map(q=>q[0]),axes.map(q=>q[1])),ray=n.map(x=>x/Math.hypot(...n));
  const V=m.V.map(q=>q.map(Math.sign)),pins=[],guides=new Map();
@@ -5884,9 +5900,131 @@ function bindInkGuides(m,P,r,paths,basis){
   }
  }
  if(!guides.size)return null;
+ // Две отмеченные точки на разных рёбрах задают общую грань всего следа,
+ // даже когда оба конца прямой находятся за пределами тела.
+ const anchors=marks.conflict?[]:marks.anchors.map(h=>({q:h.q,p:[(h.at[0]-center[0])/r,(h.at[1]-center[1])/r]}));
+ // Согласованные отметки уточняем на их собственных рёбрах один раз
+ // для всего построения. Не сдвигаем неоднозначные или далёкие опоры.
+ // В методе следов плоскость точнее задают три дальних пересечения
+ // на продолжениях рёбер. На каждом должны сходиться два разных следа.
+ function tracePlane(){
+  if(guides.size!==3)return;
+  const outer=[];
+  for(const [guide,model] of guides){
+   const a=guide.pts.slice(0,2),b=guide.pts.slice(-2),u=b[0]-a[0],v=b[1]-a[1],hits=[];
+   for(const path of paths){
+    // Ластик хранит вырезы отдельно. Для пересечений нужна исходная
+    // прямая, при отрисовке вырезы по-прежнему применяются.
+    if(guides.has(path)||path.pts.length!==4)continue;
+    const [x,y,X,Y]=path.pts,dx=X-x,dy=Y-y,det=u*dy-v*dx;
+    if(Math.abs(det)<.01)continue;
+    const t=((x-a[0])*dy-(y-a[1])*dx)/det;
+    const p=[a[0]+u*t,a[1]+v*t];
+    if(segDist(p,a,b)>.035||segDist(p,[x,y],[X,Y])>.035)continue;
+    if(model(...p).some(z=>Math.abs(z)>1.05))hits.push(p)
+   }
+   if(hits.length!==2||dist(...hits)>.06)return;
+   const at=hits[0].map((x,i)=>(x+hits[1][i])/2);
+   outer.push({at:[at[0]*r,at[1]*r,0],q:model(...at)})
+  }
+  return inkPlane({anchors:outer},view.s)
+ }
+ const outerPlane=tracePlane(),plane=outerPlane||inkPlane(marks,view.s,true);
+ const ranges=new Map();
+ const screen=q=>inkMap(axes,q).slice(0,2).map(x=>x/r);
+ // Рукописные отметки могут состоять из десятков отсчётов. Проверяем
+ // узлы по самим линиям, без зависимости от толщины и способа постановки точек.
+ const matched=new Map();
+ if(outerPlane){
+  const nodes=[];
+  for(const {a,b} of m.E){
+   const da=dot3(V[a],plane.n)-plane.d,db=dot3(V[b],plane.n)-plane.d;
+   if(da*db>=0)continue;
+   const q=lerp3(V[a],V[b],da/(da-db));
+   nodes.push({q,p:screen(q),count:0})
+  }
+  const sides=new Set();
+  for(const path of paths){
+   if(guides.has(path)||path.pts.length!==4)continue;
+   const a=path.pts.slice(0,2),b=path.pts.slice(-2);
+   const hits=nodes.filter(h=>segDist(h.p,a,b)<.065);
+   if(hits.length!==2)continue;
+   const [A,B]=hits;
+   const k=A.q.findIndex((x,i)=>Math.abs(x)===1&&x===B.q[i]);
+   if(k<0)continue;
+   sides.add(k+':'+A.q[k]);A.count++;B.count++;
+   matched.set(path,hits)
+  }
+  if(nodes.length===6&&sides.size===6&&nodes.every(h=>h.count===2)){
+   anchors.splice(0,anchors.length,...nodes)
+  }else matched.clear()
+ }
+ if(!matched.size&&plane&&paths.every(path=>path.pts.length<=4&&!path.cuts)){
+  const fitted=anchors.map(({q,p})=>{
+   const k=q.findIndex(x=>Math.abs(x)<1);
+   if(k<0||Math.abs(plane.n[k])<1e-6)return;
+   const v=q.slice();
+   v[k]+=(plane.d-dot3(q,plane.n))/plane.n[k];
+   if(Math.abs(v[k])<=1&&dist(p,screen(v))<.035)return v
+  });
+  if(fitted.every(Boolean))anchors.forEach((h,i)=>h.q=fitted[i])
+ }
+ function markedTarget(path){
+  const p=path.pts;
+  if(matched.size&&p.length>4){
+   const hits=anchors.filter(h=>{
+    for(let i=0;i<p.length;i+=2)if(Math.hypot(p[i]-h.p[0],p[i+1]-h.p[1])>.10)return false;
+    return true
+   });
+   if(hits.length===1&&!path.cuts){
+    // У рукописной точки сохраняем форму и нажим, а её центр совмещаем с узлом.
+    const h=hits[0],x=p.filter((_,i)=>!(i%2)),y=p.filter((_,i)=>i%2);
+    const mid=a=>(Math.min(...a)+Math.max(...a))/2;
+    const delta=[h.p[0]-mid(x),h.p[1]-mid(y)];
+    for(let i=0;i<p.length;i++)p[i]+=delta[i%2];
+    return (u,v)=>h.q.map((z,k)=>z+(u-h.p[0])*basis[1][k]+(v-h.p[1])*basis[2][k])
+   }
+  }
+  if(p.length!==2&&p.length!==4)return;
+  const a=p.slice(0,2),b=p.slice(-2);
+  const hits=matched.get(path)||anchors.filter(h=>segDist(h.p,a,b)<.035);
+  if(hits.length===1&&dist(a,b)<.04){
+   const h=hits[0],v=screen(h.q);
+   for(let i=0;i<p.length;i++)p[i]=v[i%2];
+   return ()=>h.q
+  }
+  if(hits.length!==2||(!matched.has(path)&&dist(a,b)<.18))return;
+  const [A,B]=hits;
+  const shared=[0,1,2].filter(k=>Math.abs(A.q[k])===1&&A.q[k]===B.q[k]);
+  if(shared.length!==1)return;
+  // Концы отрезка ставим в общие узлы, продолжения сохраняем на той же прямой.
+  const param=(v,x,y)=>{
+   const u=y[0]-x[0],w=y[1]-x[1];
+   return ((v[0]-x[0])*u+(v[1]-x[1])*w)/(u*u+w*w)
+  };
+  const start=screen(A.q),end=screen(B.q);
+  if(dist(start,end)<.04)return;
+  const point=t=>lerp3(A.q,B.q,t);
+  const ends=[a,b].map(v=>{
+   const tol=matched.has(path) ? .065 : .035;
+   const t=dist(v,A.p)<tol?0:dist(v,B.p)<tol?1:param(v,start,end);
+   return screen(point(t))
+  });
+  if(ends.some((v,i)=>dist(v,i?b:a)>.08)){
+   const face=inkBasis(P,r,[0,1,2].map(k=>+(k===shared[0])),A.q[shared[0]]);
+   if(face)return (u,v)=>face[0].map((x,j)=>x+u*face[1][j]+v*face[2][j]);
+   return
+  }
+  p.splice(0,4,...ends[0],...ends[1]);
+  if(outerPlane){
+   const limits=[start,end].map(v=>Math.max(0,Math.min(1,param(v,...ends)))).sort((a,b)=>a-b);
+   if(limits[0]>.01||limits[1]<.99)ranges.set(path,limits)
+  }
+  return (u,v)=>point(param([u,v],start,end))
+ }
  for(const path of paths){
   const p=path.pts;
-  let target=guides.get(path);
+  let target=guides.get(path)||markedTarget(path);
   // При индивидуальной глубине у контура уже есть привязка. Исправляем
   // только совпавшие с рёбрами прямые, не обнуляя глубину остальных штрихов.
   if(!target&&path.depth)continue;
@@ -5918,6 +6056,10 @@ function bindInkGuides(m,P,r,paths,basis){
    path.depth.push(target?dot3(ray,v3(target(u,v),q)):0)
   }
  }
+ if(ranges.size===3){
+  for(const path of guides.keys())path.traceOnly=true;
+  for(const [path,limits] of ranges)path.contour=limits
+ }
  return ray
 }
 function bindSectionInk(session,sk,paths,next){
@@ -5935,13 +6077,15 @@ function bindSectionInk(session,sk,paths,next){
    const path={pts,c:o.c,w:o.w};if(o.pr)path.pr=o.pr;if(o.d)path.d=1;if(o.cuts)path.cuts=o.cuts;return path
  });
  const face=paths.length===1&&strokeFaceBasis(m,P,front,r,paths[0].pts);
+ const marks=inkSupports(traces.filter(s=>inkDot(s.pts)),m,P,view.s);
  if(closed&&!plane&&sides.length===paths.length){
   const fitted=fitEdgeLoop(m,P,r,strokes3);
   if(fitted){attach(fitted);return false}
  }
- const samples=strokes3.flatMap(inkPieces).flatMap(p=>p.pts);
+ const samples=strokes3.flatMap(p=>inkPieces(p)).flatMap(p=>p.pts);
  function attach(basis,ray){
-  if(!closed&&!face&&hasExtension())ray=bindInkGuides(m,P,r,strokes3,basis)||ray;
+  if(!closed&&!face&&(hasExtension()||strokes3.some(p=>p.cuts&&p.pts.length===4)))
+   ray=bindInkGuides(m,P,r,strokes3,basis,marks)||ray;
   const ink3=[...(sk.ink3||[]),{basis,paths:strokes3,ray}];
   const all=ink3.flatMap(g=>g.paths);
   if(ink3.length>32||all.length>256||all.reduce((s,o)=>s+o.pts.length,0)>20000||JSON.stringify(ink3).length>420000){
@@ -5968,7 +6112,6 @@ function bindSectionInk(session,sk,paths,next){
  if(basis&&(extent<=1.10||extent<=4&&(face||!closed&&hasExtension()))){
   attach(basis);return false
  }
- const marks=inkSupports(traces.filter(s=>inkDot(s.pts)),m,P,view.s);
  const marked=inkPlane(marks,view.s);
  const markedBasis=marked&&inkBasis(P,r,marked.n,marked.d);
  if(!closed&&markedBasis&&hasExtension())attach(markedBasis);
@@ -5979,10 +6122,17 @@ function bindSectionInk(session,sk,paths,next){
  return false
 }
 // Границы стирания лежат между отсчётами пера. Поворот меняет только их проекцию.
-function inkPieces(path){
- if(!path.cuts?.length)return [path];
+function traceRange({pts,contour}){
+ return pts.length===4&&Array.isArray(contour)&&contour.length===2&&contour.every(Number.isFinite)&&
+  contour[0]>=0&&contour[0]<contour[1]&&contour[1]<=1?contour:null
+}
+function inkPieces(path,hideTraces=false){
+ if(hideTraces&&path.traceOnly)return [];
+ const range=hideTraces&&traceRange(path);
+ if(!range&&!path.cuts?.length)return [path];
  const {pts,pr,depth}=path,out=[],end=pts.length/2-1;
  function piece(a,b){
+  if(range){a=Math.max(a,range[0]);b=Math.min(b,range[1])}
   if(b-a<1e-7)return;
   const seg={pts:[],depth:depth?[]:null,pr:pr?[]:null,c:path.c,w:path.w,d:path.d,start:a};
   function point(t){
@@ -5994,7 +6144,7 @@ function inkPieces(path){
   point(a);for(let i=Math.floor(a)+1;i<b;i++)point(i);point(b);out.push(seg)
  }
  let a=0;
- for(const [lo,hi] of path.cuts){piece(a,lo);a=hi}
+ for(const [lo,hi] of path.cuts||[]){piece(a,lo);a=hi}
  piece(a,end);return out
 }
 function inkPhase(pts,t){
@@ -6033,10 +6183,13 @@ function startInkErase(boxes,whole){
   if(path?.k==='pen'&&inkPieces(path).length)entries.push({owner:path,path,pts:path.pts})
  }
  for(const sk of boxes)if(sk.ink3){
-  const {P}=solidProjection(sk,solidJ(sk));
+  const j=solidJ(sk),{P}=solidProjection(sk,j);
   for(const g of sk.ink3){
    const projection=projectedInk(g.basis,P,g.ray);
-   for(const path of g.paths)entries.push({owner:sk,path,pts:projectSamples(path,projection)})
+   for(const path of g.paths){
+    if(j.hideTraces&&path.traceOnly)continue;
+    entries.push({owner:sk,path,pts:projectSamples(path,projection),range:j.hideTraces&&traceRange(path)})
+   }
   }
  }
  return {page,boxes,entries,whole,r:whole?erR():ersW()/2,before:{s:{},i:{}},last:null}
@@ -6054,10 +6207,12 @@ function eraseInkTo(state,p){
  const a=state.last||p,dx=p[0]-a[0],dy=p[1]-a[1];
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/(.5*state.r)));
  state.last=p;
- if(state.whole&&state.picked)return true;
- let best=null;
- for(const {owner,path,pts} of state.entries){
-  if(state.picked&&state.picked!==path)continue;
+ if(!dx&&!dy&&state.hit)return true;
+ // При одиночном касании выбираем ближайший штрих. В движении
+ // обрабатываем все линии на пути, даже между двумя событиями пера.
+ const hits=[];
+ for(const {owner,path,pts,range} of state.entries){
+  if(state.whole&&path.cuts?.length===1&&path.cuts[0][0]===0&&path.cuts[0][1]>=Math.max(1,pts.length/2-1))continue;
   const radius=state.r+path.w/2,last=pts.length/2-1,intervals=[];
   let distance=Infinity;
   if(strokes[page]?.[owner.id]!==owner)continue;
@@ -6070,31 +6225,32 @@ function eraseInkTo(state,p){
     if(!l){if(ex*ex+ey*ey<=radius*radius){intervals.push([i,i+1]);distance=Math.min(distance,ex*ex+ey*ey)}continue}
     const t=(ex*u+ey*v)/l,h=radius*radius-(ex*v-ey*u)**2/l;
     if(h<=0)continue;
-    const d=Math.sqrt(h/l),lo=Math.max(0,t-d),hi=Math.min(1,t+d);
+    const d=Math.sqrt(h/l),lo=Math.max(range?range[0]:0,t-d),hi=Math.min(range?range[1]:1,t+d);
     if(hi>lo){
      const q=Math.min(hi,Math.max(lo,t));
      intervals.push([i+lo,i+hi]);distance=Math.min(distance,(ex-u*q)**2+(ey-v*q)**2)
     }
    }
   }
-  if(!intervals.length||best&&distance>best.distance)continue;
+  if(!intervals.length)continue;
   if(path.cuts&&intervals.every(([a,b])=>path.cuts.some(([x,y])=>a>=x&&b<=y)))continue;
-  best={owner,path,intervals,distance,last}
+  const hit={owner,path,intervals,distance,last};
+  if(dx||dy)hits.push(hit);
+  else if(!hits.length||distance<=hits[0].distance)hits[0]=hit
  }
- if(best){
-  const {owner,path,intervals,last}=best;
+ for(const {owner,path,intervals,last} of hits){
   const cuts=[];
   if(state.whole)cuts.push([0,Math.max(1,last)]);
   else for(const [lo,hi] of intervals.concat(path.cuts||[]).sort((a,b)=>a[0]-b[0])){
    const tail=cuts[cuts.length-1];
    if(tail&&lo<=tail[1]+1e-7)tail[1]=Math.max(tail[1],hi);else cuts.push([lo,hi])
   }
-  if(cuts.length>512)return true;
+  if(cuts.length>512)continue;
   if(!state.before.s[owner.id])state.before.s[owner.id]=JSON.stringify(clean(owner));
-  state.picked=path;path.cuts=cuts;
-  if(inkC)inkC.key=null;rd();return true
+  path.cuts=cuts;
  }
- return !!state.picked||state.boxes.some(sk=>sectionHit(sk,p,state.r*view.s)||inkTouches(sk,[...a,...p]))
+ if(hits.length){state.hit=true;if(inkC)inkC.key=null;rd();return true}
+ return !!state.hit||state.boxes.some(sk=>sectionHit(sk,p,state.r*view.s)||inkTouches(sk,[...a,...p]))
 }
 function finishInkErase(state){
  if(state.page!==page)return;
@@ -6116,7 +6272,7 @@ function finishInkErase(state){
  edDone(state.before);redraw()
 }
 // Непрерывные участки нужны, чтобы пунктир не начинался заново на каждом отсчёте пера.
-function drawSectionInk(groups,m,P,front,sc){
+function drawSectionInk(groups,m,P,front,sc,hideTraces){
  const faces=buildFaces(m,P,front);
  ctx.save();
  for(const group of groups){
@@ -6129,18 +6285,19 @@ function drawSectionInk(groups,m,P,front,sc){
    return Math.hypot(z(1,0)-z(0,0)-(U[2]*V[1]-U[1]*V[2])/det,
                      z(0,1)-z(0,0)-(U[0]*V[2]-U[2]*V[0])/det)
   });
-  for(const source of group.paths)for(const path of inkPieces(source)){
+  for(const source of group.paths)for(const path of inkPieces(source,hideTraces)){
    const {pts,c,w,pr}=path,col=inkCol(c),dash=[Math.max(4,w*2.4),Math.max(4,w*2.2)];
    let run=null,prev;
    // Допуск в одну толщину пера устраняет мерцание от дрожания линии вдоль видимой грани.
    const near=faces.map((f,i)=>({...f,depth:weights=>f.depth(weights)-Math.min(m.R*.045,w*slopes[i])}));
    function flush(){
     if(!run)return;
-    ctx.globalAlpha=run.hidden ? .74 : 1;ctx.setLineDash(run.hidden||path.d?dash:[]);
+    // У привязанного сечения стиль каждого участка задаёт только видимость.
+    ctx.globalAlpha=run.hidden ? .74 : 1;ctx.setLineDash(run.hidden?dash:[]);
     ctx.lineDashOffset=0;
     // У одиночного касания обе проекции совпадают. Нулевой отрезок Canvas пропускает.
     if(pts.length===2){drawPen({pts:run.pts.slice(0,2),w},col);return}
-    if((run.hidden||path.d)&&pr){
+    if(run.hidden&&pr){
      // При переменном нажиме drawPen рисует отдельные кусочки. Сохраняем фазу пунктира.
      let length=ctx.lineDashOffset;
      for(let i=2;i<run.pts.length;i+=2){
@@ -6156,7 +6313,6 @@ function drawSectionInk(groups,m,P,front,sc){
     const q=projection.point(pts[i],pts[i+1],path.depth?.[i/2]);
     if(i===0&&pts.length>2){prev=q;continue}
     if(!prev)prev=q;
-    // У ручного пунктира видимость меняет только прозрачность.
     for(const [lo,hi,hidden] of buildSpans(prev,q,near)){
      const pressure=t=>pr[Math.max(0,i/2-1)]*(1-t)+pr[i/2]*t;
      if(!run||hidden!==run.hidden){
@@ -6442,6 +6598,8 @@ function placeSolidBar(){
  $('shint').textContent=secMode?'Нажмите на ребро: точка '+SEC_L[ns%3]+' ('+(ns%3+1)+' из 3)':cur?.axis?.name||(j.t==='box'?'Стрелки на рёбрах — размеры, углы рамки — масштаб':j.t==='sphere'&&j.equator===1?'Вращайте влево и вправо. Наклон экватора закреплён':'Внутри — вращение, в свободной части рамки — перенос');
  $('sletters').classList.toggle('on',!!j.l);$('sletters').hidden=$('slabels').hidden=!poly;
  $('supright').hidden=j.t!=='box';
+ $('hideTraces').hidden=!!buildMode||secMode||!sk.ink3?.some(g=>g.paths.some(p=>p.traceOnly||p.contour));
+ $('hideTraces').textContent=j.hideTraces?'Показать следы':'Скрыть следы';
  if(!building(sk)||!poly)buildMode=null;
  bar.classList.toggle('building',!!buildMode);
  $('sbuild').hidden=!poly||secMode;
@@ -6469,6 +6627,7 @@ function setSolid(sk,patch,final){
  const t2=Date.now();if(final||t2-lastEmit>70){lastEmit=t2;send({t:'stroke',page:page,stroke:clean(sk)})}}
 function selectedSolid(){const sk=strokes[page]?.[editStroke];return !viewOnly&&sk?.k==='solid'?sk:null}
 $('sletters').onclick=()=>{const sk=selectedSolid();if(sk)setSolid(sk,{l:solidJ(sk).l?0:1},true)};
+$('hideTraces').onclick=()=>{const sk=selectedSolid();if(sk)setSolid(sk,{hideTraces:!solidJ(sk).hideTraces},true)};
 function resetSolidView(upright){
  const sk=selectedSolid();if(!sk)return;
  const j=solidJ(sk);if(upright&&j.t!=='box')return;
@@ -6516,7 +6675,7 @@ const ic=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 [['hp','layout-sidebar'],['tpen','pencil'],['wdb','chevron-down'],['pe','eraser'],['ersb','chevron-down'],['lzb','chevron-down'],['ttext','typography'],['tshape','triangle-square-circle'],['tmv','pointer'],['thand','hand-stop'],['tlaser','laser'],['leadb','eye'],['tmrtb','alarm'],['undo','arrow-back-up'],['redo','arrow-forward-up'],['stkb','mood-smile'],['more','dots'],['fsb','maximize'],['micb','microphone'],['camb','video']].forEach(([id,n])=>{$(id).innerHTML=ic(n)});
 document.querySelectorAll('#mmenu .mic').forEach(e=>{e.innerHTML=ic(e.dataset.i)});
 $('callb').innerHTML=ic('phone')+'<span class="lbl">Звонок</span>';
-function sectionTool(t){return t==='pen'||t==='dline'||isEr(t)}
+function sectionTool(t){return t==='pen'||t==='line'||t==='dline'||isEr(t)}
 $('sectionDash').onclick=()=>{
  if(!sectionTarget())return;
  sectionPen.dashed=!(tool()==='pen'&&sectionPen.dashed||tool()==='dline');setTool('pen')

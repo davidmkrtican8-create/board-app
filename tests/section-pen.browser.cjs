@@ -23,7 +23,7 @@ function watchInk() {
       if (name === 'stroke') {
         if (this.canvas.width>400 && this.strokeStyle==='#1a1a1a') window.blue=[];
         if (this.canvas.width>400 && this.strokeStyle==='#1565c0' && paths.has(this))
-          window.blue.push(this.getLineDash().length>0);
+          window.blue.push({dashed:this.getLineDash().length>0,hidden:this.globalAlpha<1});
         if (this.strokeStyle === '#d32f2f' && paths.has(this) && this.canvas.width > 400) {
           if (!drawing) window.ink = [];
           window.ink.push({ path: paths.get(this), hidden: this.getLineDash().length > 0, width: this.lineWidth });
@@ -51,6 +51,10 @@ for(const mode of ['hex','uncertain','pentagon'])test('Замкнутое сеч
 for(const kind of ['cube','box'])test('Наклонное сечение и три продолжения рёбер — '+kind,
   {timeout:35000},t=>sectionScenario(t,kind,'guides'));
 
+for(const mode of ['partial','whole'])test('Ластик без отрыва через две линии — '+mode,
+  {timeout:35000},t=>sectionScenario(t,'cube',mode));
+for(const mode of ['held','straight','rubbed'])test('Шесть точек и длинные следы — '+mode,
+  {timeout:40000},t=>sectionScenario(t,'cube',mode));
 for(const kind of ['cube','box'])test('Метод следов, поворот, ластик и возврат — '+kind,
   {timeout:45000},t=>sectionScenario(t,kind,'sequence'));
 
@@ -110,7 +114,7 @@ async function sectionScenario(t,kind,mode) {
     assert.equal(await p.locator('#planeChoice,#boxChoice').count(),0);
   }
   await p.click('#tshape'); await p.click('#shp [data-v="3d:' + kind + '"]');
-  const size = 430 * bounds.width / 1032;
+  const size = (mode==='straight'||mode==='rubbed'?330:430) * bounds.width / 1032;
   await drag([265, 120], size, size);
   const { pts: [x, y, x1, y1] } = await saved(o => JSON.parse(o.s).t === kind);
   assert.equal(await p.locator('#edone').isVisible(),false,'только что вставленная фигура выделена');
@@ -133,6 +137,140 @@ async function sectionScenario(t,kind,mode) {
   const contour = [[-1.52,.43],[-.91,.415],[-.62,.451],[-.23,.42],[.48,.43],[.99,.008],
     [1.52,-.43],[.84,-.454],[.1,-.416],[-.48,-.43],[-1,-.014],[-1.52,.43]];
   const read = async () => Object.values(JSON.parse(await fs.readFile(file,'utf8')).strokes.p1);
+  if(mode==='partial'||mode==='whole'){
+    for(const h of [-.25,.25,.85])await write([point(-1.1,h),point(.15,h)]);
+    await p.click('#tmv');
+    const orig=await saved(o=>o.ink3?.[0].paths.length===3);
+    if(mode==='whole'){
+      await p.click('#ersb');await p.getByText('Стирает объект целиком',{exact:true}).click();
+    }else await p.click('#pe');
+    const client=await p.context().newCDPSession(p);
+    for(const [type,h] of [['mousePressed',-.25],['mouseMoved',.25],['mouseReleased',.25]]){
+      const [x,y]=screen(point(-.55,h));
+      await client.send('Input.dispatchMouseEvent',{type,x,y,pointerType:'pen',button:'left',
+        buttons:type==='mouseReleased'?0:1,force:.5});
+    }
+    const erased=await saved(o=>JSON.stringify(o.ink3)!==JSON.stringify(orig.ink3));
+    const paths=erased.ink3[0].paths;
+    assert.deepEqual(paths.at(-1),orig.ink3[0].paths[2]);
+    if(mode==='whole')assert.equal(paths.length,1);
+    else assert.deepEqual(paths.map(p=>p.cuts?.length||0),[1,1,0]);
+    await p.click('#tmv');await drag(center,45,0);
+    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===.45)).ink3,erased.ink3);
+    await p.close();await open();await p.click('#tmv');await drag(center,-45,0);
+    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===0)).ink3,erased.ink3);
+    assert.deepEqual(errors,[]);return;
+  }
+  if(mode==='held'||mode==='straight'||mode==='rubbed'){
+    const client=await p.context().newCDPSession(p);
+    const at=([x,y])=>point((x-629)/129,(y-430)/129);
+    const dots=[[506,295],[714,245],[826,417],[795,528],[474,615],[433,564]];
+    const pen=async(type,q)=>{
+      const [x,y]=screen(at(q));
+      await client.send('Input.dispatchMouseEvent',{type,x,y,pointerType:'pen',button:'left',buttons:type==='mouseReleased'?0:1,force:.5});
+    };
+    for(const q of dots){
+      await pen('mousePressed',q);
+      if(mode==='rubbed')for(let i=0;i<20;i++)
+        await pen('mouseMoved',[q[0]+8*Math.cos(i),q[1]+8*Math.sin(i)]);
+      await pen('mouseReleased',q)
+    }
+    if(mode==='held'){
+      const [a,b]=dots;
+      await pen('mousePressed',[a[0]+2,a[1]+1]);
+      for(let j=1;j<=16;j++)await pen('mouseMoved',[a[0]+(b[0]-a[0])*j/16,a[1]+(b[1]-a[1])*j/16+10*Math.sin(Math.PI*j/16)]);
+      await p.waitForTimeout(540);
+      await pen('mouseMoved',[b[0]+2,b[1]-1]);await pen('mouseReleased',b);
+      await saved((_,list)=>list.length===8);
+      const list=await read();
+      assert.deepEqual(list.at(-1).pts,list.slice(1,3).flatMap(o=>o.pts.slice(0,2)));
+    }else{
+      await p.click('#tshape');await p.click('#shp [data-v="line"]');
+      for(const [a,b] of [[[115,356],[691,356]],[[691,356],[691,945]],[[691,356],[1110,1]],
+        [[79,412],[1150,124]],[[290,356],[691,935]],[[691,935],[879,196]]])await write([at(a),at(b)]);
+    }
+    await p.click('#tshape');await p.click('#shp [data-v="dline"]');
+    for(const i of [1,3,5])await write([at(dots[i]),at(dots[(i+1)%6])]);
+    const snapshot=async name=>{
+      if(!process.env.SECTION_SHOTS||mode!=='straight')return;
+      const [x,y]=screen([16,0]);
+      const box=name.startsWith('contour')?{x:screen(center)[0]-size*.58,y:screen(center)[1]-size*.58,
+        width:size*1.16,height:size*1.16}:{x,y,width:bounds.width*.8,height:bounds.height-30};
+      await p.screenshot({path:path.join(process.env.SECTION_SHOTS,name+'.png'),
+        clip:box});
+    };
+    await snapshot('traces-before');
+    if(mode==='rubbed'){
+      await p.click('#pe');
+      for(const q of [[194,381],[396,509],[742,735]])await p.mouse.click(...screen(at(q)));
+      await saved((_,list)=>list.filter(o=>o.cuts).length===3);
+    }
+    await p.click('#tmv');await drag(center,65,0);
+    const rotated=await saved(o=>JSON.parse(o.s).y===.65);
+    if(mode==='rubbed'){
+      const {paths}=rotated.ink3[0];
+      assert.equal(paths.filter(o=>o.traceOnly).length,3);
+      assert.equal(paths.filter(o=>o.contour&&o.cuts).length,3);
+      assert.ok(paths.slice(0,6).every(o=>o.pts.length>4));
+      await p.click('#hideTraces');await p.click('#edone');
+      await drag(center,-209,23);
+      const again=await saved(o=>JSON.parse(o.s).y===-1.44);
+      assert.deepEqual(again.ink3,rotated.ink3);
+      await p.close();await open();await p.click('#tmv');await drag(center,144,-23);
+      assert.deepEqual((await saved(o=>JSON.parse(o.s).y===0)).ink3,rotated.ink3);
+      assert.deepEqual(errors,[]);return
+    }
+    if(mode==='straight'){
+      await p.click('#hideTraces');
+      assert.deepEqual((await saved(o=>JSON.parse(o.s).hideTraces)).ink3,rotated.ink3);
+      await p.click('#edone');await snapshot('contour-turned');
+    }
+    assert.deepEqual((await read()).map(o=>o.k),['solid']);
+    const paths=rotated.ink3.flatMap(g=>g.paths);
+    assert.equal(paths.length,mode==='held'?10:15);
+    assert.equal(paths.filter(o=>o.d).length,3);
+    if(mode==='straight'){
+      const {basis:[O,U,V],ray}=rotated.ink3[0];
+      const xyz=(index,j=0)=>{
+        const {pts,depth}=paths[index];
+        return O.map((o,k)=>o+U[k]*pts[j*2]+V[k]*pts[j*2+1]+ray[k]*depth[j]);
+      };
+      // Общая точка должна принадлежать обеим прямым в пространстве.
+      const ab=xyz(1).map((x,k)=>x-xyz(0)[k]),ac=xyz(2).map((x,k)=>x-xyz(0)[k]);
+      const normal=ab.map((_,k)=>ab[(k+1)%3]*ac[(k+2)%3]-ab[(k+2)%3]*ac[(k+1)%3]);
+      assert.ok(Math.hypot(...normal)>.01);
+      for(const i of [3,4,5]){
+        assert.ok(Math.abs(xyz(i).reduce((s,x,k)=>s+normal[k]*(x-xyz(0)[k]),0))<1e-5,'Вершина вне плоскости');
+      }
+      for(const [index,i,j] of [[9,0,1],[10,4,5],[11,2,3],[12,1,2],[13,3,4],[14,5,0]]){
+        const a=xyz(index),b=xyz(index,1),v=b.map((x,k)=>x-a[k]);
+        for(const dot of [i,j]){
+          const d=xyz(dot).map((x,k)=>x-a[k]);
+          const t=d.reduce((s,x,k)=>s+x*v[k],0)/v.reduce((s,x)=>s+x*x,0);
+          assert.ok(t>=-1e-5&&t<=1.00001&&Math.hypot(...d.map((x,k)=>x-t*v[k]))<1e-5,
+            `Разрыв в точке ${dot} на линии ${index}`);
+        }
+      }
+      for(const [index,k,side] of [[9,1,1],[10,2,1],[11,0,1],[12,2,-1],[13,1,-1],[14,0,-1]]){
+        const {pts,depth}=paths[index];
+        for(const j of [0,1]){
+          const coord=O[k]+U[k]*pts[j*2]+V[k]*pts[j*2+1]+ray[k]*depth[j];
+          assert.ok(Math.abs(coord-side)<.05,`След ${index} ушёл с грани: ${coord}`);
+        }
+      }
+    }
+    await p.close();await open();await p.click('#tmv');await drag(center,-65,0);
+    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===0)).ink3,rotated.ink3);
+    if(mode==='straight'){
+      assert.equal(await p.textContent('#hideTraces'),'Показать следы');
+      await p.click('#edone');await snapshot('contour-front');
+      await drag(center,65,0);await p.click('#hideTraces');
+      assert.deepEqual((await saved(o=>JSON.parse(o.s).hideTraces===false)).ink3,rotated.ink3);
+      await p.click('#edone');await snapshot('traces-turned');
+    }
+    assert.deepEqual(errors,[]);
+    return;
+  }
   if(mode==='guides'||mode==='sequence'){
     // В единицах полуосей пересекаем тело плоскостью x + .9y + .82z = .12.
     const corners=[[-1,1,.02/.82],[.04,1,-1],[1,-.06/.9,-1],
@@ -374,10 +512,10 @@ async function sectionScenario(t,kind,mode) {
           assert.ok(ends.some(([a,b])=>Math.hypot(x-a,y-b)<.05),'конец линии или точка остались на листе');
         }
       }
-      assert.ok(blue.length&&blue.every(Boolean),'ручной пунктир должен сохраняться');
+      assert.ok(blue.length&&blue.every(s=>s.dashed===s.hidden),'пунктир только на скрытых участках');
       // В этом ракурсе все красные продолжения могут быть на видимых гранях.
       assert.ok(ink.some(s=>!s.hidden));
-      assert.ok(blue.includes(true)||ink.some(s=>s.hidden),'задние стороны сечения должны оставаться скрытыми');
+      assert.ok(blue.some(s=>s.dashed)||ink.some(s=>s.hidden),'задние стороны сечения должны оставаться скрытыми');
       assert.deepEqual((await read()).filter(o=>o.k!=='solid'),[note]);
       return ink
     };
@@ -455,7 +593,8 @@ async function sectionScenario(t,kind,mode) {
     assert.equal((await read()).length,1);
     const checkFrame = async (turned=false) => {
       const { ink, blue } = await p.evaluate(()=>({ink:window.ink,blue:window.blue}));
-      assert.ok(blue.length&&blue.every(Boolean),'ручной пунктир должен сохраняться и после поворота');
+      assert.ok(blue.length&&blue.every(s=>s.dashed===s.hidden));
+      assert.ok(blue.some(s=>s.dashed===turned),'ручной пунктир на ближней стороне сплошной, после разворота скрыт');
       assert.ok(ink.some(run=>run.hidden)&&ink.some(run=>!run.hidden));
       // Оба конца разреза остаются возле центра. Ни один участок не пересекает стёртое место.
       const ends = ink.flatMap(({path}) => [path.slice(0,2),path.slice(-2)]);
