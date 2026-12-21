@@ -1411,11 +1411,22 @@ function drawBase(items,ims,imgs,w,h,tf,drawImage){
 function sortedImages(ims,ids=Object.keys(ims)){
  return ids.sort((a,b)=>(ims[a].z||0)-(ims[b].z||0));
 }
+// Вырезы сечения уже хранятся в 3D-штрихах. Неподвижная маска листа
+// не должна повторно вырезать их и рёбра при смене ракурса.
+function sectionPaintOrder(ps,ids){
+ let last=ids.length-1;
+ while(last>=0&&ps[ids[last]].k!=='ers')last--;
+ if(last<1)return ids;
+ const bodies=[];
+ for(let i=0;i<last;i++)if(ps[ids[i]].ink3)bodies.push(ids[i]);
+ if(!bodies.length)return ids;
+ return ids.slice(0,last+1).filter(id=>!ps[id].ink3).concat(bodies,ids.slice(last+1))
+}
 function exportInk(ps,ids,w,h,tf,ims,imgs){
  drawBase(printItems(ps,ids),ims,sortedImages(ims,imgs),w,h,tf,(id,g)=>{
   const e=getImg(id,g.src);if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e,'#1a1a1a'):e,g.x,g.y,g.w,g.h);
  });
- return inkLayer(w,h,tf,()=>{for(const id of ids)if(ps[id].k!=='text')drawStroke(ps[id])});
+ return inkLayer(w,h,tf,()=>{for(const id of sectionPaintOrder(ps,ids))if(ps[id].k!=='text')drawStroke(ps[id])});
 }
 function inkLayer(w,h,tf,draw){
  if(ink.width!==w||ink.height!==h){ink.width=w;ink.height=h}
@@ -1557,7 +1568,7 @@ function redraw(lo){ // lo===true — изменились только черн
   const ordered=carry&&Object.keys(carry).some(id=>ps[id]?.k==='card');
   const cached=!ordered&&inkC&&inkC.key===ckey&&(carry?inkC.cx===carry:!inkC.cx&&(lo===true||(drawing&&inkC.cid===cur.id)||(cur&&cur.mv)));
  const tf=[dpr*s,0,0,dpr*s,-view.x*s*dpr,ty];
- const ids=cached?null:Object.keys(ps);
+ const ids=cached?null:sectionPaintOrder(ps,Object.keys(ps));
  const printed=cached?inkC.printed:printItems(ps,ids);
  drawBase(printed.filter(sk=>{
   const B=bbox(sk),pad=sk.k==='ers'?sk.w:0;
@@ -2097,7 +2108,8 @@ function ellipseFit(P,a,b,c,d,tol){
 }
 function recognize(flat){
  const P=[];for(let i=0;i<flat.length;i+=2)P.push([flat[i],flat[i+1]]);
- if(P.length<6)return null;
+ // Быстрый штрих Pencil может дать всего несколько отсчётов до удержания.
+ if(P.length<6&&(!curPen||P.length<2))return null;
  let L=0,a=1e12,b=1e12,c=-1e12,d=-1e12;
  P.forEach((q,i)=>{if(i)L+=Math.hypot(q[0]-P[i-1][0],q[1]-P[i-1][1]);a=Math.min(a,q[0]);c=Math.max(c,q[0]);b=Math.min(b,q[1]);d=Math.max(d,q[1])});
  const D=Math.hypot(c-a,d-b);if(D<16/view.s)return null;
@@ -2109,7 +2121,7 @@ function recognize(flat){
   if(Math.abs(y1-y0)<.09*gap){y0=y1=(y0+y1)/2}else if(Math.abs(x1-x0)<.09*gap){x0=x1=(x0+x1)/2}
   return{k:'line',pts:[x0,y0,x1,y1]};
  }
- if(gap>.3*L)return null;
+ if(P.length<6||gap>.3*L)return null;
  const strict=ellipseFit(P,a,b,c,d,.09);if(strict)return strict;
  const v=rdp(P,.05*D);
  if(Math.hypot(v[v.length-1][0]-v[0][0],v[v.length-1][1]-v[0][1])<.1*D)v.pop();
@@ -2316,7 +2328,7 @@ function adjust(p){ // после привязки фигуру можно тя�
  if(b.a)p=unrot(p,[(q[0]+q[2])/2,(q[1]+q[3])/2],b.a); // повёрнутый прямоугольник тянем в его собственных осях
  if(k==='line'||k==='arrow'){
   const x0=q[0],y0=q[1];let x1=p[0],y1=p[1];const len=Math.hypot(x1-x0,y1-y0);
-  if(len>0){if(Math.abs(y1-y0)<.05*len)y1=y0;else if(Math.abs(x1-x0)<.05*len)x1=x0}
+  if(!curPen&&len>0){if(Math.abs(y1-y0)<.05*len)y1=y0;else if(Math.abs(x1-x0)<.05*len)x1=x0}
   cur.pts=[x0,y0,x1,y1].map(r2);
  }else if(k==='ellipse'||k==='rect'){
   const cx=(q[0]+q[2])/2,cy=(q[1]+q[3])/2,rx=(q[2]-q[0])/2,ry=(q[3]-q[1])/2;
@@ -2357,6 +2369,8 @@ function penEllipseFits(flat,box){
 function snapNow(){
  if(!cur||cur.k!=='pen'||cur.boxes?.some(sk=>inkTouches(sk,cur.pts))||cur.erasing||cur.mv||cur.mvs)return;
  const tp=trimEnds(cur.pts),r=recognize(tp)||recognizeLoose(tp);if(!r)return;
+ // Распознаём по очищенной траектории, но концы берём из реальных касаний.
+ if(curPen&&r.k==='line')r.pts=[cur.pts[0],cur.pts[1],...lastP];
  if(r.k==='ellipse'&&!penEllipseFits(cur.pts,r.pts))return;
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
@@ -2642,6 +2656,7 @@ cv.addEventListener('pointerdown',e=>{
     :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify(newSolid(t.slice(3))),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
  if(vertices){cur.vertices=vertices;if(vertex)cur.pts=[...vertex,...vertex]}
+ if(curPen&&cur.k==='pen')holdA=null;
  if(probe)cur.inkProbe=probe;
  if(boxes?.length&&(t==='pen'||t==='dline')){
   cur.boxes=boxes;
@@ -2829,7 +2844,8 @@ function end(e){
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
  const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
- if(s.boxes&&(o.k==='pen'||o.k==='line'&&o.d))rememberSectionStroke(s,o);
+ // boxes есть только у пера и пунктира. После удержания перо тоже даёт line.
+ if(s.boxes&&(o.k==='pen'||o.k==='line'))rememberSectionStroke(s,o);
  if(sectionBox(o))editStroke=null;
  else if(!s.snapped&&(canRot(o)||o.k==='solid'))editStroke=s.id;
  // отрыв пера: вся линия, кроме кончика, уже на холсте — дорисовываем кончик вместо полной перерисовки доски
@@ -5470,7 +5486,10 @@ function rememberSectionStroke(s,o){
  for(const sk of boxes)if(!session.frames.has(sk.id))session.frames.set(sk.id,sectionFrame(sk));
  if(session.id!==ids[0]||o.d||session.dashed)s.nofast=1;
  session.id=ids[0];
- if(o.d||session.dashed){o.k='pen';o.d=1}
+ if(o.d||session.dashed)o.d=1;
+ // Только после попадания в построение. Для выпрямленного следа опоры —
+ // окончательные концы, а не траектория до удержания.
+ if(o.k==='line'){o.k='pen';s.edgeTrace=null}
  // Сглаживание мыши скругляет угол у самого ребра. Для опор помним реальные касания.
  session.traces.set(o.id,s.edgeTrace&&!s.sb?s.edgeTrace.concat(o.pts.slice(-2)):o.pts);
  session.targets.set(o.id,ids);
@@ -5915,7 +5934,7 @@ function bindSectionInk(session,sk,paths,next){
    const pts=o.pts.map((x,i)=>Math.round((x-(i%2?cy:cx))/r*1e6)/1e6);
    const path={pts,c:o.c,w:o.w};if(o.pr)path.pr=o.pr;if(o.d)path.d=1;if(o.cuts)path.cuts=o.cuts;return path
  });
- const face=paths.length===1&&!paths[0].d&&strokeFaceBasis(m,P,front,r,paths[0].pts);
+ const face=paths.length===1&&strokeFaceBasis(m,P,front,r,paths[0].pts);
  if(closed&&!plane&&sides.length===paths.length){
   const fitted=fitEdgeLoop(m,P,r,strokes3);
   if(fitted){attach(fitted);return false}
@@ -6117,11 +6136,11 @@ function drawSectionInk(groups,m,P,front,sc){
    const near=faces.map((f,i)=>({...f,depth:weights=>f.depth(weights)-Math.min(m.R*.045,w*slopes[i])}));
    function flush(){
     if(!run)return;
-    ctx.globalAlpha=run.hidden ? .74 : 1;ctx.setLineDash(run.hidden?dash:[]);
+    ctx.globalAlpha=run.hidden ? .74 : 1;ctx.setLineDash(run.hidden||path.d?dash:[]);
     ctx.lineDashOffset=0;
     // У одиночного касания обе проекции совпадают. Нулевой отрезок Canvas пропускает.
     if(pts.length===2){drawPen({pts:run.pts.slice(0,2),w},col);return}
-    if(run.hidden&&pr){
+    if((run.hidden||path.d)&&pr){
      // При переменном нажиме drawPen рисует отдельные кусочки. Сохраняем фазу пунктира.
      let length=ctx.lineDashOffset;
      for(let i=2;i<run.pts.length;i+=2){
@@ -6137,7 +6156,7 @@ function drawSectionInk(groups,m,P,front,sc){
     const q=projection.point(pts[i],pts[i+1],path.depth?.[i/2]);
     if(i===0&&pts.length>2){prev=q;continue}
     if(!prev)prev=q;
-    // После привязки даже для ручного пунктира стиль задаёт видимость в текущем ракурсе.
+    // У ручного пунктира видимость меняет только прозрачность.
     for(const [lo,hi,hidden] of buildSpans(prev,q,near)){
      const pressure=t=>pr[Math.max(0,i/2-1)]*(1-t)+pr[i/2]*t;
      if(!run||hidden!==run.hidden){

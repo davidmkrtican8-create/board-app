@@ -51,6 +51,9 @@ for(const mode of ['hex','uncertain','pentagon'])test('Замкнутое сеч
 for(const kind of ['cube','box'])test('Наклонное сечение и три продолжения рёбер — '+kind,
   {timeout:35000},t=>sectionScenario(t,kind,'guides'));
 
+for(const kind of ['cube','box'])test('Метод следов, поворот, ластик и возврат — '+kind,
+  {timeout:45000},t=>sectionScenario(t,kind,'sequence'));
+
 async function sectionScenario(t,kind,mode) {
   const data = await fs.mkdtemp(path.join(os.tmpdir(), 'board-section-'));
   const file = path.join(data, 'sectest.json');
@@ -130,7 +133,7 @@ async function sectionScenario(t,kind,mode) {
   const contour = [[-1.52,.43],[-.91,.415],[-.62,.451],[-.23,.42],[.48,.43],[.99,.008],
     [1.52,-.43],[.84,-.454],[.1,-.416],[-.48,-.43],[-1,-.014],[-1.52,.43]];
   const read = async () => Object.values(JSON.parse(await fs.readFile(file,'utf8')).strokes.p1);
-  if(mode==='guides'){
+  if(mode==='guides'||mode==='sequence'){
     // В единицах полуосей пересекаем тело плоскостью x + .9y + .82z = .12.
     const corners=[[-1,1,.02/.82],[.04,1,-1],[1,-.06/.9,-1],
       [1,-1,.02/.82],[.20,-1,1],[-1,.30/.9,1]];
@@ -140,6 +143,65 @@ async function sectionScenario(t,kind,mode) {
       if(!cube){a*=.8;b*=1.35;c*=.85}
       return [center[0]+scale*(a-.52*c),center[1]+scale*(.43*c-b)];
     };
+    if(mode==='sequence'){
+      await write([[80,220],[94,230],[101,217]]);
+      const edge=(x,h=1,y=0)=>{
+        const u=(cube?1:.8)*x,v=(cube?1:1.35)*h,z=cube?1:.85;
+        const d=z*Math.cos(y)-u*Math.sin(y);
+        return [center[0]+scale*(u*Math.cos(y)+z*Math.sin(y)-.52*d),center[1]+scale*(.43*d-v)];
+      };
+      // Удержали перо снаружи, дотянули выпрямленный след до ребра.
+      for(const h of [1,-1]){
+        await p.mouse.move(...screen(edge(-3.2,h)));await p.mouse.down();
+        await p.mouse.move(...screen(edge(-1.7,h)),{steps:12});
+        await p.waitForTimeout(540);
+        await p.mouse.move(...screen(edge(.7,h)),{steps:10});await p.mouse.up();
+      }
+      for(const [i,[a,b]] of lines.slice(0,6).entries()){
+        if(i===3)await p.click('#sectionDash');
+        await write([project(a),project(b)]);
+      }
+      await p.click('#tmv');await drag(center,65,0);
+      const turned=await saved(o=>JSON.parse(o.s).y===.65);
+      const note=(await read()).find(o=>o.k==='pen');
+      await p.click('#pe');
+      await p.mouse.click(...screen(edge(-2.7,1,.65)));
+      await p.click('#tmv');await drag(center,-110,0);
+      const again=await saved(o=>JSON.parse(o.s).y===-.45);
+      const after=(await read()).map(o=>o.k);
+      assert.deepEqual(after,['solid','pen']);
+      const paths=turned.ink3[0].paths;
+      assert.equal(paths.length,8);
+      assert.equal(paths.filter(o=>o.d).length,3);
+      assert.equal(again.ink3[0].paths[0].cuts.length,1);
+      assert.deepEqual(again.ink3[0].paths.slice(1),paths.slice(1));
+      await p.click('#ersb');await p.getByText('Стирает объект целиком',{exact:true}).click();
+      await p.mouse.click(...screen(edge(-2.7,-1,-.45)));
+      const removed=await saved(o=>o.ink3[0].paths.length===7);
+      assert.deepEqual(removed.ink3[0].paths.slice(1),paths.slice(2));
+      await p.click('#tmv');await drag(center,93,0);
+      await saved(o=>JSON.parse(o.s).y===.48);
+      // В этом ракурсе будущая точка на ребре находится на свободном листе.
+      const spot=edge(-1,0);
+      await p.click('#ersb');await p.locator('#ersp').getByText('Маленький').click();
+      await p.mouse.click(...screen(spot));
+      await saved((_,list)=>list.some(o=>o.k==='ers'));
+      await p.click('#tmv');await drag(center,-48,0);
+      const reset=await saved(o=>JSON.parse(o.s).y===0);
+      assert.deepEqual(reset.ink3,removed.ink3);
+      await p.close();await open();
+      assert.deepEqual((await read()).filter(o=>o.k==='pen'),[note]);
+      const edgeVisible=await p.evaluate(([x,y])=>{
+        const cv=document.querySelector('#cv'),b=cv.getBoundingClientRect();
+        const data=cv.getContext('2d').getImageData(Math.round((x-b.left)*cv.width/b.width)-2,
+          Math.round((y-b.top)*cv.height/b.height)-2,5,5).data;
+        return data.some((v,i)=>i%4===0&&v<80&&data[i+3]>180);
+      },screen(spot));
+      assert.ok(edgeVisible,'ластик на свободном листе разорвал ребро после поворота');
+      await p.click('#tmv');await drag(center,65,0);
+      assert.deepEqual((await saved(o=>JSON.parse(o.s).y===.65)).ink3,removed.ink3);
+      assert.deepEqual(errors,[]);return
+    }
     for(const [i,[a,b]] of lines.entries())await write([
       project(a).map((v,k)=>v+2*Math.sin(5*i+2*k)),
       project(b).map((v,k)=>v+2*Math.cos(3*i+k))
@@ -312,7 +374,7 @@ async function sectionScenario(t,kind,mode) {
           assert.ok(ends.some(([a,b])=>Math.hypot(x-a,y-b)<.05),'конец линии или точка остались на листе');
         }
       }
-      assert.ok(blue.includes(false),'видимые части ручного пунктира должны стать сплошными');
+      assert.ok(blue.length&&blue.every(Boolean),'ручной пунктир должен сохраняться');
       // В этом ракурсе все красные продолжения могут быть на видимых гранях.
       assert.ok(ink.some(s=>!s.hidden));
       assert.ok(blue.includes(true)||ink.some(s=>s.hidden),'задние стороны сечения должны оставаться скрытыми');
@@ -393,7 +455,7 @@ async function sectionScenario(t,kind,mode) {
     assert.equal((await read()).length,1);
     const checkFrame = async (turned=false) => {
       const { ink, blue } = await p.evaluate(()=>({ink:window.ink,blue:window.blue}));
-      assert.ok(blue.includes(turned),'стиль ручного пунктира должен следовать за видимостью грани');
+      assert.ok(blue.length&&blue.every(Boolean),'ручной пунктир должен сохраняться и после поворота');
       assert.ok(ink.some(run=>run.hidden)&&ink.some(run=>!run.hidden));
       // Оба конца разреза остаются возле центра. Ни один участок не пересекает стёртое место.
       const ends = ink.flatMap(({path}) => [path.slice(0,2),path.slice(-2)]);
