@@ -16,7 +16,7 @@ function part(from, to) {
 function listener() {
   let now = 100000;
   const tiles = new Map(), pending = new Set(), timers = new Set(), changes = new Set();
-  const call = { on: false, peers: new Map(), st: {} };
+  const call = { on: false, peers: new Map(), st: {}, localFallbacks:new Set() };
   const audioContext = {
     state: 'running', currentTime: 0,
     createBuffer: (_, n, rate) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) }),
@@ -40,7 +40,7 @@ function listener() {
     part('function auSwitch(', 'function auStopAll('),
     'const fallbackSince=new Map();',
     'const trace=('+installListenerTrace.toString()+')();',
-    '({callStart,callStop,tile,auIn,callRecoveryTick,AU,trace})'
+    '({callStart,callStop,tile,auIn,auStart,callRecoveryTick,AU,trace})'
   ].join('\n'), env);
   api.AU.ctx = audioContext;
   function join(id) {
@@ -61,6 +61,12 @@ function listener() {
       for(const s of [...pending])if(s.endAt<=t){pending.delete(s);s.onended()}
     },
     receive: (from, data) => api.auIn({ to: 'listener', from, ...data }),
+    fail(id) {
+      const peer=call.peers.get(id);
+      peer.wasConnected=true;
+      api.auStart(id,false,true);
+      peer.goodSince=now;
+    },
     tick(id, ms) {
       now += ms;
       const peer = call.peers.get(id);
@@ -69,6 +75,27 @@ function listener() {
     }
   };
 }
+
+test('only a repeated incoming failure waits ten stable seconds',()=>{
+  const f=listener();
+  f.callStart();f.join('a');f.join('b');
+  const ready=id=>f.receive(id,{k:'on',ready:true});
+  f.fail('a');f.tick('a',4499);ready('a');
+  assert.ok(f.AU.on.has('a'));
+  f.tick('a',1);ready('a');
+  assert.ok(!f.AU.on.has('a'));
+  f.fail('a');f.fail('b');
+  f.tick('b',4500);ready('b');
+  assert.ok(!f.AU.on.has('b'));
+  f.tick('a',0);ready('a');
+  assert.ok(f.AU.on.has('a'));
+  f.tick('a',5499);ready('a');
+  assert.ok(f.AU.on.has('a'));
+  f.tick('a',1);ready('a');
+  assert.ok(!f.AU.on.has('a'));
+  f.receive('a',{k:'on'});
+  assert.ok(!f.AU.slowReturn.has('a'));
+});
 
 test('one incoming route waits for peer readiness, stops queued audio and ignores late packets', () => {
   const f = listener();

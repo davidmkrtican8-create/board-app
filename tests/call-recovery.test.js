@@ -15,7 +15,7 @@ const logic = [
 function fixture() {
   let now = 100000;
   const signals = [], actions = [], diagnostics = [];
-  const AU = { on: new Set(), rx: {}, ready: {} };
+  const AU = { on: new Set(), slowReturn: new Set(), rx: {}, ready: {} };
   const track = { readyState: 'live', muted: false };
   let packets = 0, lost = 0, jitter = 0, counters={};
   const p = {

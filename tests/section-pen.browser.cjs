@@ -296,7 +296,7 @@ async function sectionScenario(t,kind,mode) {
         await p.mouse.move(...screen(edge(.7,h)),{steps:10});await p.mouse.up();
       }
       for(const [i,[a,b]] of lines.slice(0,6).entries()){
-        if(i===3)await p.click('#sectionDash');
+        if(i===3){await p.click('#tshape');await p.click('#shp [data-v="dline"]')}
         await write([project(a),project(b)]);
       }
       await p.click('#tmv');await drag(center,65,0);
@@ -475,7 +475,8 @@ async function sectionScenario(t,kind,mode) {
       await p.mouse.click(...screen(q(...dot)));
     await width('BracketLeft');
     assert.equal(await p.locator('#edone').isVisible(),false);
-    await p.click('#sectionDash'); await p.click('#palb');await p.click('#palp button[title="#1565c0"]');
+    assert.equal(await p.locator('#solidbar').isVisible(),false);
+    await p.click('#tshape');await p.click('#shp [data-v="dline"]'); await p.click('#palb');await p.click('#palp button[title="#1565c0"]');
     await write([q(308,217),q(242,401)]);
     await write([q(545,154),q(679,267)]);
     await write([q(406,560),q(589,507)]);
@@ -571,21 +572,22 @@ async function sectionScenario(t,kind,mode) {
     await draw([point(-1.56,.43),center,point(1.09,-.30)]);
     await p.click('#pe');
     await draw([point(0,-.035),point(0,.035)]);
-    await p.click('#sectionDash'); await p.click('#palb'); await p.click('#palp button[title="#1565c0"]');
+    assert.equal(await p.locator('#sectionDash').count(),0);
+    await p.click('#tpen'); await p.click('#palb'); await p.click('#palp button[title="#1565c0"]');
     await draw([point(-1.23,.46),point(-.82,.468),point(-.44,.45)]);
     assert.equal(await p.locator('#planeChoice').count(),0);
 
     await saved((_,list) => list.filter(o => o.k === 'pen').length === 3);
     const drafts = (await read()).filter(o=>o.k==='pen');
     assert.equal(drafts[1].cuts.length,1);
-    assert.equal(drafts[2].d,1);
+    assert.ok(!drafts[2].d);
     if(stylus)assert.ok(drafts[2].pr?.length > 5);
     await p.click('#tmv');
     assert.equal(await p.locator('#planeChoice').count(),0);
     const bound = await saved(o=>o.ink3?.[0].paths.length===3);
     const group = bound.ink3[0];
     assert.deepEqual(group.paths[1].cuts,drafts[1].cuts);
-    assert.equal(group.paths[2].d,1);
+    assert.ok(!group.paths[2].d);
     assert.ok(group.paths[2].pts.length>12);
     for (const [i,path] of group.paths.entries()) {
       path.pts.forEach((v,k) => assert.ok(Math.abs(center[k%2]+v*r-drafts[i].pts[k]) < .001));
@@ -594,7 +596,7 @@ async function sectionScenario(t,kind,mode) {
     const checkFrame = async (turned=false) => {
       const { ink, blue } = await p.evaluate(()=>({ink:window.ink,blue:window.blue}));
       assert.ok(blue.length&&blue.every(s=>s.dashed===s.hidden));
-      assert.ok(blue.some(s=>s.dashed===turned),'ручной пунктир на ближней стороне сплошной, после разворота скрыт');
+      assert.ok(blue.some(s=>s.dashed===turned),'штрих пера на ближней стороне сплошной, после разворота скрыт');
       assert.ok(ink.some(run=>run.hidden)&&ink.some(run=>!run.hidden));
       // Оба конца разреза остаются возле центра. Ни один участок не пересекает стёртое место.
       const ends = ink.flatMap(({path}) => [path.slice(0,2),path.slice(-2)]);

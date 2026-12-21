@@ -253,10 +253,6 @@ body.focus #main{padding:4px;gap:4px}
 #solidbar.building #shint{flex-basis:100%}
 #solidbar.building button{min-height:30px}
 #solidbar.building #sbuild{order:1}
-#solidbar.inking button:not(#sectionDash),#solidbar:not(.inking) #sectionDash{display:none}
-#solidbar #sectionDash{min-height:32px;padding:4px 10px}
-#sectionDash::before{content:"";display:inline-block;width:25px;border-top:2px dashed currentColor;vertical-align:middle;margin-right:6px}
-#solidbar.inking #shint{max-width:380px}
 #boxChoice{max-width:510px;max-height:90vh;overflow:auto;box-sizing:border-box}
 #vlabels{max-height:48vh;overflow:auto}
 #vlabels label{display:grid;grid-template-columns:2em minmax(0,1fr);align-items:center}
@@ -411,7 +407,6 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
  </div>
  <div id="wrap"><div id="vsb" hidden title="Тяните, чтобы листать доску вверх и вниз"><div id="vsbt"></div></div><div id="plots"></div><div id="solidbar" hidden>
   <span id="shint">Тяните внутри фигуры — вращать</span>
-  <button id="sectionDash" aria-pressed="false" title="Рисовать пером пунктирные штрихи на фигуре">Пунктир</button>
   <button id="supright" title="Поставить параллелепипед длинным ребром вертикально">На торец</button>
   <button id="sletters" title="Показать или скрыть подписи вершин">A B C</button>
   <button id="slabels" title="Изменить обозначения вершин">Подписи…</button>
@@ -2673,7 +2668,6 @@ cv.addEventListener('pointerdown',e=>{
  if(boxes?.length&&(t==='pen'||t==='dline'||t==='line')){
   cur.boxes=boxes;
   if(cur.sm)cur.edgeTrace=p.slice();
-  if(sectionPen?.dashed&&t==='pen'&&boxes.some(sk=>sectionHit(sk,p,10))){cur.d=1;cur.nofast=1}
  }
  if(wasEd&&!editStroke&&!editImg)cur.exitTap=1; // если это просто касание (без линии) — оно только снимает выделение, точку не ставим
  if(lastTap&&(cur.k==='pen'||cur.k==='hl'))lastTap.dot=cur.id;
@@ -4402,7 +4396,7 @@ async function sampleCallAudio(id,p){
 // Если основной звонок не соединяется или обрывается, голос идёт тем же путём, что и записи на доске:
 // Микрофон → 8 кГц, μ-law → короткие фрагменты через сервер.
 // Как только настоящий звонок соединился и звук пошёл — запасной путь выключается сам.
-const AU={on:new Set(),receiveOnly:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},ready:{},hearT:0,hearL:0};
+const AU={on:new Set(),receiveOnly:new Set(),slowReturn:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},ready:{},hearT:0,hearL:0};
 const auVol=id=>{const t=document.getElementById('tile-'+id);if(t)volApply(t)};
 const peerUp=p=>p.pc.connectionState==='connected'||(AU.on.has(p.id)&&Date.now()-(AU.rx[p.id]||0)<4000);
 const MU=(()=>{const t=new Float32Array(256);for(let i=0;i<256;i++){const u=~i&255,sg=u&128,e=(u>>4)&7,m=u&15;let v=((m<<3)+132<<e)-132;t[i]=(sg?-v:v)/32768}return t})();
@@ -4504,6 +4498,15 @@ function auStart(id,remote,receiveOnly=false){
  if(receiveOnly)AU.receiveOnly.add(id);
  fallbackSince.set(id,Date.now());
  const link=call.peers.get(id);
+ // Считаем только новые местные сбои уже установленного входящего потока.
+ // Повторные сигналы внутри одного включения резерва сюда не попадают.
+ if(!remote&&link?.wasConnected){
+  if(call.localFallbacks.has(id)){
+   AU.slowReturn.add(id);
+   link.goodSince=0
+  }
+  call.localFallbacks.add(id)
+ }
  callMetric(remote?'remote':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
  auWarm();auCap(true);auVol(id);
  call.quality?.(id,remote?'peer-request':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
@@ -4513,6 +4516,7 @@ function auStart(id,remote,receiveOnly=false){
  callUI()}
 function auStop(id,remote,resumed=false){
  if(!AU.on.delete(id))return;
+ AU.slowReturn.delete(id);
  AU.receiveOnly.delete(id);
  if(fallbackSince.has(id)){
   callMetric(resumed?'resumed':'ended',Date.now()-fallbackSince.get(id));
@@ -4551,7 +4555,8 @@ function callAudioReady(p,now){
  if(p.pc.connectionState!=='connected')return false;
  const status=call.st&&call.st[p.id];
  if(status&&status.mic===false)return now-(p.connectedAt||now)>=4500;
- return !!p.goodSince&&now-p.goodSince>=4500&&now-p.lastAudioAt<=4500;
+ const stableMs=AU.slowReturn.has(p.id)?10000:4500;
+ return !!p.goodSince&&now-p.goodSince>=stableMs&&now-p.lastAudioAt<=4500;
 }
 function callAudioInterrupted(p,now){
  const state=p.pc.connectionState;
@@ -4654,7 +4659,7 @@ async function onRtc(o){
   if(call.on)call.finishReport?.(o.from);
   endedPeers.add(o.from);
   if(endedPeers.size>256)endedPeers.delete(endedPeers.values().next().value);
-  call.others.delete(o.from);callRecovery.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
+  call.others.delete(o.from);callRecovery.delete(o.from);call.localFallbacks?.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
  if(o.kind==='st'){call.st=call.st||{};const od=call.st[o.from]||{};call.st[o.from]=Object.assign({},o.data||{},{on:od.mic===false&&(o.data||{}).mic?Date.now():od.on||0}); // on — когда собеседник включил микрофон
   const nm=(o.data||{}).nomic,nk=o.from+':'+nm;call.nmSeen=call.nmSeen||new Set();if(nm&&call.on&&!call.nmSeen.has(nk)&&MIC_SHORT[nm]&&call.nmSeen.add(nk))note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон '+(nm==='none'?'не найден':MIC_SHORT[nm])+'. Вас слышно, а его — нет. Подскажите нажать 🎤 и следовать подсказке.','',12000,'nomic'+o.from);
   if(od.nomic&&!nm&&(o.data||{}).mic&&call.on)note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон включился','',4000,'nomic'+o.from);const t=document.getElementById('tile-'+o.from);if(t)t.querySelector('.mu').hidden=(o.data||{}).mic!==false;return}
@@ -4862,7 +4867,7 @@ async function callStart(){
    call.stream=new MediaStream([call.flt?call.flt.track:call.raw]);call.nomic=null}
   else{call.raw=call.flt=null;call.stream=new MediaStream();call.nomic=await micWhy(merr)} // микрофон не дали — всё равно входим: собеседников слышно, а микрофон подключится, когда появится доступ
   call.ice=await iceReady||[];
-  call.session=qualityId();call.logPeers=new Map();
+  call.session=qualityId();call.logPeers=new Map();call.localFallbacks=new Set();
   auWarm(); // запасной звук через доску: готовим проигрыватель, пока есть нажатие (иначе iPad не даст звук)
   if(AU.ctx)callSpeakerTarget(AU.ctx);
   call.on=true;call.mic=!!call.raw;call.cam=false;call.rs=call.others.size?0:Date.now();ringLast=0; // гудки — только если на звонке ещё никого
@@ -5470,7 +5475,7 @@ function inkTouches(sk,pts){
  return false
 }
 function beginSectionPen(){
- return {page,id:null,traces:new Map(),targets:new Map(),frames:new Map(),dots:new Map(),dashed:false}
+ return {page,id:null,traces:new Map(),targets:new Map(),frames:new Map(),dots:new Map()}
 }
 const inkDot=pts=>pts.every((v,i)=>Math.abs(v-pts[i%2])*view.s<5);
 function rememberSectionStroke(s,o){
@@ -5500,9 +5505,8 @@ function rememberSectionStroke(s,o){
   return
  }
  for(const sk of boxes)if(!session.frames.has(sk.id))session.frames.set(sk.id,sectionFrame(sk));
- if(session.id!==ids[0]||o.d||session.dashed)s.nofast=1;
+ if(session.id!==ids[0]||o.d)s.nofast=1;
  session.id=ids[0];
- if(o.d||session.dashed&&!s.vertices)o.d=1;
  // Только после попадания в построение. Для выпрямленного следа опоры —
  // окончательные концы, а не траектория до удержания.
  if(o.k==='line'){o.k='pen';s.edgeTrace=null}
@@ -6583,15 +6587,7 @@ function solidGap(){return coarseQ?.matches?34:14}
 function placeSolidBar(){
  const bar=$('solidbar'),sk=editStroke&&(strokes[page]||{})[editStroke];
  if(sectionPen&&(sectionPen.page!==page||viewOnly))sectionPen=null;
- const inking=sectionTarget();
- bar.classList.toggle('inking',!!inking);
- if(inking){
-  bar.hidden=false;secMode=false;buildMode=null;bar.classList.remove('building');
-  $('shint').textContent=isEr(tool())?'Ластик стирает только штрихи сечения':'Для поворота выберите стрелку';
-  const dashed=tool()==='pen'&&sectionPen.dashed||tool()==='dline';
-  $('sectionDash').classList.toggle('on',dashed);$('sectionDash').setAttribute('aria-pressed',String(dashed));
-  bar.style.left='6px';bar.style.top='6px';return
- }
+ if(sectionTarget()){bar.hidden=true;secMode=false;buildMode=null;return}
  if(!sk||sk.k!=='solid'||viewOnly){bar.hidden=true;secMode=false;buildMode=null;return}
  bar.hidden=false;const bb=strokeBox(sk),j=solidJ(sk),ns=(j.sec||[]).length,poly=!['sphere','cyl','cone'].includes(j.t);
  $('ssec').hidden=!poly;$('ssec').classList.toggle('on',secMode);$('ssec').textContent=secMode?'Готово':ns?'✕ Сечение':'✂ Сечение';
@@ -6676,10 +6672,6 @@ const ic=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 document.querySelectorAll('#mmenu .mic').forEach(e=>{e.innerHTML=ic(e.dataset.i)});
 $('callb').innerHTML=ic('phone')+'<span class="lbl">Звонок</span>';
 function sectionTool(t){return t==='pen'||t==='line'||t==='dline'||isEr(t)}
-$('sectionDash').onclick=()=>{
- if(!sectionTarget())return;
- sectionPen.dashed=!(tool()==='pen'&&sectionPen.dashed||tool()==='dline');setTool('pen')
-};
 function setTool(v){
  if(sectionPen&&!sectionTool(v)&&finishSectionInk(v))return;
  if(buildMode){buildMode=null;editStroke=null}
@@ -6805,7 +6797,7 @@ function buildShapeMenu(){
   m.appendChild(g)});
 }
 $('pe').onclick=()=>{if(!viewOnly)togglePE()};
-$('tpen').onclick=()=>{if(!viewOnly){if(sectionPen)sectionPen.dashed=false;setTool('pen')}};
+$('tpen').onclick=()=>{if(!viewOnly)setTool('pen')};
 // выбор ластика во всплывающем меню: панель не прыгает при переключении перо ⇄ ластик
 const ERS=[['12','Маленький',6],['25','Средний',10],['50','Большой',16],['90','Огромный',24],['obj','Стирает объект целиком',0]];
 $('ersb').onclick=()=>{const m=$('ersp');if(!m.hidden){m.hidden=true;return}
