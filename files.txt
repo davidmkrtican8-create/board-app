@@ -21,6 +21,7 @@ land-board.jpg
 land-homework.jpg
 land-student.jpg
 calc.js
+references.js
 ring.js
 noise-worklet.js
 rnnoise.wasm

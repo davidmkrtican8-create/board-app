@@ -312,6 +312,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
 #tmrp .g button{padding:8px 0}#tmrp .r{display:flex;gap:6px;margin-top:8px;align-items:center}#tmrp .r input{width:70px;padding:7px}
 #tmrp .r button{flex:1;padding:8px 4px}
 </style>
+<script defer src="/references.js"></script>
 </head>
 <body>
 <div id="side"><div id="who"></div><div id="boardNav" hidden></div><div id="pl"></div><button id="add">+ Доска</button><button id="addInfinite" title="Создать новую доску без краёв во всех направлениях">∞ Бесконечная доска</button><button id="addf" hidden title="Папка для досок: например, по темам или по месяцам">+ Папка</button><button id="cpb" hidden title="Скопировать эту доску другому ученику или группе — со всеми задачами и записями">⧉ Копировать доску</button><button id="cp">Копировать ссылку</button><button id="hwb" hidden>🎓 Личный кабинет<span class="hwn" hidden></span></button></div>
@@ -344,6 +345,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
   <span class="rg keep">
    <button id="hwt" class="keep" hidden title="Личный кабинет: домашка, прогресс, все доски">🎓<span class="lbl"> Кабинет</span><span class="hwn" hidden></span></button>
    <button id="callpill" class="keep" hidden title="Развернуть окно звонка"></button><button id="micb" class="keep tb ib" hidden title="Микрофон вкл/выкл"></button><button id="camb" class="keep tb ib" hidden title="Камера вкл/выкл"></button>
+   <button id="refob" class="keep ib" title="Справочные материалы" aria-label="Справочные материалы" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg></button>
    <button id="calcb" class="keep ib" hidden title="Калькулятор"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="20" height="20" rx="5" fill="#1c1c1e"/><circle cx="5.4" cy="5.8" r="1.55" fill="#a5a5a5"/><circle cx="9.2" cy="5.8" r="1.55" fill="#a5a5a5"/><circle cx="13" cy="5.8" r="1.55" fill="#a5a5a5"/><circle cx="16.8" cy="5.8" r="1.55" fill="#ff9f0a"/><circle cx="5.4" cy="9.6" r="1.55" fill="#505055"/><circle cx="9.2" cy="9.6" r="1.55" fill="#505055"/><circle cx="13" cy="9.6" r="1.55" fill="#505055"/><circle cx="16.8" cy="9.6" r="1.55" fill="#ff9f0a"/><circle cx="5.4" cy="13.4" r="1.55" fill="#505055"/><circle cx="9.2" cy="13.4" r="1.55" fill="#505055"/><circle cx="13" cy="13.4" r="1.55" fill="#505055"/><circle cx="16.8" cy="13.4" r="1.55" fill="#ff9f0a"/><circle cx="5.4" cy="17.2" r="1.55" fill="#505055"/><circle cx="9.2" cy="17.2" r="1.55" fill="#505055"/><circle cx="13" cy="17.2" r="1.55" fill="#505055"/><circle cx="16.8" cy="17.2" r="1.55" fill="#ff9f0a"/></svg></button>
    <button id="callb" class="keep" title="Звонок прямо на доске"></button>
    <button id="fsb" class="keep ib" title="Во весь экран (Esc — выйти)"></button>
@@ -354,7 +356,6 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
   <div class="mi" data-fm="img"><span class="mic" data-i="photo-plus"></span>Вставить картинку<small>⌘V</small></div>
   <div class="mi" data-fm="pdf1"><span class="mic" data-i="file-type-pdf"></span>Скачать PDF этой доски</div>
   <div class="mi" data-fm="pdfa"><span class="mic" data-i="files"></span>Скачать PDF всех досок</div>
-  <div class="mi" data-click="refob" id="refmi" hidden><span class="mic" style="font-size:16px">📖</span>Справочные материалы<button id="refob" hidden></button></div>
   <hr>
   <div class="mz"><span class="mic" data-i="zoom-in"></span>Масштаб<span class="zz"><button id="zo" title="Уменьшить">−</button><button id="zi" title="Увеличить">+</button></span></div>
   <div class="mi" data-click="fit"><span class="mic" data-i="arrows-horizontal"></span>По ширине<button id="fit" hidden>По ширине</button></div>
@@ -3851,15 +3852,7 @@ function calcGot(o){
 if(calcMine&&isTeacher){$('calcmi').hidden=false;$('calcob').onclick=()=>{if(calcAllOn){modal('Вы ведёте физику или химию — калькулятор у учеников есть всегда. Изменить: в кабинете кнопка «📚 Предметы».',{ok:'Понятно'});return}
  calcOkOn=!calcOkOn;calcUI();send({t:'calc',k:calcOkOn?'on':'off'});$('st').textContent=calcOkOn?'Калькулятор у ученика включён':'Калькулятор у ученика выключен';setTimeout(()=>{$('st').textContent=peersTxt},2500)}}
 calcUI();
-// справочные материалы репетитора (PDF, фото с формулами): пункт в «⋯», если они есть; открываются в новой вкладке
-const refGet=()=>fetch('/api/'+room+'/ref').then(r=>r.ok?r.json():[]).catch(()=>null);
-setTimeout(()=>refGet().then(L=>{if(Array.isArray(L)&&L.length)$('refmi').hidden=false}),3000);
-$('refob').onclick=async()=>{const L=await refGet();if(!L){note('Нет связи — попробуйте ещё раз','',3000,'ref');return}
- if(!L.length){$('refmi').hidden=true;note('Справочных материалов пока нет','info',3000,'ref');return}
- const b=document.createElement('div');b.style.cssText='display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:55vh;overflow:auto';
- L.forEach(x=>{const a=document.createElement('a');a.href=x.url;a.target='_blank';a.rel='noopener';a.textContent=(x.ext==='pdf'?'📄 ':'🖼 ')+x.name;
-  a.style.cssText='display:block;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;color:var(--tx);text-decoration:none;font-size:15px';b.append(a)});
- modal('📖 Справочные материалы',{body:b,ok:'Закрыть'})};
+$('refob').onclick=()=>openReferences('/api/'+room+'/ref');
 function contUI(){
  const inf=isInfinite();
  $('contmi').hidden=!isTeacher||inf;

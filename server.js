@@ -2743,6 +2743,7 @@ http.createServer((req, res) => {
   if (u.pathname === '/rnnoise.wasm') return sendNoiseModel(req,res);
   if (u.pathname === '/rnnoise-license.txt') return sendFile(req,res,path.join(__dirname,'rnnoise-license.txt'),'text/plain; charset=utf-8');
   if (u.pathname === '/ring.js') return sendFile(req, res, path.join(__dirname, 'ring.js'), 'text/javascript; charset=utf-8'); // звуки звонка (доска и кабинет)
+  if (u.pathname === '/references.js') return sendFile(req, res, path.join(__dirname, 'references.js'), 'text/javascript; charset=utf-8');
   if (u.pathname === '/calc.js') return sendFile(req, res, path.join(__dirname, 'calc.js'), 'text/javascript; charset=utf-8'); // калькулятор репетитора на доске
   if (u.pathname === '/pd.js') return sendFile(req, res, path.join(__dirname, 'pd.js'), 'text/javascript; charset=utf-8'); // окно согласия на обработку персональных данных (доска и кабинет ученика)
   if (u.pathname === '/pdf-pages.js') return sendFile(req, res, path.join(__dirname, 'pdf-pages.js'), 'text/javascript; charset=utf-8');

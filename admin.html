@@ -196,6 +196,7 @@ body.nosidebar #side{display:none}
 .nv #tasks{border-left:0;box-shadow:-1px 0 0 var(--bd)}
 .nv .dlg>div{border:0;border-radius:18px;box-shadow:0 20px 60px rgba(30,20,60,.25)}
 </style>
+<script defer src="/references.js"></script>
 </head>
 <body>
 <div id="login" hidden>
@@ -1098,7 +1099,7 @@ $('ren').onclick=()=>{if(cur)renameS(cur)};
 $('del').onclick=async()=>{if(!cur)return;const s=students.filter(x=>x.id===cur)[0];
  if(!confirm(s.type==='group'?'Удалить группу «'+s.name+'»? Ученики, их кабинеты и домашки останутся. Группа полежит в «🗑 Корзине» 7 дней — оттуда её можно вернуть.':'Удалить ученика «'+s.name+'»? Он полежит в «🗑 Корзине» (кнопка внизу слева) 7 дней — оттуда его можно вернуть со всеми досками и домашками. Потом удалится насовсем.'))return;
  const id=cur;cur=null;await op({t:'delete',id:id});pick(students.length?students[0].id:null)};
-// справочные материалы: PDF и фото репетитора; видят все его ученики (в кабинете и на доске, меню «⋯»)
+// справочные материалы: PDF и фото репетитора; видят все его ученики (в кабинете и на доске, кнопка рядом с калькулятором)
 $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;max-height:50vh;overflow:auto'});
  const fi=el('input',{type:'file',accept:'application/pdf,.pdf,image/jpeg,image/png,image/webp,image/gif',multiple:true,hidden:true}),er=el('div',{className:'err',style:'min-height:18px;font-size:13px'});
  const add=el('button',{className:'pri',textContent:'+ Добавить PDF или фото',onclick:()=>fi.click()});
@@ -1106,7 +1107,7 @@ $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы
  // кому добавлять новые файлы: по умолчанию — ученик, открытый сейчас в кабинете
  const who=el('select',{style:'width:auto;max-width:100%'});who.append(el('option',{value:'',textContent:'Всем ученикам'}));
  students.forEach(x=>who.append(el('option',{value:x.id,textContent:(x.type==='group'?'👥 ':'')+x.name})));who.value=cur&&students.some(x=>x.id===cur)?cur:'';
- d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Формулы, таблицы, памятки. Ученик видит в своём кабинете и на доске («⋯» → «Справочные материалы») только то, что дано ему (или его группе, или всем). Файл — до 30 МБ.'}),
+ d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Формулы, таблицы, памятки. Ученик видит в своём кабинете и на доске (кнопка книги рядом с калькулятором) только то, что дано ему (или его группе, или всем). Файл — до 30 МБ.'}),
   el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:14px'},el('span',{textContent:'Новые файлы — для:'}),who),box,er,
   el('div',{className:'row',style:'border:0;justify-content:space-between;gap:8px'},add,el('button',{textContent:'Закрыть',onclick:d.close})),fi);
  const call=async o=>{const r=await api('/api/admin/ref',o?{method:'POST',body:JSON.stringify(o)}:{});const j=r.ok?await r.json().catch(()=>null):null;if(!j){er.textContent=r.status===413?'Файл слишком большой':'Не получилось — проверьте интернет';return null}if(j.error){er.textContent=j.error;return null}er.textContent='';return j};
@@ -1125,7 +1126,7 @@ $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы
   row.append(pane)};
  const draw=L=>{if(!L)return;box.replaceChildren();if(!L.length){box.append(el('div',{className:'mut',textContent:'Пока ничего нет. Нажмите «+ Добавить PDF или фото».'}));return}
   L.forEach((x,i)=>{const row=el('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--bd,#ddd);border-radius:10px'});
-   row.append(el('div',{style:'flex:1;min-width:150px'},el('a',{href:x.url,target:'_blank',rel:'noopener',style:'font-weight:600;color:inherit',textContent:(x.ext==='pdf'?'📄 ':'🖼 ')+x.name}),
+   row.append(el('div',{style:'flex:1;min-width:150px'},el('button',{onclick:()=>openReferences(L,i),style:'font-weight:600;color:inherit;text-align:left;overflow-wrap:anywhere;max-width:100%',textContent:(x.ext==='pdf'?'📄 ':'🖼 ')+x.name}),
      el('div',{className:'mut',style:'font-size:12.5px',textContent:'Кому: '+toTxt(x)+' · '+kb(x.size)})),
     el('button',{textContent:'Кому…',title:'Кому показывать этот файл',onclick:()=>pickTo(x,row)}),
     i?el('button',{textContent:'↑',title:'Выше в списке',onclick:async()=>draw(await call({t:'up',id:x.id}))}):'',
