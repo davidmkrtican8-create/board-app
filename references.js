@@ -21,6 +21,7 @@ window.openReferences = async function(source, index=0) {
     .refs button:not(.fit){font-size:21px}
     .refs .sheet{flex:1;min-height:0;position:relative;overflow:hidden;background:#ececf3;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
     .refs .sheet>*{position:absolute;top:50%;left:50%;max-width:none;max-height:none;pointer-events:none;transform-origin:0 0}
+    .refs .sheet canvas{width:auto;height:auto}
     .refs .sheet span{transform:translate(-50%,-50%);width:85%;color:#443b56;text-align:center}
     </style>
     <header><select aria-label="Справочные материалы" disabled><option>Справочные материалы</option></select>

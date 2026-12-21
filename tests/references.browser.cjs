@@ -49,8 +49,20 @@ test('Справочные материалы поверх доски и каб�
  await p.keyboard.press('ArrowRight');await p.locator('.refs img[alt=Формулы]').waitFor();
  assert.equal(await count.textContent(),'2 из 3');
  assert.ok(Math.abs((await img.boundingBox()).width-box.width)<1);
- await p.click('.refs [aria-label=Вперёд]');await p.waitForSelector('.refs canvas');
- await p.click('.refs [aria-label=Вперёд]');await p.waitForSelector('.refs canvas');
+ const pdf=p.locator('.refs canvas');
+ async function checkFit(){
+  const b=await pdf.boundingBox(),s=await sheet.boundingBox();
+  assert.ok(Math.abs(b.height-s.height)<1||Math.abs(b.width-s.width)<1,JSON.stringify({b,s}));
+  assert.ok(b.width<=s.width+1&&b.height<=s.height+1);
+  assert.ok(Math.abs(b.x+b.width/2-s.x-s.width/2)<1&&Math.abs(b.y+b.height/2-s.y-s.height/2)<1);
+  return b;
+ }
+ await p.click('.refs [aria-label=Вперёд]');await pdf.waitFor();
+ const fitted=await checkFit();
+ await p.click('.refs [aria-label=Увеличить]');
+ assert.ok((await pdf.boundingBox()).width>fitted.width*1.3);
+ await p.click('.refs .fit');await checkFit();
+ await p.click('.refs [aria-label=Вперёд]');await pdf.waitFor();await checkFit();
  assert.match(await count.textContent(),/2\/2/);
  await p.keyboard.press('Escape');await p.waitForSelector('dialog.refs',{state:'detached'});
  assert.equal(p.url(),baseURL+'/b/pupil');
