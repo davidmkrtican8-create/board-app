@@ -309,6 +309,7 @@ if(window.ReadableStream&&!ReadableStream.prototype[Symbol.asyncIterator])Readab
 window.frHooks=[];window.onFr=fn=>{frHooks.push(fn);const f=document.getElementById("fr");if(f)fn(f)};
 (function(){
 const $=i=>document.getElementById(i);
+window.boardTeacherLogin=()=>me?.login;
 let tok=localStorage.getItem('tok')||'',students=[],cur=null,me=null,regMode=false,signupChallenge=null,signupTimer=0,authBusy=false;
 const invite=new URLSearchParams(location.search).get('invite');
 const api=window.boardApi=(p,o)=>fetch(p,Object.assign({},o,{headers:{'X-Token':tok,'Content-Type':'application/json'}}));

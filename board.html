@@ -311,6 +311,18 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
 #tmrp h4{margin:0 0 8px;font-size:14px}#tmrp .g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #tmrp .g button{padding:8px 0}#tmrp .r{display:flex;gap:6px;margin-top:8px;align-items:center}#tmrp .r input{width:70px;padding:7px}
 #tmrp .r button{flex:1;padding:8px 4px}
+
+.pg .renameSheet{display:none}
+@media (max-width:640px){
+ body #side,.nv #side{width:100%;flex:none;padding:4px 6px;gap:6px;white-space:nowrap;overflow-x:auto;overflow-y:hidden}
+ #side>*,#pl>*{flex:none}
+ #side #who{font-size:13px;padding:0 4px;max-width:38vw;overflow:hidden;text-overflow:ellipsis}
+ #side :is(.pg,.fld){padding:2px 6px;min-height:36px;margin:0;max-width:max(215px,70vw)}
+ #side .pgt{flex:0 1 auto}
+ #side .pgx{min-width:30px;min-height:32px;opacity:.8}
+ #side .renameSheet{display:block}
+ body:is(.sideon,:not(.noside,.cabside,.focus)):has(#pl .pg.on:not([hidden])) #bar #title:not(:focus){display:none}
+}
 </style>
 <script defer src="/references.js"></script>
 </head>
@@ -1684,6 +1696,13 @@ function renderPages(){if(window.sortDrag)return;const b=$('pl');b.innerHTML='';
  const row=p=>{const d=document.createElement('div');d.className='pg'+(p.id===page?' on':'')+(pgFolder(p)?' inf':'');d.dataset.id=p.id;d.dataset.k='p';
   if(isTeacher&&pages.length>1){const gp=document.createElement('span');gp.className='grip';gp.textContent='⠿';gp.title='Перетащите, чтобы поменять порядок досок (можно и в другую папку)';d.appendChild(gp)}
   const t=document.createElement('span');t.className='pgt';t.textContent=(p.infinite?'∞ ':'')+(p.title||'Без названия');d.appendChild(t);d.onclick=()=>openPage(p.id);
+  if(p.id===page&&!viewOnly){
+   const edit=document.createElement('button');edit.className='pgx renameSheet';edit.title='Переименовать лист';edit.textContent='✎';
+   edit.onclick=async ev=>{ev.stopPropagation();const input=document.createElement('input');input.value=p.title||'';
+    const result=modal('Название листа',{body:input,ok:'Сохранить'});input.select();
+    if(await result)send({t:'title',id:p.id,title:input.value.trim()||'Без названия'})};
+   d.append(edit);
+  }
   if(isTeacher&&folders.length){const m=document.createElement('button');m.className='pgx pgm';m.textContent='📁';m.title='Переложить доску в папку';
    m.onclick=e=>{e.stopPropagation();moveToFolder(p.id)};d.appendChild(m)}
   if(isTeacher&&pages.length>1){const x=document.createElement('button');x.className='pgx';x.textContent='✕';x.title='Удалить эту доску';
@@ -1859,7 +1878,7 @@ function openPage(id){
  if(initDone&&hp&&hp!==id){
   const u=new URL(location.href);u.hash='';u.searchParams.delete('task');history.replaceState(null,'',u);
  }
- page=id;cropM=null;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;
+ page=id;restoreFigures(id);cropM=null;live={};$('newt').hidden=true;jump=null;editImg=null;editStroke=null;msel=null;
  view=views[id]||(views[id]=savedView(id));renderPages();contUI();paperUI();redraw();
  const p=pages.filter(x=>x.id===id)[0];$('title').value=p?p.title:''}
 function focusTrainerTask(id){
@@ -1907,7 +1926,7 @@ function onOp(o,received){
   if(o.ping){laserPing([+o.pts[0],+o.pts[1]],o.from);return}
   const m=o.pts.length/2;for(let i=0;i+1<o.pts.length;i+=2)l.pts.push({x:+o.pts[i],y:+o.pts[i+1],t:n0+(i/2+1)/m*50,nw:i===0&&o.nw?1:0});laserLoop()}return} // пачку из 50 мс показываем постепенно — указка ученика и преподавателя движется плавно
  if(o.t==='timer'){if(o.from!==me)tmrRx(o);return}
- if(o.t==='snow'){if(o.from!==me){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf);if(o.dd)driftRx(o.dp,o.dd,o.di);if(Array.isArray(o.sws))for(const w of o.sws.slice(0,60))snowSwRx(w);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
+ if(o.t==='snow'){if(o.from!==me){if(!snowOwner){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf)}if(o.dd)driftRx(o.dp,o.dd,o.di);if(Array.isArray(o.sws))for(const w of o.sws.slice(0,60))snowSwRx(w);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
  if(o.t==='calc'){calcGot(o);return}
  if(o.t==='ring'){ringSet(o);return}
@@ -3703,13 +3722,24 @@ function driftClear(pg,k,a,b,dx,quiet){const d=(drifts[pg]||{})[k];if(!d)return 
  if(chunks.length>400)chunks.splice(0,chunks.length-400);decoSync();return any}
 // ---------- снежный ком и снеговик: провести по сугробу — снег скатывается в ком (чем дальше катишь, тем больше);
 // щелчок по сугробу — снег осыпается; ком тащат и ставят на другой ком — из трёх получается снеговик; унести за край листа — исчезает. Видят все на доске
+// Выбор общий для досок этого репетитора, слепленные фигуры принадлежат конкретному листу.
+const decorKey=(()=>{try{const login=snowOwner&&parent.boardTeacherLogin?.();return login?'winter:'+encodeURIComponent(login):null}catch{return null}})();
+const figuresKey=pg=>decorKey+':'+room+':'+pg;
+function restoreFigures(pg){
+ if(!decorKey||!snowOn||!drOn||!pg||smen[pg])return;
+ try{smRx(pg,JSON.parse(localStorage.getItem(figuresKey(pg))))}catch{}
+}
+function saveFigures(pg){
+ if(!decorKey||!pg)return;
+ try{const a=smPack(pg);if(a.length)localStorage.setItem(figuresKey(pg),JSON.stringify(a));else localStorage.removeItem(figuresKey(pg))}catch{}
+}
 let smen={},smSent=0,smSw={};const SMAXR=80,SMK=.8,SMN=30;
 const smOf=pg=>smen[pg]||(smen[pg]=[]);
 function smBalls(m){const o=[];let y=m.y;for(const r of m.b){o.push([m.x,y-r,r]);y-=2*r*SMK}return o} // центры комов снизу вверх
 function smAt(p){if(!snowOn||!drOn||!page)return null;const L=smen[page]||[];
  for(let i=L.length-1;i>=0;i--)for(const [x,y,r] of smBalls(L[i]))if(Math.hypot(p[0]-x,p[1]-y)<=r+4/view.s)return L[i];return null}
 const smPack=pg=>(smen[pg]||[]).map(m=>({id:m.id,x:Math.round(m.x),y:Math.round(m.y),b:m.b.map(r=>Math.round(r*10)/10)}));
-function smSend(live){const t=performance.now();if(live&&t-smSent<150)return;smSent=t;drDirty=true;const sws=Object.values(smSw);smSw={};send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sp:page,sm:smPack(page),sws:sws.length?sws:undefined})} /* собранный комом снег — одним сообщением вместе с комом, а не на каждое движение мыши */
+function smSend(live){if(!live)saveFigures(page);const t=performance.now();if(live&&t-smSent<150)return;smSent=t;drDirty=true;const sws=Object.values(smSw);smSw={};send({t:'snow',on:snowOn,gar:garOn,dr:drOn,sp:page,sm:smPack(page),sws:sws.length?sws:undefined})} /* собранный комом снег — одним сообщением вместе с комом, а не на каждое движение мыши */
 function smSwAdd(w){const key=w.p+'|'+(w.i!==undefined?'i'+w.i:'k'+w.k),o=smSw[key];if(o){o.a=Math.min(o.a,w.a);o.b=Math.max(o.b,w.b)}else smSw[key]=w}
 function snowSwRx(w){if(!w||typeof w.p!=='string'||!Number.isInteger(w.a)||!Number.isInteger(w.b))return;if(typeof w.i==='string')imDrClear(w.p,w.i,w.a,w.b,0,!!w.q);else if(Number.isInteger(w.k))driftClear(w.p,w.k,w.a,w.b,0,!!w.q)}
 function smRx(pg,a){if(typeof pg!=='string'||!Array.isArray(a)||a.length>SMN+5)return;const mine=cur&&(cur.smv||(cur.roll&&cur.roll.id)),o=[];
@@ -3863,7 +3893,18 @@ if(isTeacher)$('contmi').hidden=false;
 $('contb').onclick=()=>{if(!page||viewOnly||isInfinite())return;const p=pages.find(x=>x.id===page);if(!p)return;const on=!p.c;if(on)p.c=1;else delete p.c;
  send({t:'pageCont',id:page,on:on?1:0});contUI();if(inkC)inkC.key=null;redraw();$('st').textContent=on?'Сплошной лист: доска растёт вниз по мере записей':'Снова листы А4';setTimeout(()=>{$('st').textContent=peersTxt},2500)};
 if(snowOwner){$('snowmi').hidden=false;$('garmi').hidden=false;$('drmi').hidden=false;$('gfmi').hidden=false; // кнопки — в меню «⋯» (Ещё); видят все на доске
- const ds=()=>send({t:'snow',on:snowOn,gar:garOn,dr:drOn,gf:gfP});
+ const ds=()=>{
+  const flags={on:snowOn,gar:garOn,dr:drOn,gf:gfP};
+  if(decorKey)try{localStorage.setItem(decorKey,JSON.stringify(flags))}catch{}
+  restoreFigures(page);
+  send({t:'snow',...flags});
+ };
+ if(decorKey)try{
+  const prefs=JSON.parse(localStorage.getItem(decorKey));
+  if(prefs){snowSet(!!prefs.on,!!prefs.gar,!!prefs.dr);gfSet(prefs.gf)}
+ }catch{}
+ // Кабинет скрывает старую гирлянду по завершении загрузки iframe.
+ window.addEventListener('load',garShow,{once:true});
  window.gfPick=v=>{gfSet(v);ds()}; // выбор расцветки из списка в «⋯»
  gfList()
  $('snowb').onclick=()=>{snowSet(!snowOn);ds()};
