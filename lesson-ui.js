@@ -68,7 +68,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   try{
    // В группе один захват кодируется заново для каждого зрителя.
    const group=call.peers.size>1;
-   const ms=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:group?1920:2560},height:{ideal:group?1080:1440},frameRate:{ideal:30,max:30}},audio:false,selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
+   const ms=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:group?1920:2560},height:{ideal:group?1080:1440},frameRate:{ideal:60,max:60}},audio:false,selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
    track=ms.getVideoTracks()[0];
    if(!call.on||!host||window.frameElement?.id!=='fr'){track.stop();return}
    if(track.getCaptureHandle?.()?.handle==='uchi-private')throw Error('Выберите отдельное окно с материалом, без кабинета.');
@@ -83,7 +83,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  function peer(id,round,ice){
   closeLink(id);
   const pc=new RTCPeerConnection({iceServers:ice||[],iceTransportPolicy:localStorage.getItem('call-relay')==='1'?'relay':'all'});
-  const p={pc,round,queue:[],level:0,good:0};
+  const p={pc,round,queue:[],level:0,good:0,smooth:0};
   links.set(id,p);
   p.signal=(kind,data)=>post('signal',{peer:id,round,kind,data});
   pc.onicecandidate=e=>{if(e.candidate&&links.get(id)===p)p.signal('ice',e.candidate).catch(()=>{})};
@@ -137,10 +137,13 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   if(!p.sender||p.busy||p.pc.connectionState!=='connected')return;
   p.busy=true;
   try{
-   let rtt=0,loss=0,capacity=Infinity,cpu=false,pathRtt=null;
+   let rtt=0,loss=0,capacity=Infinity,cpu=false,limited=false,pathRtt=null;
    for(const v of (await p.pc.getStats()).values()){
     if(v.type==='remote-inbound-rtp'&&v.timestamp!==p.lastReport){p.lastReport=v.timestamp;loss=Math.max(loss,v.fractionLost||0);rtt=Math.max(rtt,v.roundTripTime||0)}
-    if(v.type==='outbound-rtp')cpu=v.qualityLimitationReason==='cpu';
+    if(v.type==='outbound-rtp'){
+     cpu ||= v.qualityLimitationReason==='cpu';
+     limited ||= v.qualityLimitationReason==='bandwidth'
+    }
     if(v.type==='candidate-pair'&&v.nominated){pathRtt=v.currentRoundTripTime;rtt=Math.max(rtt,v.currentRoundTripTime||0);capacity=v.availableOutgoingBitrate??Infinity}
    }
    const audioBad=AU.on.size||[...call.peers.values()].some(v=>v.bad>0||['failed','disconnected'].includes(v.pc.connectionState));
@@ -156,15 +159,28 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    else if(!p.paused&&(loss>.02||rtt>.18)){p.level=1;p.good=0}
    else if(++p.good>=3){p.level=Math.max(0,p.level-1);p.good=0}
    const group=links.size,level=Math.max(p.level,group>3?1:0);
+   // Начинаем с 30. Повышаем частоту отдельно для каждого зрителя
+   // после трёх спокойных замеров. На понижение реагируем сразу.
+   const stable=level===0&&!probing&&!limited&&!p.no60&&group<=2&&
+    (screen?.getSettings().frameRate??60)>30&&pathRtt!=null&&
+    rtt<.12&&loss<.01&&capacity>=(p.smooth===3?2000000:3000000);
+   p.smooth=stable?Math.min(3,p.smooth+1):0;
+   const fps=p.smooth===3?60:[30,15,5,2][level];
    const v=p.sender.getParameters(),enc=v.encodings?.[0];if(!enc)return;
    // WebRTC сам выбирает скорость внутри бюджета. Занижение по оценке
    // текущей скорости статичного кадра мешает восстановлению качества.
    const rate=Math.floor(Math.min([8000000,3200000,420000,100000][level],
     [12000000,8000000,1000000,100000][level]/Math.max(1,group)));
-   const config=[level,group].join('/');
+   const config=[level,group,fps].join('/');
    if(config===p.config&&Math.abs(rate-p.rate)<100000)return;
-   Object.assign(enc,{maxBitrate:Math.max(50000,rate),active:level!==3,scaleResolutionDownBy:[1,1,2,3][level],maxFramerate:[30,15,5,2][level]});
-   await p.sender.setParameters(v);p.config=config;p.rate=rate;
+   Object.assign(enc,{maxBitrate:Math.max(50000,rate),active:level!==3,scaleResolutionDownBy:[1,1,2,3][level],maxFramerate:fps});
+   try{await p.sender.setParameters(v)}
+   catch(e){
+    if(fps!==60)throw e;
+    // Если браузер не разрешил повышение, оставляем рабочий показ.
+    p.no60=true;p.smooth=0;p.config=null;return
+   }
+   p.config=config;p.rate=rate;
    if(level===3&&!p.paused)warn('Показ на паузе для сохранения звука');
    if(p.paused&&level!==3)p.probeUntil=performance.now()+4000;
    p.paused=level===3
