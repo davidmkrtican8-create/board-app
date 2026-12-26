@@ -756,7 +756,7 @@ function onLive(o){ // черновик чужой линии, пока её р�
  }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,d:o.d?1:0,c:o.c,w:o.w,pts:pts.slice(),pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
  live[o.from].at=Date.now();
  if(o.k==='text'&&typeof o.rep==='string'){const P=strokes[o.page]||{},sk=P[o.rep];live[o.from].rep=o.rep;if(sk&&!sk._hide){sk._hide=1;if(inkC)inkC.key=null}} // правят старый текст — прежний вид прячем, пока печатают
- if(ovLive(live[o.from]))ovRq();else rd(true); // чужое перо/маркер — на верхнем прозрачном слое: доска под ним не перерисовывается (одновременное письмо не тормозит)
+ if(ovLive(live[o.from])){lesson?.paint();ovRq()}else rd(true); // чужое перо/маркер — на верхнем прозрачном слое: доска под ним не перерисовывается (одновременное письмо не тормозит)
 }
 const ovLive=L=>!!L&&(L.k==='pen'||L.k==='hl');
 function liveRep(L){if(!L||!L.rep)return;const sk=(strokes[L.page]||{})[L.rep];if(sk&&sk._hide){delete sk._hide;if(inkC)inkC.key=null}}
@@ -1432,6 +1432,71 @@ function sectionPaintOrder(ps,ids){
  if(!bodies.length)return ids;
  return ids.slice(0,last+1).filter(id=>!ps[id].ink3).concat(bodies,ids.slice(last+1))
 }
+// Отдельный кадр записи в координатах листа. Зум и прокрутка кабинета
+// задают только начальную область, дальше кадр расширяет само построение.
+function lessonFrame(g,camera,w,h){
+ const ps=strokes[page]||{},ims=images[page]||{},ids=Object.keys(ps);
+ const drafts=Object.values(live).filter(sk=>sk.page===page&&sk.pts?.length&&!ps[sk.id]);
+ if(cur?.pts?.length&&cur.id&&!ps[cur.id])drafts.push(cur);
+ const fresh=camera.page!==page,layout=fresh||camera.width!==w;
+ if(fresh){
+  Object.assign(camera,{page,width:w,box:null,target:null,initial:[view.x,view.y,view.x+cw/view.s,view.y+ch/view.s],skip:new Set()});
+ }
+ const overlaps=(a,b)=>a[2]>=b[0]&&a[3]>=b[1]&&a[0]<=b[2]&&a[1]<=b[3];
+ function include(b,id){
+  if(!b.every(Number.isFinite)||b[2]<b[0]||b[3]<b[1])return;
+  if(fresh&&id&&!overlaps(camera.initial,b))camera.skip.add(id);
+  if(camera.skip.has(id))return;
+  const a=camera.box;
+  camera.box=a?[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])]:b.slice()
+ }
+ const imageBox=m=>[m.x,m.y,m.x+m.w,m.y+m.h];
+ for(const id of ids)if(ps[id].k!=='ers')include(bbox(ps[id]),id);
+ for(const id in ims)include(imageBox(ims[id]),id);
+ for(const sk of drafts)if(sk.k!=='ers'){
+  const p=sk.pts;include([p[0],p[1],p[0],p[1]]);include(p.slice(-2).concat(p.slice(-2)))
+ }
+ const [l,t,r,b]=camera.box||camera.initial;
+ const size=Math.max(560,r-l+100,(b-t+100)*w/h);
+ const x=(l+r)/2,y=(t+b)/2;
+ if(layout)Object.assign(camera,{x,y,size,width:w,target:null});
+ // Запас по краям позволяет писать без постоянного перецентрирования.
+ if(Math.abs(x-camera.x)+(r-l)/2+22>camera.size/2||
+    Math.abs(y-camera.y)+(b-t)/2+22>camera.size*h/w/2){
+  camera.target={x,y,size:Math.max(size,camera.size)}
+ }
+ const goal=camera.target;
+ if(goal){
+  for(const k of ['x','y','size'])camera[k]+=(goal[k]-camera[k])*.22;
+  if(Math.max(...['x','y','size'].map(k=>Math.abs(goal[k]-camera[k])))<.25){
+   Object.assign(camera,goal);camera.target=null
+  }
+ }
+ const s=w/camera.size,xa=camera.x-w/(2*s),ya=camera.y-h/(2*s),xb=xa+w/s,yb=ya+h/s;
+ const tf=[s,0,0,s,-xa*s,-ya*s],box=[xa-48,ya-48,xb+48,yb+48];
+ const visible=ids.filter(id=>ps[id].ink3||overlaps(box,bbox(ps[id])));
+ const keep=ctx;ctx=g;g.save();
+ try{
+  g.fillStyle=paperColor();g.fillRect(0,0,w,h);g.setTransform(...tf);
+  const vis=paperSegs().filter(([a,len])=>a+len>=ya&&a<=yb);
+  clipSheets(vis);
+  if(isInfinite())sheetGrid(0,s,{xa,ya,xb,yb});
+  else for(const [a,len] of vis)sheetGrid(a,s,{xa:Math.max(0,xa),xb:Math.min(PW,xb),ya:Math.max(a,ya),yb:Math.min(a+len,yb)});
+  g.imageSmoothingQuality='high';
+  drawBase(printItems(ps,visible),ims,sortedImages(ims),w,h,tf,(id,m)=>{
+   if(!overlaps(box,imageBox(m)))return;
+   const anim=motionNodes.get(page+'/'+id),e=getImg(id,m.src);
+   if(anim&&(anim.complete||anim.readyState>=2))g.drawImage(anim,m.x,m.y,m.w,m.h);
+   else if(e.complete&&e.naturalWidth)g.drawImage(/^tc/.test(id)?tcInk(e):/^tg/.test(id)&&dark?tgInk(e):e,m.x,m.y,m.w,m.h)
+  });
+  const layer=inkLayer(w,h,tf,()=>{
+   for(const id of sectionPaintOrder(ps,visible))if(ps[id].k!=='text')drawStroke(ps[id]);
+   for(const sk of drafts)drawStroke(sk)
+  });
+  g.resetTransform();g.drawImage(layer,0,0)
+ }finally{g.restore();ctx=keep}
+ return !!camera.target
+}
 function exportInk(ps,ids,w,h,tf,ims,imgs){
  drawBase(printItems(ps,ids),ims,sortedImages(ims,imgs),w,h,tf,(id,g)=>{
   const e=getImg(id,g.src);if(e.complete&&e.naturalWidth)ctx.drawImage(/^tc/.test(id)?tcInk(e,'#1a1a1a'):e,g.x,g.y,g.w,g.h);
@@ -1971,8 +2036,8 @@ function connectES(){
  if(!initDone)HMV.start=hmVisibleMs();
  const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
  es=new EventSource('/api/'+room+'/events?c='+me+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
- es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,redraw,cv,
-  loadCallIce,motionNodes,crop:()=>[0,OV*dpr,cv.width,ch*dpr],warn:t=>note(t,'',5500,'lesson')});
+ es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,lessonFrame,
+  loadCallIce,motionNodes,warn:t=>note(t,'',5500,'lesson')});
 lesson?.event(JSON.parse(e.data))});
  es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});

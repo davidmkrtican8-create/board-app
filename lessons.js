@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),io=fs.promises,path=require('node:path'),crypto=require('node:crypto');
 const key=()=>crypto.randomBytes(16).toString('hex');
-const day=86400000, ttl=7*day, limit=600e6, quota=3e9;
+const day=86400000, ttl=7*day, limit=1500e6, quota=3e9;
 module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,json}){
  const accounts=new Set((process.env.LESSON_ACCOUNTS??'owner').split(',').map(s=>s.trim()).filter(Boolean));
  const root=path.join(dir,'_lessons'),files=new Map(),jobs=new Map();
@@ -126,7 +126,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
     if(j.closed)return deny();
     await io.appendFile(file(j.id,'.part'),Buffer.concat(parts),{mode:0o600});
     if(j.closed){await unlink(file(j.id,'.part'));return deny()}
-    j.seq++;j.busy=false;j.last=Date.now();json(res,{})
+    j.seq++;j.busy=false;j.last=Date.now();json(res,{remaining:Math.min(limit-j.size,quota-usage(owner))})
    })().catch(()=>{if(!j.closed)stop(r,'Не удалось сохранить запись');deny(507)})
   }
   return body(req,res,64000,x=>{
