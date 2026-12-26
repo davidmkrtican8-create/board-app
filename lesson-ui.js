@@ -37,6 +37,8 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,redraw,cv,crop,warn,load
  async function post(op,data={},extra={}){
   const res=await fetch(api+op,{method:'POST',headers:{'X-Lesson':'1','X-Client':secret,
    ...(isTeacher?{'X-Token':localStorage.getItem('tok')||''}:{}),...extra},body:data instanceof Blob?data:JSON.stringify(data),signal:AbortSignal.timeout(14000)});
+  if(res.status===403&&!isTeacher&&['watch','signal'].includes(op))
+   throw Error('Для просмотра показа откройте личную ссылку ученика в этом браузере и заново войдите на доску.');
   if(!res.ok)throw Error(res.status===409?'Для записи все участники должны открыть доску по своей личной ссылке.':res.status===413?'Не хватает места для записи.':'Действие недоступно. Проверьте подключение и доступ.');
   return res.json()
  }

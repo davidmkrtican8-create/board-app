@@ -2978,7 +2978,10 @@ http.createServer((req, res) => {
     // Ученик из группы по своей ссылке попадает на общую доску с возможностью вернуться.
     // Не перенаправляем: кабинет преподавателя (доска во фрейме) и ссылки «?own» (доска с решением домашки)
     const gs = groupsOf(b[1]);
-    const pupil = gs.length && index.students.find(s => s.id === b[1]);
+    // Прямой вход на личную доску подтверждает ученика так же, как вход через /s/.
+    // Доска группы не идентифицирует конкретного участника.
+    const pupil = (gs.length || lessons.enabled(b[1])) &&
+      index.students.find(s => s.id === b[1] && s.type !== 'group');
     if (pupil && req.headers['sec-fetch-dest'] !== 'iframe') rememberStudent(req, res, pupil);
     if (gs.length && !u.searchParams.has('own') && !u.searchParams.has('u') && req.headers['sec-fetch-dest'] !== 'iframe') {
       res.writeHead(302, { Location: '/b/' + gs[0].id + '?u=' + groupTag(pupil), 'Cache-Control': 'no-store' }); return res.end();
