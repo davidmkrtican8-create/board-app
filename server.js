@@ -2735,8 +2735,18 @@ function admin(req, res, u) {
   res.writeHead(404); res.end();
 }
 
+function lessonStudent(req){
+ const m=/(?:^|;\s*)ud_student=([a-z0-9]{4,32})\.(\d+)\.([\w-]+)(?:;|$)/.exec(req.headers.cookie||'');
+ if(!m||+m[2]<=Date.now())return null;
+ const s=index.students.find(v=>v.id===m[1]&&v.type!=='group');
+ return s&&eq(m[3],sign('student:'+s.owner+':'+m[1]+'.'+m[2]))?s:null
+}
+const lessons=require('./lessons')({dir:DIR,auth,sign,student:lessonStudent,find:id=>index.students.find(v=>v.id===id),
+ groups:groupsOf,members:membersOf,rooms,body,json});
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+  if(u.pathname.startsWith('/lesson/'))return lessons.route(req,res,u);
+  if(u.pathname==='/lesson-ui.js')return sendFile(req,res,path.join(__dirname,'lesson-ui.js'),'application/javascript');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);
   if (['/api/login', '/api/register', '/api/invite', '/api/forgot', '/api/reset', '/api/signup/request', '/api/signup/resend', '/api/signup/confirm'].includes(u.pathname)) return account(req, res, u);
   if (u.pathname === '/noise-worklet.js') return sendFile(req,res,path.join(__dirname,'noise-worklet.js'),'text/javascript; charset=utf-8');
@@ -2898,11 +2908,11 @@ http.createServer((req, res) => {
 
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
       cl.write('data: ' + JSON.stringify({ t: 'init', s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
-      cl.cid = cid; r.clients.add(cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
+      cl.cid = cid; r.clients.add(cl); lessons.join(r,cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);
       req.on('close', () => {
-        clearInterval(ping); r.clients.delete(cl); r.last = Date.now(); if (gz) cl.end(); bcast(r, peers());
+        clearInterval(ping); r.clients.delete(cl); lessons.leave(r,cl); r.last = Date.now(); if (gz) cl.end(); bcast(r, peers());
         // доска переподключилась: новое подключение уже открыто, а старое сервер замечает закрытым позже (до 20–40 с).
         // Раньше это закрытие вычёркивало человека из звонка и рассылало «bye» — у собеседника рвался звук, статистика не видела звонка
         if (RID.test(cid) && [...r.clients].some(c => c.cid === cid)) return;

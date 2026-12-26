@@ -433,6 +433,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
  </div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><select id="callNr" aria-label="Шумоподавление моего микрофона" aria-describedby="nrstatus"></select><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать объекты без изменения размера (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
  <div id="save-status" hidden><span id="save-message" role="status"></span><button id="save-dismiss" type="button" hidden>Понятно</button></div>
 </div>
+<script src="/lesson-ui.js"></script>
 <script>var errN=0;window.addEventListener('error',function(e){if(/ResizeObserver/.test(e.message||''))return;var s=document.getElementById('st');if(s)s.textContent='Ошибка в скрипте: '+(e.message||'');
  if(errN++<5)try{fetch('/api/log',{method:'POST',body:JSON.stringify({m:String(e.message||'').slice(0,300),l:e.lineno,c:e.colno,s:String(e.error&&e.error.stack||'').slice(0,800),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)})}).catch(function(){})}catch(_){}})</script>
 <script src="/pd.js"></script>
@@ -444,7 +445,7 @@ const cv=document.getElementById('cv'),rg=document.getElementById('ovl'),wrap=do
 const motionLayer=document.createElement('div');motionLayer.id='board-motion';motionLayer.setAttribute('aria-hidden','true');wrap.insertBefore(motionLayer,rg);
 let ctx=cv.getContext('2d');const rctx=rg.getContext('2d'),mctx=document.createElement('canvas').getContext('2d');
 const room=location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
-const isTeacher=window.self!==window.top;let initDone=false;
+var lesson;const isTeacher=window.self!==window.top;let initDone=false;
 const tag=new URLSearchParams(location.search).get('u');
 const ME=/^[\w-]{22}$/.test(tag||'')?tag:''; // метку группы проверяет сервер
 const linkedPage=()=>location.hash.match(/^#p=([\w-]+)$/)?.[1];
@@ -1503,6 +1504,7 @@ function inkAdd(sk){
   if(inkC&&inkC.key===baseKey()){const a=inkC.ink.getContext('2d');ctx=a;a.save();a.setTransform(...tf);clipSheets(drawn.vis);try{drawStroke(sk)}finally{a.restore()}}
   else if(inkC)inkC.key=null;
  }finally{ctx=keep}
+ lesson?.paint();
  if(cur&&cur.k==='pen'&&pf)penFast(); // своя линия в процессе — поверх чужой
  return true}
 const pfKey=()=>page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.height+'|'+dark+'|'+(cur&&cur.id);
@@ -1525,7 +1527,7 @@ function penFast(){
  const n=cur.pts.length/2,s=view.s;if(n<=pf.n&&n>1)return drawOverlay();
  ctx.save();ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr);clipSheets(pf.vis);
  try{penPiece(cur,pf.n-1,true)}finally{ctx.restore()} // новые отрезки: кривая с точки pf.n-1 заменяет прямой «хвостик» прошлого кадра
- pf.n=n;drawOverlay();
+ pf.n=n;lesson?.paint();drawOverlay();
 }
 // прямая с Shift: лист с уже написанным запоминаем картинкой один раз, дальше каждый кадр — эта картинка + одна прямая.
 // Раньше каждое движение перерисовывало весь видимый лист (клетку, картинки, все записи) — при приближении и на заполненной доске прямая «буксовала»
@@ -1608,6 +1610,7 @@ function redraw(lo){ // lo===true — изменились только черн
  });
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(L,0,0);ctx.restore();
  ctx.restore();
+ lesson?.paint();
  for(const id in ims)if(handlesOn(id)&&!ims[id].anim&&!(cropM&&cropM.id===id))drawHandles(ims[id]);
  if(cropM)cropDraw();
  if(cur&&cur.mv&&cur.guides&&cur.guides.length)drawGuides(cur.guides);
@@ -1968,11 +1971,14 @@ function connectES(){
  if(!initDone)HMV.start=hmVisibleMs();
  const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
  es=new EventSource('/api/'+room+'/events?c='+me+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
+ es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,redraw,cv,
+  loadCallIce,motionNodes,crop:()=>[0,OV*dpr,cv.width,ch*dpr],warn:t=>note(t,'',5500,'lesson')});
+lesson?.event(JSON.parse(e.data))});
  es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
  es.onmessage=e=>{const received=initDone?0:hmVisibleMs();esHi=true;let o;try{o=JSON.parse(e.data)}catch(er){ // сообщение пришло обрезанным (бывает в Safari) — переподключаемся: сервер пришлёт доску заново
   if(Date.now()-esBad>5000){esBad=Date.now();setTimeout(connectES,300)}return}if(received&&o.t==='init')HMV.bytes=new Blob([e.data]).size;onOp(o,received)};
- es.onerror=()=>{$('st').textContent='Переподключение…';if(initDone&&HMV.up&&!document.hidden)HMV.rc++;HMV.up=false};
+ es.onerror=()=>{lesson?.disconnected();$('st').textContent='Переподключение…';if(initDone&&HMV.up&&!document.hidden)HMV.rc++;HMV.up=false};
  es.onopen=()=>{clearTimeout(outT);flushQ();HMV.up=true}; // связь вернулась — сразу досылаем то, что не ушло
  if(!noGz)setTimeout(()=>{if(initDone||noGz||esHi)return;noGz=true;try{localStorage.setItem('sseNoGz2',String(Date.now()));localStorage.removeItem('sseNoGz')}catch(e){}
   try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'sse-nogz-fallback',u:navigator.userAgent,p:location.pathname}))}catch(e){}
@@ -4033,7 +4039,7 @@ function callUI(){
  b.innerHTML=ic(call.on?'phone-off':'phone')+'<span class="lbl">'+(call.on?'Завершить':n?'Присоединиться':'Звонок')+'</span>';$('micb').innerHTML=ic(call.mic?'microphone':'microphone-off');$('camb').innerHTML=ic(call.cam?'video':'video-off');
  b.title=call.on?'Завершить звонок':n?([...call.others.values()].join(', ')+' на звонке — нажмите, чтобы присоединиться'):'Голосовой звонок прямо на доске';
  $('micb').hidden=$('camb').hidden=!call.on;$('micb').classList.toggle('off',!call.mic);$('camb').classList.toggle('off',!call.cam);
- $('callbox').hidden=!call.on;
+ $('callbox').hidden=!call.on;lesson?.ui();
  {const pl=$('callpill'),mn=$('callbox').classList.contains('min');pl.hidden=!call.on||!mn;if(!pl.hidden&&!pl.firstChild)pl.innerHTML='<i class="d"></i><span></span>';callTime()}
  $('cmic').innerHTML=ic(call.mic?'microphone':'microphone-off');$('cmic').classList.toggle('off',!call.mic);$('cmic').title=call.mic?'Выключить микрофон':'Включить микрофон';
  $('ccam').innerHTML=ic(call.cam?'video':'video-off');$('ccam').classList.toggle('off',!call.cam);$('ccam').title=call.cam?'Выключить камеру':'Включить камеру';
@@ -4968,7 +4974,7 @@ const micAuto=async()=>{if(call.on&&!call.raw&&call.nomic&&!document.hidden&&(aw
 document.addEventListener('visibilitychange',micAuto);window.addEventListener('focus',micAuto);
 try{navigator.permissions.query({name:'microphone'}).then(ps=>{ps.onchange=()=>{if(ps.state==='granted'&&call.on&&!call.raw)micAttach(true)}}).catch(()=>{})}catch(e){}
 function callStop(){
- if(!call.on)return;for(const id of call.peers.keys())qualityEvent(id,'ended');reportAll('leave');sig(null,'bye');call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
+ if(!call.on)return;for(const id of call.peers.keys())qualityEvent(id,'ended');reportAll('leave');sig(null,'bye');lesson?.exit();call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
  [...call.peers.keys()].forEach(dropPeer);auStopAll();callRecovery.clear();call.st={};
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
  noiseStatus('');if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}

@@ -102,6 +102,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:24px 0 10px;displa
   <div id="nxt"></div>
   <div id="boardTabs" hidden><button id="groupTab">Групповые доски</button><button id="personalTab">Личные доски</button></div>
   <div id="grps"></div>
+  <div id="lessonShelf" hidden><h2>Записи уроков</h2><div></div></div>
   <div id="refs" hidden><h2>📖 Справочные материалы</h2><div class="boards" id="refl"></div></div>
   <div id="trc"></div>
   <div id="streak"></div>
@@ -190,7 +191,26 @@ function chip(h){
  if(late(h))return el('span',{className:'chip late',textContent:'Просрочено'});
  return el('span',{className:'chip new',textContent:h.due?'Сдать до '+day(h.due):'Не сдано'});
 }
+async function lessonShelf(){
+ const shelf=$('lessonShelf'),list=shelf.lastElementChild;
+ if(inBoard||list.querySelector('details[open]'))return;
+ const items=await Promise.all([{id:sid,name:'Личное занятие'},...(D.groups||[])].map(async g=>{
+  try{
+   const api='/lesson/'+g.id+'/';
+   const r=await fetch(api+'list',{method:'POST',headers:{'X-Lesson':'1'}});
+   if(!r.ok)return [];
+   return (await r.json()).list.map(f=>{
+    const row=document.createElement('details');
+    row.append(el('summary',{textContent:g.name+' · '+new Date(f.start).toLocaleString('ru')+' · до '+new Date(f.until).toLocaleDateString('ru'),style:'padding:12px 0;cursor:pointer'}));
+    const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='none';v.style.cssText='width:100%;max-height:70vh;background:#171520';
+    v.src=api+'play?id='+f.id;row.append(v);row.ontoggle=()=>{if(!row.open)v.pause()};return row
+   })
+  }catch{return []}
+ }));
+ list.replaceChildren(...items.flat());shelf.hidden=!list.childElementCount
+}
 function home(){
+ lessonShelf();
  $('hw').hidden=true;$('home').hidden=false;open=null;
  $('hi').textContent='Привет, '+String(D.name).split(/\s+/)[0]+'!';$('ava').textContent=(String(D.name).trim()[0]||'?').toUpperCase();$('tch').textContent=D.teacher?'Преподаватель: '+D.teacher:'';document.title=D.name+' — кабинет';
  $('toBoard').href=(D.groups||[]).length?'/b/'+D.groups[0].id+'?u='+D.groupTag:'/b/'+sid; // ученик из группы — на доску группы

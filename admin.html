@@ -251,7 +251,7 @@ body.nosidebar #side{display:none}
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
   <div id="work">
-   <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write"></iframe>
+   <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write; display-capture"></iframe>
    <div id="tasks" hidden>
     <div class="bookbar">
      <div class="bookrow">
@@ -310,6 +310,7 @@ window.frHooks=[];window.onFr=fn=>{frHooks.push(fn);const f=document.getElementB
 (function(){
 const $=i=>document.getElementById(i);
 window.boardTeacherLogin=()=>me?.login;
+try{navigator.mediaDevices?.setCaptureHandleConfig?.({handle:'uchi-private',permittedOrigins:[location.origin]})}catch{}
 let tok=localStorage.getItem('tok')||'',students=[],cur=null,me=null,regMode=false,signupChallenge=null,signupTimer=0,authBusy=false;
 const invite=new URLSearchParams(location.search).get('invite');
 const api=window.boardApi=(p,o)=>fetch(p,Object.assign({},o,{headers:{'X-Token':tok,'Content-Type':'application/json'}}));

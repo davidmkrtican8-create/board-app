@@ -1,0 +1,171 @@
+'use strict';
+const fs=require('node:fs'),io=fs.promises,path=require('node:path'),crypto=require('node:crypto');
+const key=()=>crypto.randomBytes(16).toString('hex');
+const day=86400000, ttl=7*day, limit=600e6, quota=3e9;
+module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,json}){
+ const accounts=new Set((process.env.LESSON_ACCOUNTS??'owner').split(',').map(s=>s.trim()).filter(Boolean));
+ const root=path.join(dir,'_lessons'),files=new Map(),jobs=new Map();
+ const enabled=id=>accounts.has(find(id)?.owner);
+ const file=(id,ext='')=>path.join(root,id+ext);
+ const unlink=f=>io.unlink(f).catch(()=>{});
+ if(accounts.size){
+  fs.mkdirSync(root,{recursive:true,mode:0o700});
+  const names=fs.readdirSync(root);
+  for(const name of names)if(/^[a-f0-9]{32}\.json$/.test(name)){
+   try{const item=JSON.parse(fs.readFileSync(file(name)));if(item.id+'.json'===name&&fs.statSync(file(item.id)).size===item.size)files.set(item.id,item)}catch{}
+  }
+  for(const name of names)if(/^[a-f0-9]{32}(\.part|\.tmp|\.json)?$/.test(name)&&!files.has(name.slice(0,32)))unlink(file(name));
+ }
+ const store=async item=>{
+  await io.writeFile(file(item.id,'.tmp'),JSON.stringify(item),{mode:0o600});
+  await io.rename(file(item.id,'.tmp'),file(item.id,'.json'));
+ };
+ function remove(id){files.delete(id);unlink(file(id));unlink(file(id,'.json'))}
+ const usage=owner=>[...files.values(),...jobs.values()].reduce((s,x)=>s+(x.owner===owner?x.size:0),0);
+ const emit=(c,data)=>c.write('event: lesson\ndata: '+JSON.stringify(data)+'\n\n');
+ function notify(r,data){for(const c of r.clients)if(c.lid)emit(c,data)}
+ function stop(r,why){
+  const job=jobs.get(r.id);if(!job)return;
+  jobs.delete(r.id);job.closed=true;
+  if(!job.finishing)unlink(file(job.id,'.part'));
+  notify(r,{type:'ended',why})
+ }
+ function unshare(r){
+  if(!r.presenter)return;
+  r.presenter=null;notify(r,{type:'off'})
+ }
+ function join(r,c){
+  if(!enabled(r.id))return;
+  c.secret=key();c.lid=key();
+  if(jobs.has(r.id))stop(r,'Состав участников изменился. Запросите согласие заново.');
+  emit(c,{type:'join',secret:c.secret})
+ }
+ function leave(r,c){
+  if(r.presenter===c)unshare(r);
+  if(c.lid&&r.presenter)emit(r.presenter,{type:'gone',peer:c.lid});
+  const j=jobs.get(r.id);
+  if(j?.participants.has(c))stop(r,'Участник отключился. Запись отменена.')
+ }
+ function sweep(){
+  const now=Date.now();
+  for(const f of files.values())if(f.until<=now)remove(f.id);
+  for(const j of jobs.values())if(now-j.last>45000||now-j.start>2*3600000)stop(j.r,'Истекло время записи или ожидания')
+ }
+ sweep();setInterval(sweep,15000).unref();
+ const eligible=(s,id)=>s&&(s.id===id||groups(s.id).some(g=>g.id===id));
+ const audience=(owner,id)=>sign('lesson:'+owner+':'+id);
+ const canRead=(f,s)=>s&&f.shared&&eligible(s,f.room)&&f.audience.includes(audience(f.owner,s.id));
+ const okFile=f=>f&&enabled(f.room)&&find(f.room).owner===f.owner&&Date.now()<f.until;
+ function serve(req,res,f){
+  const range=req.headers.range;
+  const m=range&&/^bytes=(\d+)-(\d*)$/.exec(range);
+  const a=m?+m[1]:0,b=m&&m[2]?Math.min(+m[2],f.size-1):f.size-1;
+  if(a>b||range&&!m){res.writeHead(416);return res.end()}
+  if(m)res.setHeader('Content-Range','bytes '+a+'-'+b+'/'+f.size);
+  res.writeHead(m?206:200,{'Content-Type':f.mime,'Accept-Ranges':'bytes','Content-Length':b-a+1,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; media-src 'self'"});
+  const stream=fs.createReadStream(file(f.id),{start:a,end:b});
+  res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res)
+ }
+ function route(req,res,u){
+  res.setHeader('Cache-Control','private, no-store');
+  const deny=(code=403)=>{res.writeHead(code);res.end()};
+  const m=/^\/lesson\/([a-z0-9]{4,32})\/([a-z]+)$/.exec(u.pathname);
+  if(!m||!enabled(m[1]))return deny();
+  const [,id,op]=m,r=rooms[id],owner=find(id).owner;
+  const account=auth(req),teacher=account?.id===owner;
+  const s=student(req);
+  if(account&&!teacher)return deny();
+  const rec=files.get(u.searchParams.get('id'));
+  if(op==='preview'&&okFile(rec)&&rec.room===id){
+   const secure=req.socket.encrypted||req.headers['x-forwarded-proto']==='https';
+   const proof=expires=>sign('preview:'+owner+':'+rec.id+':'+expires);
+   if(req.method==='POST'&&teacher&&req.headers['x-lesson']==='1'){
+    const expires=Date.now()+300000;
+    res.setHeader('Set-Cookie','lesson_preview='+expires+'.'+proof(expires)+'; Path='+u.pathname+'; HttpOnly; SameSite=Strict; Max-Age=300'+(secure?'; Secure':''));
+    return json(res,{})
+   }
+   const cookie=/(?:^|;\s*)lesson_preview=(\d+)\.([\w-]+)/.exec(req.headers.cookie||'');
+   if(req.method==='GET'&&cookie&&+cookie[1]>Date.now()&&proof(cookie[1])===cookie[2])return serve(req,res,rec);
+   return deny()
+  }
+  if(op==='play'&&req.method==='GET'){
+   if(!okFile(rec)||rec.room!==id||!canRead(rec,s))return deny();
+   return serve(req,res,rec)
+  }
+  if(req.method!=='POST'||req.headers['x-lesson']!=='1')return deny();
+  if(!teacher&&!eligible(s,id))return deny();
+  if(op==='list'){
+   const list=[...files.values()].filter(f=>okFile(f)&&f.room===id&&(teacher||canRead(f,s)))
+    .map(({id,start,size,shared,until})=>({id,start,size,shared,until})).sort((a,b)=>b.start-a.start);
+   return json(res,{teacher,list})
+  }
+  if(op==='delete'||op==='publish'){
+   if(!teacher||!okFile(rec)||rec.room!==id||rec.busy)return deny();
+   if(op==='delete'){remove(rec.id);return json(res,{})}
+   rec.busy=true;
+   const next={...rec,busy:false,shared:!rec.shared};
+   return store(next).then(()=>{files.set(next.id,next);json(res,{})}).catch(()=>{rec.busy=false;deny(500)})
+  }
+  const c=r&&[...r.clients].find(v=>v.secret&&v.secret===req.headers['x-client']);
+  if(!c)return deny();
+  if(op==='hello'){
+   c.role=teacher?'teacher':'student';c.identity=teacher?owner:s.id;
+   return json(res,{teacher,show:!!r.presenter&&r.presenter!==c})
+  }
+  if(!c.role||c.identity!==(teacher?owner:s.id)||teacher!==(c.role==='teacher'))return deny();
+  const j=jobs.get(id);
+  if(op==='chunk'){
+   const n=Number(req.headers['content-length']);
+   if(!teacher||!j||j.host!==c||!j.active||j.busy||j.finishing||j.id!==req.headers['x-job']||j.seq!==Number(req.headers['x-seq']))return deny();
+   if(!Number.isSafeInteger(n)||n<=0||n>4e6||j.size+n>limit||usage(owner)+n>quota){stop(r,'Достигнут лимит записи');return deny(413)}
+   j.busy=true;j.size+=n;
+   return (async()=>{
+    const stat=await io.statfs(root);
+    if(stat.bavail*stat.bsize<1e9)throw Error();
+    const parts=[];for await(const part of req)parts.push(part);
+    if(j.closed)return deny();
+    await io.appendFile(file(j.id,'.part'),Buffer.concat(parts),{mode:0o600});
+    if(j.closed){await unlink(file(j.id,'.part'));return deny()}
+    j.seq++;j.busy=false;j.last=Date.now();json(res,{})
+   })().catch(()=>{if(!j.closed)stop(r,'Не удалось сохранить запись');deny(507)})
+  }
+  return body(req,res,64000,x=>{
+   if(!x||!r.clients.has(c)||jobs.get(id)!==j)return deny();
+   if(op==='watch'&&!teacher&&r.presenter)emit(r.presenter,{type:'viewer',peer:c.lid});
+   else if(op==='signal'){
+    const dest=[...r.clients].find(v=>v.lid===x.peer&&v.role);
+    if(!dest||!(teacher?r.presenter===c&&dest.role==='student':r.presenter===dest)||!['offer','answer','ice'].includes(x.kind)||x.kind!=='ice'&&teacher!==(x.kind==='offer'))return deny();
+    emit(dest,{type:'signal',peer:c.lid,kind:x.kind,data:x.data,round:x.round})
+   }else if(op==='share'&&teacher&&!r.presenter){
+    r.presenter=c;notify(r,{type:'on'})
+   }else if(op==='off'&&teacher&&c===r.presenter)unshare(r);
+   else if(op==='ask'&&teacher&&!j){
+    const peers=[...r.clients].filter(v=>v!==c);
+    if(!peers.length||peers.some(v=>v.role!=='student')||[...r.call].some(cid=>![...r.clients].some(v=>v.cid===cid)))return deny(409);
+    if(!['video/webm','video/mp4'].includes(x.mime)||usage(owner)>=quota)return deny(413);
+    const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),pending:new Set(peers),start:Date.now(),last:Date.now(),size:0,seq:0};
+    jobs.set(id,job);
+    for(const v of peers)emit(v,{type:'ask',job:job.id});
+    return json(res,{job:job.id})
+   }else if(j&&j.id===x.job&&j.participants.has(c)){
+    if(op==='no')stop(r,'Запись отменена участником');
+    else if(op==='yes'&&j.pending.delete(c)){
+     if(!j.pending.size){
+      j.active=true;j.last=j.start=Date.now();
+      notify(r,{type:'record',job:j.id,allowed:[...j.participants].map(v=>v.cid)})
+     }
+    }else if(op==='finish'&&j.host===c&&teacher&&j.active&&!j.busy&&!j.finishing&&j.size&&j.seq===x.seq){
+     j.finishing=true;
+     const item={id:j.id,owner,room:id,start:j.start,until:j.start+ttl,mime:j.mime,size:j.size,shared:false,
+      audience:(find(id).type==='group'?members(id):[id]).map(sid=>audience(owner,sid))};
+     return io.rename(file(j.id,'.part'),file(j.id)).then(()=>store(item)).then(()=>{
+      if(j.closed){remove(item.id);return deny()}
+      files.set(item.id,item);stop(r,'Запись сохранена');json(res,{})
+     }).catch(()=>{remove(item.id);unlink(file(j.id,'.part'));if(!j.closed)stop(r,'Ошибка сохранения');deny(507)})
+    }else return deny()
+   }else return deny();
+   json(res,{})
+  },true)
+ }
+ return {route,join,leave,enabled}
+}

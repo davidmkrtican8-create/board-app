@@ -27,3 +27,5 @@ noise-worklet.js
 rnnoise.wasm
 rnnoise-license.txt
 contacts.html
+lessons.js
+lesson-ui.js
