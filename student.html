@@ -191,9 +191,16 @@ function chip(h){
  if(late(h))return el('span',{className:'chip late',textContent:'Просрочено'});
  return el('span',{className:'chip new',textContent:h.due?'Сдать до '+day(h.due):'Не сдано'});
 }
+let shelfVersion=0;
+addEventListener('message',e=>{
+ if(inBoard&&e.origin===location.origin&&e.source===parent&&e.data?.t==='refresh-lessons')lessonShelf()
+});
+addEventListener('pageshow',e=>{if(e.persisted)lessonShelf()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)lessonShelf()});
 async function lessonShelf(){
  const shelf=$('lessonShelf'),list=shelf.lastElementChild;
- if(inBoard||list.querySelector('details[open]'))return;
+ if(!D||shelf.closest('#home').hidden)return;
+ const version=++shelfVersion;
  const items=await Promise.all([{id:sid,name:'Личное занятие'},...(D.groups||[])].map(async g=>{
   try{
    const api='/lesson/'+g.id+'/';
@@ -201,17 +208,32 @@ async function lessonShelf(){
    if(!r.ok)return [];
    return (await r.json()).list.map(f=>{
     const row=document.createElement('details');
+    row.dataset.record=f.id;
     row.append(el('summary',{textContent:g.name+' · '+new Date(f.start).toLocaleString('ru')+' · до '+new Date(f.until).toLocaleDateString('ru'),style:'padding:12px 0;cursor:pointer'}));
     const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='none';v.style.cssText='width:100%;max-height:70vh;background:#171520';
-    v.src=api+'play?id='+f.id;row.append(v);row.ontoggle=()=>{if(!row.open)v.pause()};return row
+    v.src=api+'play?id='+f.id;
+    const hint=el('p',{hidden:true});
+    v.onerror=()=>{hint.hidden=false;hint.textContent='Не удалось загрузить видео. Обновите личный кабинет или попросите преподавателя проверить доступ.'};
+    row.append(v,hint);
+    row.firstElementChild.onclick=()=>{
+     if(row.open){v.pause();return}
+     for(const other of list.querySelectorAll('details[open]')){other.querySelector('video').pause();other.open=false}
+     v.play().catch(()=>{})
+    };
+    return row
    })
   }catch{return []}
  }));
- list.replaceChildren(...items.flat());shelf.hidden=!list.childElementCount
+ if(version!==shelfVersion)return;
+ const rows=items.flat();
+ for(const row of list.children)if(!rows.some(n=>n.dataset.record===row.dataset.record)){
+  const player=row.querySelector('video');player.pause();player.removeAttribute('src');player.load();row.remove()
+ }
+ for(const row of rows)if(!Array.from(list.children).some(n=>n.dataset.record===row.dataset.record))list.append(row);
+ shelf.hidden=!list.childElementCount
 }
 function home(){
- lessonShelf();
- $('hw').hidden=true;$('home').hidden=false;open=null;
+ $('hw').hidden=true;$('home').hidden=false;open=null;lessonShelf();
  $('hi').textContent='Привет, '+String(D.name).split(/\s+/)[0]+'!';$('ava').textContent=(String(D.name).trim()[0]||'?').toUpperCase();$('tch').textContent=D.teacher?'Преподаватель: '+D.teacher:'';document.title=D.name+' — кабинет';
  $('toBoard').href=(D.groups||[]).length?'/b/'+D.groups[0].id+'?u='+D.groupTag:'/b/'+sid; // ученик из группы — на доску группы
  // ближайшие уроки по расписанию репетитора (время московское; если у ученика другой пояс — подписываем «по МСК»)

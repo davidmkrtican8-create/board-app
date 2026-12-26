@@ -101,10 +101,10 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   }
   if(op==='delete'||op==='publish'){
    if(!teacher||!okFile(rec)||rec.room!==id||rec.busy)return deny();
-   if(op==='delete'){remove(rec.id);return json(res,{})}
+   if(op==='delete'){remove(rec.id);if(r)notify(r,{type:'library'});return json(res,{})}
    rec.busy=true;
    const next={...rec,busy:false,shared:!rec.shared};
-   return store(next).then(()=>{files.set(next.id,next);json(res,{})}).catch(()=>{rec.busy=false;deny(500)})
+   return store(next).then(()=>{files.set(next.id,next);if(r)notify(r,{type:"library"});json(res,{shared:next.shared})}).catch(()=>{rec.busy=false;deny(500)})
   }
   const c=r&&[...r.clients].find(v=>v.secret&&v.secret===req.headers['x-client']);
   if(!c)return deny();

@@ -249,7 +249,7 @@ body.nosidebar #side{display:none}
   if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button:not(#fmore),#myname,#mysubj,#myring').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
  <div id="main">
-  <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
+  <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="lessonRecords" hidden>Записи уроков</button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
   <div id="work">
    <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write; display-capture"></iframe>
    <div id="tasks" hidden>
@@ -391,19 +391,31 @@ function render(){if(window.sortDrag)return;const l=$('list');l.innerHTML='';
  groups.forEach(g=>{if((g.members||[]).includes(cur))gOpen.add(g.id);row(g);
   if(gOpen.has(g.id))(g.members||[]).map(id=>students.find(x=>x.id===id)).filter(Boolean).forEach(s=>row(s,true))});
  if(window.hwOnPick)window.hwOnPick()}
-function pick(id,hash){cur=id;try{window.tkRecolor&&window.tkRecolor()}catch(e){}if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
+function syncLessonRecords(){
+ const frame=$('fr');
+ $('lessonRecords').hidden=!cur||frame?.dataset.libraryRoom!==cur
+}
+$('lessonRecords').onclick=()=>{
+ const frame=$('fr');
+ if(cur&&frame?.dataset.libraryRoom===cur)frame.contentWindow.postMessage({t:'open-library',room:cur},location.origin);
+ else syncLessonRecords()
+};
+addEventListener('message',e=>{
+ if(e.origin===location.origin&&e.source===$('fr')?.contentWindow&&e.data?.t==='lesson-library')syncLessonRecords()
+});
+function pick(id,hash){cur=id;$('lessonRecords').hidden=true;try{window.tkRecolor&&window.tkRecolor()}catch(e){}if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
  if(!s){cur=null;$('nm').textContent='Выберите ученика';$('fr').src='about:blank';render();return}
  $('nm').textContent=(s.type==='group'?'👥 ':'')+s.name;render();$('mem').hidden=s.type!=='group';$('lnk').hidden=s.type==='group';
  const f=$('fr'),prev=f.getAttribute('src')||'',pk=document.getElementById('frpark'),sidOf=u=>(u||'').split(/[/#?]/)[2];
  // вернулись к ученику, чья доска со звонком спрятана, — показываем её же (звонок не прерывался)
- if(pk&&pk.dataset.sid===id){f.remove();pk.id='fr';pk.style.display='';delete pk.dataset.sid;callPill();try{pk.contentWindow.postMessage({t:'side',hide:document.body.classList.contains('admfocus')},location.origin)}catch(e){}
+ if(pk&&pk.dataset.sid===id){f.remove();pk.id='fr';pk.style.display='';delete pk.dataset.sid;callPill();syncLessonRecords();try{pk.contentWindow.postMessage({t:'side',hide:document.body.classList.contains('admfocus')},location.origin)}catch(e){}
   if(hash)try{pk.contentWindow.location.hash=hash}catch(e){}return}
  // на открытой доске идёт звонок, а выбран другой ученик — доску со звонком прячем, не перезагружая, и открываем рядом новую
  if(f.dataset.call==='1'&&!pk&&prev.startsWith('/b/')&&sidOf(prev)!==id){
   f.id='frpark';f.dataset.sid=sidOf(prev);f.style.display='none';
   const nf=document.createElement('iframe');nf.id='fr';nf.setAttribute('allow',f.getAttribute('allow')||'');f.parentNode.insertBefore(nf,f);
   frHooks.forEach(fn=>fn(nf));nf.src='/b/'+id+(hash||'');callPill();return}
- if(prev.startsWith('/b/')&&sidOf(prev)===id&&f.dataset.call==='1'){if(hash)try{f.contentWindow.location.hash=hash}catch(e){}return} // та же доска и на ней звонок — не перезагружаем
+ if(prev.startsWith('/b/')&&sidOf(prev)===id&&f.dataset.call==='1'){syncLessonRecords();if(hash)try{f.contentWindow.location.hash=hash}catch(e){}return} // та же доска и на ней звонок — не перезагружаем
  if(!prev.startsWith('/b/')||sidOf(prev)===id){f.src='/b/'+id+(hash||'');return}
  // новая доска открывается сразу, а прежняя, спрятанная, в фоне дописывает снимок для вечернего конспекта (не дольше 6 с) и закрывается
  f.removeAttribute('id');f.style.display='none';f.dataset.old='1';

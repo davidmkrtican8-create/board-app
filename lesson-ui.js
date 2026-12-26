@@ -21,8 +21,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  #lessonLibrary section{padding:10px 0;border-top:1px solid #ddd}#lessonLibrary button{margin:4px}
  #lessonLibrary::backdrop{background:#140e2a66}`;
  const bar=el('div',null,document.getElementById('callbox'));bar.id='lessonBar';bar.hidden=true;
- const share=el('button','Экран',bar),record=el('button','Запись',bar),library=el('button','Записи уроков',document.getElementById('mmenu'));
- library.className='mi';library.hidden=true;
+ const share=el('button','Экран',bar),record=el('button','Запись',bar);
  const notice=el('div',null,document.body);notice.className='lesson-panel';notice.id='lessonNotice';notice.hidden=true;
  const view=el('div',null,document.body);view.id='lessonView';view.className='lesson-panel';view.hidden=true;
  const video=el('video',null,view);video.autoplay=video.playsInline=video.muted=true;
@@ -43,7 +42,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   return res.json()
  }
  function ui(){
-  bar.hidden=!host||!call.on;library.hidden=!host;
+  bar.hidden=!host||!call.on;if(isTeacher&&window.frameElement){window.frameElement.dataset.libraryRoom=host?room:'';parent.postMessage({t:'lesson-library'},location.origin)}
   share.textContent=screen?'Остановить показ':'Экран';share.classList.toggle('stop',!!screen);
   record.textContent=session?'Стоп запись':job||asking?'Отменить':'Запись';record.classList.toggle('stop',!!job);
  }
@@ -292,10 +291,11 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   session={paint,cancel,finish};audio();recorder.start(1000);timer=setInterval(frame,1000/30);frame()
  }
  async function recordings(){
-  const {list}=await post('list');
+  const {list,teacher}=await post('list');
+  if(!teacher||!host||window.frameElement?.id!=='fr')return;
   document.getElementById('lessonLibrary')?.remove();
   const dlg=el('dialog',null,document.body);dlg.id='lessonLibrary';dlg.className='lesson-panel';
-  el('button','Закрыть',dlg).onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove();
+  el('button','Закрыть',dlg).onclick=()=>dlg.close();dlg.onclose=()=>{dlg.querySelector('video')?.pause();dlg.remove()};
   el('h3','Записи этой доски',dlg);el('p','Хранение 7 дней. До 1,5 ГБ на урок и 3 ГБ на аккаунт. Доступ ученикам открываете вы.',dlg);
   if(!list.length)el('p','Пока нет записей',dlg);
   for(const item of list){
@@ -303,27 +303,42 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    el('button','Проверить запись',row).onclick=async()=>{
     try{
      await post('preview?id='+item.id);
-     dlg.querySelector('video')?.remove();
+     dlg.querySelector('video')?.pause();dlg.querySelector('video')?.remove();
      const player=el('video',null,row);player.controls=player.playsInline=true;player.style.cssText='display:block;width:100%;max-height:42vh';
      player.src=api+'preview?id='+item.id;player.play().catch(()=>{})
     }catch(e){warn(e.message)}
    };
+   const state=el('div',item.shared?'Доступна ученикам':'Только для вас',row);
    for(const [op,label] of [['publish',item.shared?'Закрыть доступ':'Открыть ученикам'],['delete','Удалить']]){
-    el('button',label,row).onclick=async()=>{
+    const action=el('button',label,row);action.onclick=async()=>{
      if(op==='delete'&&!confirm('Удалить запись без возможности восстановления?'))return;
-     try{await post(op+'?id='+item.id);await recordings()}catch(e){warn(e.message)}
+     action.disabled=true;
+     try{
+      const data=await post(op+'?id='+item.id);
+      if(op==='delete'){row.querySelector('video')?.pause();row.remove();if(!dlg.querySelector('section'))el('p','Пока нет записей',dlg)}
+      else{
+       item.shared=data.shared??!item.shared;
+       action.textContent=item.shared?'Закрыть доступ':'Открыть ученикам';
+       state.textContent=item.shared?'Доступна ученикам':'Только для вас'
+      }
+     }catch(e){state.textContent=e.message}finally{action.disabled=false}
     }
    }
   }
   dlg.showModal()
  }
- library.onclick=()=>{document.getElementById('mmenu').hidden=true;recordings().catch(e=>warn(e.message))};
+ if(isTeacher)addEventListener('message',e=>{
+  if(e.origin===location.origin&&e.source===parent&&e.data?.t==='open-library'&&e.data.room===room&&host&&window.frameElement?.id==='fr')
+   recordings().catch(e=>warn(e.message))
+ });
  async function event(x){
   try{
    if(x.type==='join'){
     clearScreen();abort();host=false;ui();secret=x.secret;
     const state=await post('hello');if(secret!==x.secret)return;
     host=state.teacher;ui();if(state.show&&!host)await event({type:'on'})
+   }else if(x.type==='library'&&!isTeacher){
+    document.getElementById('cabf')?.contentWindow?.postMessage({t:'refresh-lessons'},location.origin)
    }else if(x.type==='on'&&!host){watching=true;await post('watch')}
    else if(x.type==='off')clearScreen();
    else if(x.type==='gone')closeLink(x.peer);
