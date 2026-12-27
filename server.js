@@ -800,10 +800,27 @@ const saveREF = () => writeAtomic(REFF, JSON.stringify(REF));
 const REFT = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 // to — кому видно: нет поля — всем ученикам репетитора, иначе список id учеников и групп (ученик группы видит и то, что дано группе)
 const refSees = (x, sid) => !Array.isArray(x.to) || x.to.includes(sid) || x.to.some(g => { const e = index.students.find(y => y.id === g); return e && Array.isArray(e.members) && e.members.includes(sid); });
-const refOf = (tid, sid) => (REF[tid] || []).filter(x => sid === undefined || refSees(x, sid)).map(x => Object.assign({ id: x.id, name: x.name, ext: x.ext, size: x.size, t: x.t, url: '/ref/' + x.id + '.' + x.ext }, sid === undefined && Array.isArray(x.to) ? { to: x.to } : {}));
+// Bind file reads to the same personal board or teacher that requested the list.
+// Separate cookie paths allow concurrent boards and embedded PDF readers.
+function refOf(req,res,tid,sid){
+ const scope=sid?'s'+sid:'t'+tid, prefix='/ref/'+sign('refs:'+scope).slice(0,20)+'/';
+ const value=scope+'.'+(Date.now()+86400000);
+ const secure=req.socket.encrypted||req.headers['x-forwarded-proto']==='https';
+ res.setHeader('Cache-Control','private, no-store');
+ res.setHeader('Set-Cookie','ud_ref='+value+'.'+sign('ref:'+tid+':'+value)+'; Path='+prefix+'; HttpOnly; SameSite=Lax; Max-Age=86400'+(secure?'; Secure':''));
+ return (REF[tid] || []).filter(x => sid === undefined || refSees(x, sid)).map(x => Object.assign({ id: x.id, name: x.name, ext: x.ext, size: x.size, t: x.t, url: prefix + x.id + '.' + x.ext }, sid === undefined && Array.isArray(x.to) ? { to: x.to } : {}));
+}
+function referenceFile(req,match){
+ const c=/(?:^|;\s*)ud_ref=([st][a-z0-9_-]+)\.(\d+)\.([\w-]+)(?:;|$)/i.exec(req.headers.cookie||'');
+ if(!c||+c[2]<=Date.now()||!eq(match[1],sign('refs:'+c[1]).slice(0,20)))return;
+ const id=c[1].slice(1),sid=c[1][0]==='s'?id:undefined;
+ const tid=sid?index.students.find(x=>x.id===sid&&!inTrash(sid))?.owner:id;
+ if(!tid||!eq(c[3],sign('ref:'+tid+':'+c[1]+'.'+c[2])))return;
+ return (REF[tid]||[]).find(x=>x.id===match[2]&&x.ext===match[3]&&(!sid||refSees(x,sid)))
+}
 const refTo = (v, tid) => Array.isArray(v) ? [...new Set(v.map(String).filter(id => index.students.some(y => y.id === id && y.owner === tid)))] : null; // null — всем
 function refAdmin(req, res, me) {
-  if (req.method === 'GET') return json(res, refOf(me.id));
+  if (req.method === 'GET') return json(res, refOf(req,res,me.id));
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
   return body(req, res, 45e6, j => {
     const L = (REF[me.id] = REF[me.id] || []), nm = String(j.name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 100);
@@ -826,7 +843,7 @@ function refAdmin(req, res, me) {
       else if (i > 0) L.splice(i - 1, 0, L.splice(i, 1)[0]); // выше в списке
       saveREF();
     } else { res.writeHead(400); return res.end(); }
-    json(res, refOf(me.id));
+    json(res, refOf(req,res,me.id));
   });
 }
 
@@ -1368,7 +1385,68 @@ function reportView(day){
  const items=Object.values(reportDays[selected]?.calls||{}).sort((a,b)=>b.at-a.at);
  return {date,days,selected,total:items.length,items:items.slice(0,200).map(c=>({at:c.at,rows:Object.values(c.rows)}))}
 }
+const detailStep=300000,detailLife=7*86400000,detailLimit=512*1024;
+const detailPath=t=>path.join(DIR,'_audioWindow-'+t+'.jsonl');
+const detailBucket=t=>Math.floor(t/detailStep)*detailStep;
+const detailPending=new Map();
+let detailSweep=0;
+function recordDirection(x){
+ if(process.env.BOARD_QUALITY==='0'||!reportID(x.session)||!reportID(x.peer))return;
+ const reg=reportSessions.get(x.session);
+ if(!reg)return;
+ const at=Date.now(),bucket=detailBucket(at);
+ reg.details??=new Map();
+ if(reg.details.size>=64&&!reg.details.has(x.peer)||at-(reg.details.get(x.peer)||0)<4000)return;
+ reg.details.set(x.peer,at);
+ const y={at,session:x.session,peer:x.peer,channel:['main','backup','both','none'].includes(x.channel)?x.channel:null};
+ for(const k of ['queueMs','micMuted','contextPaused','windowMs','sincePacketMs','packetsReceived','loss','jitter','rtt','kbps','bufferMs','extraMs','samples','concealedSamples','concealmentEvents','concealedMs','discarded','removedSamples','insertedSamples','gap','backTime','played','recovered','requests','breaks','rejoins','overlaps','initial','lost','bursts','remote','audio']){
+  const v=x[k];
+  y[k]=Number.isFinite(v)&&v>=0&&v<=(k==='loss'?100:1e8)?Math.round(v*100)/100:null
+ }
+ const line=JSON.stringify(y)+'\n',chunk=detailPending.get(bucket)||'';
+ if(chunk.length+line.length<=detailLimit)detailPending.set(bucket,chunk+line)
+}
+function flushDirections(){
+ const cutoff=Date.now()-detailLife;
+ for(const [t,chunk] of detailPending){
+  detailPending.delete(t);
+  if(t+detailStep<=cutoff)continue;
+  try{
+   const file=detailPath(t),size=fs.existsSync(file)?fs.statSync(file).size:0;
+   const remaining=detailLimit-size;
+   const lines=remaining>0?chunk.slice(0,remaining):'';
+   const end=lines.lastIndexOf('\n')+1;
+   if(end)fs.appendFileSync(file,lines.slice(0,end),{mode:0o600})
+  }catch{}
+ }
+ try{
+  if(detailSweep!==detailBucket(cutoff)){
+   for(const name of fs.readdirSync(DIR)){
+    const match=/^_audioWindow-(\d+)\.jsonl$/.exec(name);
+    if(match&&Number(match[1])+detailStep<=cutoff)fs.unlinkSync(path.join(DIR,name))
+   }
+   detailSweep=detailBucket(cutoff)
+  }
+  const file=detailPath(detailSweep);
+  if(fs.existsSync(file)){
+   const raw=fs.readFileSync(file,'utf8');
+   const kept=raw.split('\n').filter(line=>line&&JSON.parse(line).at>cutoff);
+   if(kept.length<raw.split('\n').length-1)writeAtomic(file,kept.length?kept.join('\n')+'\n':'')
+  }
+ }catch{}
+}
+function readDirections(at){
+ const bucket=detailBucket(at),cutoff=Date.now()-detailLife;
+ if(!Number.isSafeInteger(at)||bucket+detailStep<=cutoff||bucket>Date.now())return [];
+ const file=detailPath(bucket);
+ const raw=(fs.existsSync(file)?fs.readFileSync(file,'utf8'):'')+(detailPending.get(bucket)||'');
+ return raw.split('\n').flatMap(line=>{
+  if(!line)return [];
+  try{const item=JSON.parse(line);return item.at>cutoff?[item]:[]}catch{return []}
+ })
+}
 function saveQuality(){
+ flushDirections();
  trimReports();
  if(reportDirty)try{writeAtomic(reportFile,JSON.stringify(reportDays));reportDirty=false}catch{}
 
@@ -1405,6 +1483,7 @@ function callSummary(a) {
   return lines.join('\n');
 }
 function hmAdd(j) {
+  if(j.quality?.event==='direction')return recordDirection(j.quality);
   if(j.quality?.event==="summary")return acceptReport(j.quality);
   if(j.quality)return recordQuality(j.quality);
   if (j.callMetric !== undefined) return hmCall(j.callMetric,j.ms);
@@ -2505,6 +2584,10 @@ function admin(req, res, u) {
   }
   if(req.method==='GET'&&u.pathname==='/api/admin/quality'){
     if(!isOwner){res.writeHead(403);return res.end()}
+    if(u.searchParams.has('audioAt')){
+      res.setHeader('Cache-Control','private, no-store');
+      return json(res,readDirections(Number(u.searchParams.get('audioAt'))))
+    }
     trimQuality();res.setHeader('Cache-Control','private, no-store');return json(res,qualityRows.slice(-400).reverse())
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/stats') { // статистика сайта — только владельцу
@@ -2852,7 +2935,7 @@ http.createServer((req, res) => {
     return fs.createReadStream(f).pipe(res);
   }
   const rfm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/ref$/);
-  if (rfm && req.method === 'GET') { const s = index.students.find(x => x.id === rfm[1]); if (!s) { res.writeHead(404); return res.end(); } return json(res, refOf(s.owner, s.id)); } // справочные материалы репетитора, которые даны этому ученику (или группе)
+  if (rfm && req.method === 'GET') { const s = index.students.find(x => x.id === rfm[1]); if (!s) { res.writeHead(404); return res.end(); } return json(res, refOf(req,res,s.owner, s.id)); } // справочные материалы репетитора, которые даны этому ученику (или группе)
   const rgm = u.pathname.match(/^\/ringm\/([a-f0-9]{12})\.(mp3|m4a|aac|ogg|oga|wav|webm)$/);
   if (rgm) { const m = memes().find(x => x.k === 'm' + rgm[1]); const f = m && path.join(MEMD, m.f); if (!f || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': RINGT[m.ext], 'Cache-Control': 'public, max-age=86400', 'Content-Length': fs.statSync(f).size });
@@ -2861,10 +2944,12 @@ http.createServer((req, res) => {
   if (rgf) { const f = path.join(RINGD, rgf[1]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'Content-Type': RINGT[rgf[2]], 'Cache-Control': 'public, max-age=31536000, immutable', 'Content-Length': fs.statSync(f).size });
     return fs.createReadStream(f).pipe(res); }
-  const rff = u.pathname.match(/^\/ref\/([a-f0-9]{16})\.(pdf|jpg|png|webp|gif)$/);
-  if (rff) { const f = path.join(REFD, rff[1] + '.' + rff[2]); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    const it = Object.values(REF).flat().find(x => x.id === rff[1]), fn = it ? it.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i, '') + '.' + rff[2] : rff[1] + '.' + rff[2];
-    res.writeHead(200, { 'Content-Type': REFT[rff[2]], 'Cache-Control': 'private, max-age=86400', 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(fn), 'Content-Length': fs.statSync(f).size });
+  const rff = u.pathname.match(/^\/ref\/([\w-]{20})\/([a-f0-9]{16})\.(pdf|jpg|png|webp|gif)$/);
+  if (u.pathname.startsWith('/ref/')) {
+    const it=rff&&referenceFile(req,rff), f=it&&path.join(REFD,it.id+'.'+it.ext);
+    if (!f||!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    const fn=it.name.replace(/\.(pdf|jpe?g|png|webp|gif)$/i,'')+'.'+it.ext;
+    res.writeHead(200, { 'Content-Type': REFT[it.ext], 'Cache-Control': 'private, no-store', 'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(fn), 'Content-Length': fs.statSync(f).size });
     return fs.createReadStream(f).pipe(res); }
   const hi = u.pathname.match(/^\/hwimg\/([a-z0-9]{4,32})\/([a-f0-9]{16}\.(jpg|png|webp))$/);
   if (hi) { // картинки задач и фото тетрадей

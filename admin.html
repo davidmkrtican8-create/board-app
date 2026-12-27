@@ -1130,7 +1130,7 @@ $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы
  // кому добавлять новые файлы: по умолчанию — ученик, открытый сейчас в кабинете
  const who=el('select',{style:'width:auto;max-width:100%'});who.append(el('option',{value:'',textContent:'Всем ученикам'}));
  students.forEach(x=>who.append(el('option',{value:x.id,textContent:(x.type==='group'?'👥 ':'')+x.name})));who.value=cur&&students.some(x=>x.id===cur)?cur:'';
- d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Формулы, таблицы, памятки. Ученик видит в своём кабинете и на доске (кнопка книги рядом с калькулятором) только то, что дано ему (или его группе, или всем). Файл — до 30 МБ.'}),
+ d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Вставьте фото или скриншот через ⌘V или Ctrl+V. Ученик видит в своём кабинете и на доске (кнопка книги рядом с калькулятором) только то, что дано ему (или его группе, или всем). Файл — до 30 МБ.'}),
   el('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:14px'},el('span',{textContent:'Новые файлы — для:'}),who),box,er,
   el('div',{className:'row',style:'border:0;justify-content:space-between;gap:8px'},add,el('button',{textContent:'Закрыть',onclick:d.close})),fi);
  const call=async o=>{const r=await api('/api/admin/ref',o?{method:'POST',body:JSON.stringify(o)}:{});const j=r.ok?await r.json().catch(()=>null):null;if(!j){er.textContent=r.status===413?'Файл слишком большой':'Не получилось — проверьте интернет';return null}if(j.error){er.textContent=j.error;return null}er.textContent='';return j};
@@ -1156,7 +1156,9 @@ $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы
     el('button',{textContent:'✏️',title:'Переименовать',onclick:async()=>{const n=prompt('Название материала:',x.name);if(!n||!n.trim())return;draw(await call({t:'ren',id:x.id,name:n.trim()}))}}),
     el('button',{textContent:'Удалить',style:'color:#d32f2f',onclick:async()=>{if(!confirm('Удалить «'+x.name+'»? Ученики больше не увидят этот файл.'))return;draw(await call({t:'del',id:x.id}))}}));
    box.append(row)})};
- fi.onchange=async()=>{const fs=[...fi.files];fi.value='';let L=null;const to=who.value?[who.value]:null;
+ fi.onchange=()=>{const files=[...fi.files];fi.value='';upload(files)};
+ d.o.pasteRef=files=>{if(add.disabled){er.textContent='Дождитесь загрузки и повторите вставку';return}upload(files)};
+ const upload=async fs=>{let L=null;const to=who.value?[who.value]:null;
   for(let i=0;i<fs.length;i++){const f=fs[i],m=(f.name.match(/\.(pdf|jpe?g|png|webp|gif)$/i)||[])[1],ext=m?m.toLowerCase().replace('jpeg','jpg'):{'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[f.type];
    if(!ext){er.textContent='«'+f.name+'» — нужен PDF или фото JPG/PNG (фото iPhone в HEIC не подходит: сохраните как JPG)';continue}
    if(f.size>30e6){er.textContent='«'+f.name+'» больше 30 МБ';continue}
@@ -1164,7 +1166,7 @@ $('refb').onclick=()=>{const d=dlg('📖 Справочные материалы
    const b64=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=()=>ok('');r.readAsDataURL(f)});
    const j=await call({t:'add',name:f.name.replace(/\.[^.]+$/,''),ext,b64,to});if(j)L=j}
   add.disabled=false;add.textContent='+ Добавить PDF или фото';if(L)draw(L)};
- call().then(draw)};
+ call().then(list=>{if(!box.childElementCount)draw(list)})};
 // корзина: удалённые ученики и группы 7 дней, потом сервер стирает их сам
 $('trb').onclick=async()=>{const d=dlg('🗑 Корзина'),box=el('div',{style:'display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;max-height:55vh;overflow:auto'});
  d.b.append(el('p',{className:'mut',style:'margin:0 0 6px;font-size:13px',textContent:'Удалённые ученики и группы хранятся здесь 7 дней вместе с досками и домашками, потом удаляются насовсем.'}),box,
@@ -2289,8 +2291,20 @@ window.addEventListener('keydown',e=>{
 // ⌘V, когда фокус в кабинете (например, после клика по ученику): картинку передаём в доску
 const isInp=x=>!!x&&(x.tagName==='TEXTAREA'||(x.tagName==='INPUT'&&/^(text|number|search|password|email|url|tel)$/i.test(x.type||'text')));
 const boardOpen=()=>($('fr').getAttribute('src')||'').startsWith('/b/');
+const refDialog=()=>Array.from(document.querySelectorAll('.dlg')).at(-1)?.pasteRef;
 document.addEventListener('paste',e=>{
- const dt=e.clipboardData,a=document.activeElement;if(!dt||!boardOpen())return;
+ const dt=e.clipboardData,a=document.activeElement;if(!dt)return;
+ const upload=refDialog();
+ if(upload){
+  if(isInp(a)||a?.isContentEditable&&a!==pcatch)return;
+  const files=Array.from(dt.files||[]).filter(f=>f.type.startsWith('image/'));
+  if(!files.length)for(const item of Array.from(dt.items||[])){
+   if(item.kind==='file'&&item.type.startsWith('image/')){const f=item.getAsFile();if(f)files.push(f)}
+  }
+  if(files.length){e.preventDefault();upload(files)}
+  return
+ }
+ if(!boardOpen())return;
  if(a?.isContentEditable&&a!==pcatch||isInp(a)&&dt.getData('text/plain'))return;
  if(!window.hwDraft&&!isInp(a)&&$('fr').contentWindow?.pasteBoardClip?.(dt)){
   e.preventDefault();$('fr').focus();return
@@ -2317,7 +2331,7 @@ const pcatch=document.createElement('div');pcatch.contentEditable='true';pcatch.
 pcatch.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden';document.body.appendChild(pcatch);
 pcatch.addEventListener('input',()=>{pcatch.textContent=''});
 window.addEventListener('keydown',e=>{
- if(!(e.metaKey||e.ctrlKey)||e.code!=='KeyV'||!boardOpen())return;const a=document.activeElement;
+ if(!(e.metaKey||e.ctrlKey)||e.code!=='KeyV'||(!boardOpen()&&!refDialog()))return;const a=document.activeElement;
  if(isInp(a)||a===pcatch||(a&&a.isContentEditable))return;
  pcatch.focus({preventScroll:true});setTimeout(()=>{pcatch.textContent='';if(document.activeElement===pcatch)pcatch.blur()},300);
 },true);

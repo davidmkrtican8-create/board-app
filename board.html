@@ -4489,6 +4489,45 @@ function adaptVoice(p,report){
   qualityEvent(p.id,p.limited?'reduce':'restore')
  }
 }
+async function sampleDirection(id,p){
+ const q=call.logPeers?.get(id);
+ if(!q||q.report?.end||p.detailBusy)return;
+ p.detailBusy=true;
+ try{
+  let stats;
+  try{stats=await p.pc.getStats()}catch{}
+  if(!call.on||q.report?.end||call.peers.get(id)!==p||call.logPeers.get(id)!==q)return;
+  const a=stats&&[...stats.values()].find(x=>x.type==='inbound-rtp'&&(x.kind||x.mediaType)==='audio');
+  const pair=stats?.get(stats?.get(a?.transportId)?.selectedCandidatePairId);
+  const old=p.detailPrev;p.detailPrev=a;
+  const d=k=>a&&old&&a.id===old.id&&Number.isFinite(a[k])&&Number.isFinite(old[k])&&a[k]>=old[k]?a[k]-old[k]:null;
+  const dt=d('timestamp'),lost=d('packetsLost'),rx=d('packetsReceived'),bytes=d('bytesReceived');
+  const emitted=d('jitterBufferEmittedCount'),delay=d('jitterBufferDelay'),samples=d('totalSamplesReceived'),hidden=d('concealedSamples');
+  const clock=stats?.get(a?.codecId)?.clockRate;
+  const ms=v=>Number.isFinite(v)?v*1000:null;
+  const sincePacketMs=Number.isFinite(a?.lastPacketReceivedTimestamp)&&a.timestamp>=a.lastPacketReceivedTimestamp?
+   a.timestamp-a.lastPacketReceivedTimestamp:null;
+  const r=q.report,counts={};
+  for(const k of ['gap','backTime','played','recovered','requests','breaks','rejoins','overlaps','initial','lost','bursts','remote','audio']){
+   counts[k]=r[k]==null&&['gap','backTime'].includes(k)?null:(r[k]||0)-(q.detailCounts?.[k]||0)
+  }
+  q.detailCounts={...r};
+  qualitySend({event:'direction',session:call.session,peer:q.key,channel:outputRoute(id),...counts,
+   queueMs:AU.ctx?Math.max(0,((AU.play[id]?.t??AU.ctx.currentTime)-AU.ctx.currentTime)*1000):null,
+
+   micMuted:call.raw?Number(call.raw.muted):null,contextPaused:call.ac?Number(call.ac.state!=='running'):null,
+   windowMs:dt,sincePacketMs,packetsReceived:rx,loss:lost!=null&&rx!=null&&rx+lost?100*lost/(rx+lost):null,
+   jitter:ms(a?.jitter),rtt:ms(pair?.currentRoundTripTime),kbps:dt&&bytes!=null?8*bytes/dt:null,
+   bufferMs:emitted&&delay!=null?1000*delay/emitted:null,
+   extraMs:0,
+   samples,concealedSamples:hidden,concealmentEvents:d('concealmentEvents'),
+   concealedMs:clock&&hidden!=null?1000*hidden/clock:null,discarded:d('packetsDiscarded'),
+   removedSamples:d('removedSamplesForAcceleration'),insertedSamples:d('insertedSamplesForDeceleration')})
+ }finally{p.detailBusy=false}
+}
+setInterval(()=>{
+ if(call.on)for(const [id,p] of call.peers)sampleDirection(id,p).catch(()=>{})
+},5000);
 function qualityStats(id,p,stats,a){
  const rows=[...stats.values()],transport=stats.get(a?.transportId);
  const pair=stats.get(transport?.selectedCandidatePairId)||rows.find(x=>x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded');
