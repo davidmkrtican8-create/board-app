@@ -2508,45 +2508,59 @@ function penEllipseFits(flat,box){
  // Один полный обход без заметного возврата вдоль петли.
  return Math.abs(Math.abs(turn)-2*Math.PI)<.4&&travel-Math.abs(turn)<.6
 }
-// Допуск для Pencil только после удержания. Проверяем всю дугу, включая начало у цифры 6.
+// Только при удержании Pencil. Не срезаем начало: там может быть ножка шестёрки.
 function heldCircle(q){
  if(q.length<18)return null;
  let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
  for(let i=0;i<q.length;i+=2){a=Math.min(a,q[i]);c=Math.max(c,q[i]);b=Math.min(b,q[i+1]);d=Math.max(d,q[i+1])}
  const D=Math.max(c-a,d-b);
- if(D*view.s<42||Math.min(c-a,d-b)<.79*D)return null;
- const x=(a+c)/2,y=(b+d)/2,R=(c-a+d-b)/4;
- let prev=0,turn=0,travel=0,err=0,closedAt=-1;
- for(let i=0;i<q.length;i+=2){
-  const u=q[i]-x,v=q[i+1]-y,angle=Math.atan2(v,u),dr=Math.abs(Math.hypot(u,v)/R-1);
-  if(i){
-   const step=Math.atan2(Math.sin(angle-prev),Math.cos(angle-prev));
-   turn+=step;travel+=Math.abs(step);
-
-  }
-  err+=dr*dr;
-  if(dr>.26||travel-Math.abs(turn)>.55||Math.abs(turn)>7.55)break;
-  prev=angle;
-  if(Math.abs(turn)>6.08&&Math.hypot(q[i]-q[0],q[i+1]-q[1])<.1*D&&err/(i/2+1)<.012)closedAt=i;
-  if(i===q.length-2&&Math.abs(turn)>5.72&&err/(i/2+1)<.012)return [x-R,y-R,x+R,y+R]
+ if(D*view.s<22||Math.min(c-a,d-b)<.79*D)return null;
+ // Повторные отсчёты на одном месте не должны накапливать обратный ход.
+ const still=Math.min(7/view.s,.15*D);
+ let end=q.length-2,localTravel=0;
+ while(end>=18&&Math.hypot(q[end-2]-q[q.length-2],q[end-1]-q[q.length-1])<=still){
+  localTravel+=Math.hypot(q[end]-q[end-2],q[end+1]-q[end-1]);end-=2
  }
- if(closedAt>=0){
-  let len=0;
-  for(let i=closedAt+2;i<q.length;i+=2){
-   len+=Math.hypot(q[i]-q[i-2],q[i+1]-q[i-1]);
-   if(len>Math.min(.2*D,40/view.s))return null
+ if(localTravel<still*1.6)end=q.length-2;
+ // Пробуем весь контур, затем только короткий хвост после замыкания.
+ // Ограничиваем число проверок даже для длинного штриха.
+ let tail=0,next=0;
+ for(let j=end;j>=16;j-=2){
+  if(j<end)tail+=Math.hypot(q[j+2]-q[j],q[j+3]-q[j+1]);
+  if(tail>Math.min(.22*D,48/view.s))break;
+  if(tail<next)continue;
+  const gap=Math.hypot(q[j]-q[0],q[j+1]-q[1]);
+  if(gap>(j===end ? .55 : .12)*D)continue;
+  next=tail+.025*D;
+  let l=Infinity,t=Infinity,r=-Infinity,h=-Infinity;
+  for(let i=0;i<=j;i+=2){l=Math.min(l,q[i]);r=Math.max(r,q[i]);t=Math.min(t,q[i+1]);h=Math.max(h,q[i+1])}
+  const x=(l+r)/2,y=(t+h)/2,R=(r-l+h-t)/4;
+  if(Math.min(r-l,h-t)<.8*Math.max(r-l,h-t)||R*view.s<11)continue;
+  let prev=0,turn=0,travel=0,err=0,n=0,px,py,ok=true;
+  for(let i=0;i<=j;i+=2){
+   const u=q[i]-x,v=q[i+1]-y,dr=Math.abs(Math.hypot(u,v)/R-1);
+   if(dr>.27){ok=false;break}
+   if(n&&i!==j&&Math.hypot(u-px,v-py)<.06*R)continue;
+   const angle=Math.atan2(v,u);
+   if(n){
+    const step=Math.atan2(Math.sin(angle-prev),Math.cos(angle-prev));
+    turn+=step;travel+=Math.abs(step)
+   }
+   err+=dr*dr;n++;prev=angle;px=u;py=v
   }
-  return [x-R,y-R,x+R,y+R]
+  if(ok&&n>=9&&err/n<.013&&travel-Math.abs(turn)<.55&&Math.abs(turn)>=(j===end?5.68:6.0)&&Math.abs(turn)<7.55)
+   return [x-R,y-R,x+R,y+R]
  }
  return null
 }
-function snapNow(){
+function snapNow(circleOnly=false){
  if(!cur||cur.k!=='pen'||cur.erasing||cur.mv||cur.mvs)return;
  const tp=trimEnds(cur.pts);let r=recognize(tp)||recognizeLoose(tp);
- if(!r||r.k==='ellipse'&&!penEllipseFits(cur.pts,r.pts)){
-  const circle=curPen&&heldCircle(cur.pts);if(!circle)return;
-  r={k:'ellipse',pts:circle}
- }
+ if(!r||r.k==='ellipse'){
+  const circle=curPen&&heldCircle(cur.pts);
+  if(circle)r={k:'ellipse',pts:circle};
+  else if(circleOnly||!r||!penEllipseFits(cur.pts,r.pts))return;
+ }else if(circleOnly)return;
  // На теле разрешаем выпрямление, но не замену контура сечения фигурой.
  if(r.k!=='line'&&cur.boxes?.some(sk=>inkTouches(sk,cur.pts)))return;
  // Распознаём по очищенной траектории, но концы берём из реальных касаний.
@@ -2563,6 +2577,7 @@ function snapNow(){
 
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
+ if(curPen&&cur.k==='ellipse'&&Math.abs(q[2]-q[0]-q[3]+q[1])<.03)cur.circleAnchor=lastP.slice();
  cur.base={k:cur.k,pts:q.slice(),p:bp,a:cur.a};redraw();
  send({t:'live',page:page,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts,a:cur.a});
 }
@@ -2894,6 +2909,10 @@ cv.addEventListener('pointermove',e=>{
  if(cur.smv){smDrag(cur,pos(e));return}
  if(cur.snapped){
   const p=pos(e);
+  if(cur.circleAnchor){
+   if(Math.hypot(p[0]-cur.circleAnchor[0],p[1]-cur.circleAnchor[1])*view.s<8)return;
+   cur.circleAnchor=null
+  }
   if(cur.endDot&&Math.hypot(p[0]-cur.endDot[0],p[1]-cur.endDot[1])*view.s>=8)cur.endDot=null;
   adjust(cur.endDot||p);return
  }
@@ -2975,7 +2994,7 @@ cv.addEventListener('pointermove',e=>{
    x=r2(cur.pts[0]+(dx<0?-m:m));y=r2(cur.pts[1]+(dy<0?-m*R:m*R))}
   cur.pts[2]=x;cur.pts[3]=y}
  lastP=pos(e);
- if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>9){holdA=[e.clientX,e.clientY];holdAt=performance.now();clearTimeout(holdT);holdT=setTimeout(snapNow,e.pointerType==='pen'?400:480)}}
+ if(cur.k==='pen'&&S.snap&&!e.shiftKey){const ha=holdA;if(!ha||Math.hypot(e.clientX-ha[0],e.clientY-ha[1])>9){holdA=[e.clientX,e.clientY];holdAt=performance.now();clearTimeout(holdT);holdT=setTimeout(()=>{holdT=0;snapNow()},e.pointerType==='pen'?400:480)}}
  if(cur.k==='pen'&&cur.sb&&!cur.snapped)sfRd();else rd(cur.k==='pen'&&!cur.nofast&&!cur.snapped?true:undefined);const n=Date.now(); // перо: дорисовываем только новый кусочек линии (penFast); с Shift — только прямую (shiftFast)
  if(n-lastEmit>35){lastEmit=n;const inc=cur.k==='pen'||cur.k==='hl'||cur.k==='ers';
   // перо/маркер/ластик: шлём только новые точки (и иногда всю линию — на случай потерянного сообщения)
@@ -2990,7 +3009,12 @@ function end(e){
  if(cur&&curPid!==null&&e.pointerId!==curPid)return; // ладонь оторвалась — линию пера не обрываем
  // iPad сам перехватывает долгое нажатие стилусом (~0,5 с) и обрывает линию (pointercancel) — как раз когда держат перо ради ровной фигуры.
  // Перо уже стояло на месте 0,25 с — значит, фигуру и хотели: выпрямляем, а не бросаем линию как есть
- if(e.type==='pointercancel'&&cur&&cur.k==='pen'&&!cur.snapped&&S.snap&&holdA&&performance.now()-holdAt>=250)snapNow();
+ if(holdT&&cur&&cur.k==='pen'&&!cur.snapped&&S.snap&&holdA&&!e.shiftKey){
+  const held=performance.now()-holdAt;
+  if(e.type==='pointercancel'&&held>=250)snapNow();
+  // Отрыв до таймера или задержка его вызова в Safari. Только для круга.
+  else if(e.type==='pointerup'&&curPen&&held>=300&&Math.hypot(e.clientX-holdA[0],e.clientY-holdA[1])<=12)snapNow(true)
+ }
  clearTimeout(holdT);if(!cur)return;const s=cur;cur=null;curPid=null;if(s._eb)edDone(s._eb,s._ep);
  if(e.type==='pointerup'&&(s.inkProbe||s.sectionErase))probeInkErase(s,pos(e));
  if(s.erasing){flushErase();if(s.gone&&s.gone.length){mine.push({page:page,dels:s.gone});redo=[]}if(!s.sectionErase)return}

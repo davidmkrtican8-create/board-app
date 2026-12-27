@@ -220,16 +220,17 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  }
  expand.onclick=()=>resize(view.classList.contains('large')?'':'large');
  back.onclick=()=>resize('small');
- let secret='',host=false,screen=null,preview=null,job='',session=null,watching=false,asking=false;
+ let restoring=false,restoreTimer,secret='',host=false,screen=null,preview=null,job='',session=null,watching=false,asking=false;
  const links=new Map(),api='/lesson/'+room+'/';
  async function post(op,data={},extra={}){
   const res=await fetch(api+op,{method:'POST',headers:{'X-Lesson':'1','X-Client':secret,
    ...(isTeacher?{'X-Token':localStorage.getItem('tok')||''}:{}),...extra},body:data instanceof Blob?data:JSON.stringify(data),signal:AbortSignal.timeout(14000)});
+  if(res.status===503&&op==='chunk')throw new TypeError('Повтор загрузки');
   if(res.status===403&&!isTeacher&&['watch','signal'].includes(op))
    throw Error('Для просмотра показа откройте личную ссылку ученика в этом браузере и заново войдите на доску.');
   if(res.status===409){
    const {reason}=await res.json().catch(()=>({}));
-   throw Error(reason==='reconnecting'?'Звонок переподключается. Повторите запись после восстановления связи.':'Есть неподтверждённое подключение. Закройте лишние вкладки доски. Ученикам нужно войти по личной ссылке, преподавателю — через кабинет.')
+   throw Error(reason==='unverifiedAudio'?'Не удалось подтвердить участника со звуком. Дождитесь его входа на доску.':'Есть неподтверждённое подключение. Закройте лишние вкладки доски. Ученикам нужно войти по личной ссылке, преподавателю — через кабинет.')
   }
   if(!res.ok)throw Error(res.status===413?'Не хватает места для записи.':'Действие недоступно. Проверьте подключение и доступ.');
   return res.json()
@@ -478,7 +479,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  }
  const mime=()=>window.MediaRecorder&&['video/webm;codecs=vp8,opus','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  function abort(reason){
-  const id=job;
+  const id=job;clearTimeout(restoreTimer);restoring=false;
   if(session)session.cancel();
   hideRec();delete notice.dataset.live;session=null;job='';asking=false;notice.hidden=true;ui();
   if(id)post('no',{job:id}).catch(()=>{});
@@ -496,7 +497,8 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    if(!asking)return;
    if(remaining<32e6)return abort('Недостаточно места для записи.');
    if(remaining<2100e6&&!confirm('Свободно '+Math.floor(remaining/1e6)+' МБ. При 2,9 Мбит/с это около '+Math.floor(remaining/22e6)+' мин. Начать запись?'))return abort();
-   const data=await post('ask',{mime:mime().split(';')[0]});
+   const audible=[...call.peers.keys()].filter(id=>outputRoute(id)!=='none');
+   const data=await post('ask',{mime:mime().split(';')[0],audible});
    if(!asking){if(!session)post('no',data).catch(()=>{});return}
    job=data.job;if(data.solo){await post('yes',{job});return}consent('Ждём согласия всех участников',[['Отменить',()=>abort()]])
   }catch(e){abort(e.message)}
@@ -524,7 +526,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    const local=call.stream?.getAudioTracks()[0];
    if(local&&call.mic)wanted.set(me,local);
    for(const [peer,p] of call.peers){
-    if(!allowed.includes(peer))throw Error('Изменился состав звонка');
+    if(!allowed.includes(peer))continue; // Never mix an unconsented source, including a late invitation.
     const route=outputRoute(peer);
     if(route==='backup')wanted.set(peer,AU.play[peer].gain);
     else if(route==='main'||route==='both'){
@@ -561,7 +563,20 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    if(pending>6e6)return fail();
    chain=chain.then(async()=>{
     if(dead)return;
-    const {remaining}=await post('chunk',data,{'X-Job':id,'X-Seq':String(seq++)});pending-=data.size;
+    const deadline=Date.now()+14000;
+    let remaining;
+    while(!dead&&job===id){
+     if(Date.now()>deadline)throw Error();
+     if(!restoring)try{
+      const ack=await post('chunk',data,{'X-Job':id,'X-Seq':String(seq)});
+      remaining=ack.remaining;seq++;break
+     }catch(e){
+      if(!restoring&&!(e instanceof TypeError)&&e.name!=='TimeoutError')throw e
+     }
+     await new Promise(resolve=>setTimeout(resolve,300))
+    }
+    if(dead||job!==id)return;
+    pending-=data.size;
     if(!finishing&&remaining<120e6&&!frame.warned){
      frame.warned=true;warn('Для записи осталось менее 120 МБ. При исчерпании места запись сохранится автоматически.')
     }
@@ -657,8 +672,13 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  async function event(x){
   try{
    if(x.type==='join'){
-    clearScreen();abort();host=false;ui();secret=x.secret;
-    const state=await post('hello');if(secret!==x.secret)return;
+    const resume=job&&notice.dataset.live?secret:'';
+    if(!resume){clearScreen();abort();host=false;ui();secret=x.secret}
+    else restoring=true;
+    const state=await post('hello',{},resume?{'X-Client':x.secret,'X-Resume':resume}:{});
+    if(!resume&&secret!==x.secret)return;
+    if(resume&&state.resumed!==job){abort('Сеанс записи завершён. Проверьте записи уроков.');secret=x.secret}
+    clearTimeout(restoreTimer);restoring=false;
     host=state.teacher;ui();if(state.show&&!host)await event({type:'on'})
    }else if(x.type==='library'&&!isTeacher){
     document.getElementById('cabf')?.contentWindow?.postMessage({t:'refresh-lessons'},location.origin)
@@ -680,12 +700,20 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
     if(recorder){try{begin(x.allowed)}catch{abort('Браузер не смог начать запись. Звонок продолжается.')}}
     ui()
    }else if(x.type==='ended'){
-    if(session)session.cancel();job='';session=null;asking=false;notice.hidden=true;hideRec();delete notice.dataset.live;ui();warn(x.why)
+    clearTimeout(restoreTimer);restoring=false;if(session)session.cancel();job='';session=null;asking=false;notice.hidden=true;hideRec();delete notice.dataset.live;ui();warn(x.why)
    }
   }catch(e){if(x.type!=='join')warn(e.message)}
  }
  function exit(){stopShare();if(session)session.finish();else if(job||asking)abort()}
  if(isTeacher)new MutationObserver(()=>{if(window.frameElement?.id!=='fr')exit()}).observe(window.frameElement,{attributes:true,attributeFilter:['id','style']});
  window.addEventListener('pagehide',exit);
- return {event,exit,ui,disconnected(){clearScreen();if(job)abort('Связь с доской прервалась. Запись отменена.')},paint:()=>session?.paint()}
+ return {event,exit,ui,disconnected(){
+  clearScreen();
+  if(job&&notice.dataset.live){
+   if(!restoring){
+    restoring=true;
+    restoreTimer=setTimeout(()=>{restoring=false;if(job)abort('Не удалось восстановить сеанс. Проверьте записи уроков.')},16000)
+   }
+  }else if(job)abort('Запросите согласие после подключения к доске.')
+ },paint:()=>session?.paint()}
 };

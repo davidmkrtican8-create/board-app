@@ -2939,7 +2939,17 @@ http.createServer((req, res) => {
         changes.add(changeId);
         if (changes.size > 2048) changes.delete(changes.values().next().value);
       }
-      if (op.t === 'rtc') { if (op.kind === 'hello') {joinReport(r,op);r.call.add(op.from)} if (op.kind === 'bye') r.call.delete(op.from); }
+      if (op.t === 'rtc') {
+        if (op.kind === 'hello') {
+          // A delayed POST can outlive the SSE stream whose close already removed this caller.
+          // An active client sends another hello on rejoining (callInit).
+          if (lessons.enabled(r.id) && ![...r.clients].some(c => c.cid === op.from)) {
+            res.writeHead(204); return res.end();
+          }
+          joinReport(r,op); r.call.add(op.from);
+        }
+        if (op.kind === 'bye') r.call.delete(op.from);
+      }
       if (op.t === 'calc' && op.k !== 'req') r.calc = op.k === 'on';
       bcast(r, op); statOp(m[1], op);
       if (!['cursor', 'view', 'away', 'snow', 'rtc', 'au', 'calc', 'timer'].includes(op.t)) r.act = Date.now(); // на доске что-то делают (пишут, указывают, двигают)

@@ -26,7 +26,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
  function notify(r,data){for(const c of r.clients)if(c.lid)emit(c,data)}
  function stop(r,why){
   const job=jobs.get(r.id);if(!job)return;
-  jobs.delete(r.id);job.closed=true;
+  jobs.delete(r.id);job.closed=true;for(const v of job.participants)clearTimeout(v.resumeTimer);
   if(!job.finishing)unlink(file(job.id,'.part'));
   notify(r,{type:'ended',why})
  }
@@ -37,14 +37,23 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
  function join(r,c){
   if(!enabled(r.id))return;
   c.secret=key();c.lid=key();
-  if(jobs.has(r.id))stop(r,'Состав участников изменился. Запросите согласие заново.');
+  const j=jobs.get(r.id);
+  if(j&&!(j.active&&[...j.participants].some(v=>v.cid===c.cid)))
+   stop(r,'Состав участников изменился. Запросите согласие заново.');
   emit(c,{type:'join',secret:c.secret})
  }
  function leave(r,c){
   if(r.presenter===c)unshare(r);
   if(c.lid&&r.presenter)emit(r.presenter,{type:'gone',peer:c.lid});
   const j=jobs.get(r.id);
-  if(j?.participants.has(c))stop(r,'Участник отключился. Запись отменена.')
+  if(!j?.participants.has(c)||j.finishing)return;
+  if(!j.active)return stop(r,'Участник отключился. Запросите согласие заново.');
+  // A transport reconnect is not a new person. Only a verified resume can take this slot.
+  c.resumeTimer=setTimeout(()=>{
+   if(jobs.get(r.id)!==j||!j.participants.has(c)||j.finishing)return;
+   if(j.seq&&!j.busy)saveJob(j).catch(()=>{});
+   else stop(r,'Связь с участником потеряна.')
+  },15000);c.resumeTimer.unref()
  }
  function sweep(){
   const now=Date.now();
@@ -94,6 +103,16 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   const stream=fs.createReadStream(file(f.id),{start:a-delta,end:b-delta});
   res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res)
  }
+ function saveJob(j){
+  const {r,owner}=j,id=r.id;
+     j.finishing=true;
+     const item={id:j.id,owner,room:id,start:j.start,until:j.start+ttl,mime:j.mime,size:j.size,shared:false,
+      audience:(find(id).type==='group'?members(id):[id]).map(sid=>audience(owner,sid))};
+     return io.rename(file(j.id,'.part'),file(j.id)).then(()=>store(item)).then(()=>{
+      if(j.closed)throw Error()
+      files.set(item.id,item);stop(r,'Запись сохранена')
+     }).catch(()=>{remove(item.id);unlink(file(j.id,'.part'));if(!j.closed)stop(r,'Ошибка сохранения');throw Error()})
+ }
  function route(req,res,u){
   res.setHeader('Cache-Control','private, no-store');
   const deny=(code=403)=>{res.writeHead(code);res.end()};
@@ -135,10 +154,32 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    return store(next).then(()=>{files.set(next.id,next);if(r)notify(r,{type:"library"});json(res,{shared:next.shared})}).catch(()=>{rec.busy=false;deny(500)})
   }
   const c=r&&[...r.clients].find(v=>v.secret&&v.secret===req.headers['x-client']);
+  if(!c&&op==='no'){
+   // A participant can still withdraw while the event stream is reconnecting.
+   const active=jobs.get(id);
+   const v=active&&[...active.participants].find(v=>v.secret&&v.secret===req.headers['x-client']);
+   if(v&&v.identity===(teacher?owner:s.id)&&v.role===(teacher?'teacher':'student')){
+    stop(r,'Запись отменена участником');return json(res,{})
+   }
+  }
   if(!c)return deny();
   if(op==='hello'){
-   c.role=teacher?'teacher':'student';c.identity=teacher?owner:s.id;
-   return json(res,{teacher,show:!!r.presenter&&r.presenter!==c})
+   const role=teacher?'teacher':'student',identity=teacher?owner:s.id;
+   const active=jobs.get(id);
+   if(active?.active){
+    const old=[...active.participants].find(v=>v.cid===c.cid);
+    if(!old||old.identity!==identity||old.role!==role)return deny();
+    if(old!==c){
+     if(old.secret!==req.headers['x-resume'])return deny();
+     clearTimeout(old.resumeTimer);
+     active.participants.delete(old);active.participants.add(c);
+     if(active.host===old)active.host=c;
+     // Keep the per-tab credential stable across interrupted hello responses.
+     c.secret=old.secret;old.secret=null;old.role=null;
+    }
+   }
+   c.role=role;c.identity=identity;
+   return json(res,{teacher,resumed:active?.active?active.id:null,show:!!r.presenter&&r.presenter!==c})
   }
   if(!c.role||c.identity!==(teacher?owner:s.id)||teacher!==(c.role==='teacher'))return deny();
   if(op==='space'&&teacher)return io.statfs(root).then(stat=>json(res,{
@@ -147,7 +188,11 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   const j=jobs.get(id);
   if(op==='chunk'){
    const n=Number(req.headers['content-length']);
-   if(!teacher||!j||j.host!==c||!j.active||j.busy||j.finishing||j.id!==req.headers['x-job']||j.seq!==Number(req.headers['x-seq']))return deny();
+   if(!teacher||!j||j.host!==c||!j.active||j.finishing||j.id!==req.headers['x-job'])return deny();
+   const seq=Number(req.headers['x-seq']);
+   if(j.seq>0&&seq===j.seq-1&&n===j.lastBytes){req.resume();return json(res,{remaining:j.remaining})}
+   if(j.busy){req.resume();return deny(503)}
+   if(j.seq!==seq)return deny();
    if(!Number.isSafeInteger(n)||n<=0||n>4e6||j.size+n>limit||usage(owner)+n>quota){stop(r,'Достигнут лимит записи');return deny(413)}
    j.busy=true;j.size+=n;
    return (async()=>{
@@ -155,10 +200,16 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
     if(stat.bavail*stat.bsize-n<1e9)throw Error();
     const parts=[];for await(const part of req)parts.push(part);
     if(j.closed)return deny();
+    if(!req.complete||parts.reduce((sum,b)=>sum+b.length,0)!==n)throw Error();
     await io.appendFile(file(j.id,'.part'),Buffer.concat(parts),{mode:0o600});
     if(j.closed){await unlink(file(j.id,'.part'));return deny()}
-    j.seq++;j.busy=false;j.last=Date.now();json(res,{remaining:Math.min(limit-j.size,quota-usage(owner),stat.bavail*stat.bsize-1e9-n)})
-   })().catch(()=>{if(!j.closed)stop(r,'Не удалось сохранить запись');deny(507)})
+    j.seq++;j.busy=false;j.last=Date.now();j.lastBytes=n;
+    j.remaining=Math.min(limit-j.size,quota-usage(owner),stat.bavail*stat.bsize-1e9-n);
+    json(res,{remaining:j.remaining})
+   })().catch(()=>{
+    if(!req.complete&&!j.closed){j.busy=false;j.size-=n;return deny(503)}
+    if(!j.closed)stop(r,'Не удалось сохранить запись');deny(507)
+   })
   }
   return body(req,res,64000,x=>{
    if(!x||!r.clients.has(c)||jobs.get(id)!==j)return deny();
@@ -174,7 +225,10 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
     const peers=[...r.clients].filter(v=>v!==c);
     const blocked=reason=>{res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({reason}))};
     if(peers.some(v=>v.role!=='student'&&!(v.role==='teacher'&&v.identity===owner)))return blocked('identity');
-    if([...r.call].some(cid=>![...r.clients].some(v=>v.cid===cid)))return blocked('reconnecting');
+    // An orphaned invitation is not a participant. Never include an unverified audio source.
+    const present=new Set([...r.clients].map(v=>v.cid));
+    if(Array.isArray(x.audible)&&x.audible.some(cid=>!present.has(cid)))return blocked('unverifiedAudio');
+    for(const cid of r.call)if(!present.has(cid))r.call.delete(cid);
     if(!['video/webm','video/mp4'].includes(x.mime)||usage(owner)>=quota)return deny(413);
     const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),pending:new Set(peers.length?peers:[c]),start:Date.now(),last:Date.now(),size:0,seq:0};
     jobs.set(id,job);
@@ -189,13 +243,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
       for(const participant of j.participants)emit(participant,{type:'record',job:j.id,recorder:participant===j.host,allowed})
      }
     }else if(op==='finish'&&j.host===c&&teacher&&j.active&&!j.busy&&!j.finishing&&j.size&&j.seq===x.seq){
-     j.finishing=true;
-     const item={id:j.id,owner,room:id,start:j.start,until:j.start+ttl,mime:j.mime,size:j.size,shared:false,
-      audience:(find(id).type==='group'?members(id):[id]).map(sid=>audience(owner,sid))};
-     return io.rename(file(j.id,'.part'),file(j.id)).then(()=>store(item)).then(()=>{
-      if(j.closed){remove(item.id);return deny()}
-      files.set(item.id,item);stop(r,'Запись сохранена');json(res,{})
-     }).catch(()=>{remove(item.id);unlink(file(j.id,'.part'));if(!j.closed)stop(r,'Ошибка сохранения');deny(507)})
+     return saveJob(j).then(()=>json(res,{}),()=>deny(507))
     }else return deny()
    }else return deny();
    json(res,{})
