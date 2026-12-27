@@ -38,8 +38,18 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   if(!enabled(r.id))return;
   c.secret=key();c.lid=key();
   const j=jobs.get(r.id);
-  if(j&&![...j.participants].some(v=>v.cid===c.cid))
-   stop(r,'Состав участников изменился. Запросите согласие заново.');
+  if(j&&![...j.participants].some(v=>v.cid===c.cid)){
+   // A reload creates a new tab identity. Seal the old private prefix first.
+   // Never transfer the former tab's consent or upload permission to the new one.
+   if(j.pilot&&(j.saving||(!r.clients.has(j.host)&&j.seq&&!j.busy))){
+    const saving=j.saving||saveJob(j,true);
+    saving.catch(()=>{}).then(()=>{
+     if(r.clients.has(c))emit(c,{type:'join',secret:c.secret})
+    });
+    return
+   }
+   stop(r,'Состав участников изменился. Запросите согласие заново.')
+  }
   emit(c,{type:'join',secret:c.secret})
  }
  function leave(r,c){
@@ -51,9 +61,9 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   // A transport reconnect is not a new person. Only a verified resume can take this slot.
   c.resumeTimer=setTimeout(()=>{
    if(jobs.get(r.id)!==j||!j.participants.has(c)||j.finishing)return;
-   if(j.seq&&!j.busy)saveJob(j).catch(()=>{});
+   if(j.seq&&!j.busy)saveJob(j,j.pilot).catch(()=>{});
    else stop(r,'Связь с участником потеряна.')
-  },15000);c.resumeTimer.unref()
+  },j.pilot&&j.active&&c===j.host?90000:15000);c.resumeTimer.unref()
  }
  // Consent belongs to a verified pupil for this request only. Never infer it from
  // a board URL, an invitation, a previous recording or the general account consent.
@@ -73,7 +83,13 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
  function sweep(){
   const now=Date.now();
   for(const f of files.values())if(f.until<=now)remove(f.id);
-  for(const j of jobs.values())if(now-j.last>45000||now-j.start>2*3600000)stop(j.r,'Истекло время записи или ожидания')
+  for(const j of jobs.values()){
+   if(j.finishing)continue;
+   if(now-j.last>(j.active&&j.pilot?105000:45000)||now-j.start>2*3600000){
+    if(j.pilot&&j.seq&&!j.busy)saveJob(j,true).catch(()=>{});
+    else stop(j.r,'Истекло время записи или ожидания')
+   }
+  }
  }
  sweep();setInterval(sweep,15000).unref();
  const eligible=(s,id)=>s&&(s.id===id||groups(s.id).some(g=>g.id===id));
@@ -118,15 +134,16 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   const stream=fs.createReadStream(file(f.id),{start:a-delta,end:b-delta});
   res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res)
  }
- function saveJob(j){
+ function saveJob(j,partial=false){
   const {r,owner}=j,id=r.id;
      j.finishing=true;
-     const item={id:j.id,owner,room:id,start:j.start,until:j.start+ttl,mime:j.mime,size:j.size,shared:false,
+     const item={id:j.id,owner,room:id,start:j.start,until:j.start+ttl,mime:j.mime,size:j.size,shared:false,partial,
       audience:(find(id).type==='group'?members(id):[id]).map(sid=>audience(owner,sid))};
-     return io.rename(file(j.id,'.part'),file(j.id)).then(()=>store(item)).then(()=>{
+     j.saving=io.rename(file(j.id,'.part'),file(j.id)).then(()=>store(item)).then(()=>{
       if(j.closed)throw Error()
-      files.set(item.id,item);stop(r,'Запись сохранена')
+      files.set(item.id,item);stop(r,partial?'Сохранена часть записи. Проверьте её перед выдачей.':'Запись сохранена')
      }).catch(()=>{remove(item.id);unlink(file(j.id,'.part'));if(!j.closed)stop(r,'Ошибка сохранения');throw Error()})
+     return j.saving
  }
  function route(req,res,u){
   res.setHeader('Cache-Control','private, no-store');
@@ -158,7 +175,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   if(!teacher&&!eligible(s,id))return deny();
   if(op==='list'){
    const list=[...files.values()].filter(f=>okFile(f)&&f.room===id&&(teacher||canRead(f,s)))
-    .map(({id,start,size,shared,until})=>({id,start,size,shared,until})).sort((a,b)=>b.start-a.start);
+    .map(({id,start,size,shared,until,partial})=>({id,start,size,shared,until,partial:teacher&&partial})).sort((a,b)=>b.start-a.start);
    return json(res,{teacher,list})
   }
   if(op==='delete'||op==='publish'){
@@ -198,7 +215,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    c.role=role;c.identity=identity;
    if(presenting)unshare(r);
 
-   json(res,{teacher,resumed:active?.id||null,show:!!r.presenter&&r.presenter!==c})
+   json(res,{teacher,pilot:teacher&&owner==='owner',resumed:active?.id||null,show:!!r.presenter&&r.presenter!==c})
    if(active?.active)sendRecord(active,c);
    else if(active){
     if(c!==active.host)emit(c,{type:requestState(active,c),job:active.id});
@@ -218,11 +235,20 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    if(j.seq>0&&seq===j.seq-1&&n===j.lastBytes){req.resume();return json(res,{remaining:j.remaining})}
    if(j.busy){req.resume();return deny(503)}
    if(j.seq!==seq)return deny();
-   if(!Number.isSafeInteger(n)||n<=0||n>4e6||j.size+n>limit||usage(owner)+n>quota){stop(r,'Достигнут лимит записи');return deny(413)}
+   if(!Number.isSafeInteger(n)||n<=0||n>4e6||j.size+n>limit||usage(owner)+n>quota){
+    if(j.pilot&&j.seq)saveJob(j,true).catch(()=>{});
+    else stop(r,'Достигнут лимит записи');
+    return deny(413)
+   }
    j.busy=true;j.size+=n;
    return (async()=>{
     const stat=await io.statfs(root);
-    if(stat.bavail*stat.bsize-n<1e9)throw Error();
+    if(stat.bavail*stat.bsize-n<1e9){
+     if(j.closed)return deny();
+     if(!j.pilot||!j.seq)throw Error();
+     req.resume();j.size-=n;j.busy=false;
+     saveJob(j,true).catch(()=>{});return deny(507)
+    }
     const parts=[];for await(const part of req)parts.push(part);
     if(j.closed)return deny();
     if(!req.complete||parts.reduce((sum,b)=>sum+b.length,0)!==n)throw Error();
@@ -268,7 +294,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
      keys.set(v.cid,consentKey);pending.add(consentKey)
     }
     const allowed=[...r.clients].filter(v=>v===c||live.has(v.cid)).map(v=>v.cid);
-    const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),keys,pending,allowed,start:Date.now(),last:Date.now(),size:0,seq:0};
+    const job={id:key(),r,host:c,owner,pilot:owner==='owner'&&x.pilot===true,mime:x.mime,participants:new Set(r.clients),keys,pending,allowed,start:Date.now(),last:Date.now(),size:0,seq:0};
     jobs.set(id,job);
     for(const v of peers)emit(v,{type:requestState(job,v),job:job.id});
     if(!job.pending.size)job.pending.add(null);
@@ -281,8 +307,11 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
       if(!j.active)for(const v of j.participants)if(v.role==='student'&&v.identity===c.identity&&requestState(j,v)==='accepted')
        emit(v,{type:'accepted',job:j.id})
      }
+    }else if(op==='recover'&&j.pilot&&j.host===c&&teacher&&j.active&&!j.busy&&!j.finishing){
+     if(!j.seq)stop(r,'Не удалось сохранить запись. Звонок продолжается.');
+     else return saveJob(j,true).then(()=>json(res,{}),()=>deny(507))
     }else if(op==='finish'&&j.host===c&&teacher&&j.active&&!j.busy&&!j.finishing&&j.size&&j.seq===x.seq){
-     return saveJob(j).then(()=>json(res,{}),()=>deny(507))
+     return saveJob(j,j.pilot&&x.partial===true).then(()=>json(res,{}),()=>deny(507))
     }else return deny()
    }else return deny();
    json(res,{})
