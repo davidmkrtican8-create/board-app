@@ -162,10 +162,10 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  badge.style.cssText='position:fixed;z-index:10150;padding:6px 10px;font:700 13px system-ui;font-variant-numeric:tabular-nums;background:#b51229;color:white;border:0;border-radius:12px;cursor:pointer;white-space:nowrap';
  let recTimer;
  function hideRec(){clearInterval(recTimer);badge.hidden=true}
- function live(){
+ function live(recorder){
   const start=performance.now();hideRec();badge.hidden=false;notice.hidden=true;notice.replaceChildren();
-  const action=host?'Стоп':'Отозвать согласие';
-  badge.onclick=()=>host?session?.finish():abort();
+  const action=recorder?'Стоп':'Отозвать согласие';
+  badge.onclick=()=>recorder?session?.finish():abort();
   const tick=()=>{
    const t=Math.floor((performance.now()-start)/1000);
    badge.textContent='● REC '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+' · '+action;
@@ -227,7 +227,11 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    ...(isTeacher?{'X-Token':localStorage.getItem('tok')||''}:{}),...extra},body:data instanceof Blob?data:JSON.stringify(data),signal:AbortSignal.timeout(14000)});
   if(res.status===403&&!isTeacher&&['watch','signal'].includes(op))
    throw Error('Для просмотра показа откройте личную ссылку ученика в этом браузере и заново войдите на доску.');
-  if(!res.ok)throw Error(res.status===409?'Для записи все участники должны открыть доску по своей личной ссылке.':res.status===413?'Не хватает места для записи.':'Действие недоступно. Проверьте подключение и доступ.');
+  if(res.status===409){
+   const {reason}=await res.json().catch(()=>({}));
+   throw Error(reason==='reconnecting'?'Звонок переподключается. Повторите запись после восстановления связи.':'Есть неподтверждённое подключение. Закройте лишние вкладки доски. Ученикам нужно войти по личной ссылке, преподавателю — через кабинет.')
+  }
+  if(!res.ok)throw Error(res.status===413?'Не хватает места для записи.':'Действие недоступно. Проверьте подключение и доступ.');
   return res.json()
  }
  function ui(){
@@ -494,7 +498,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    if(remaining<2100e6&&!confirm('Свободно '+Math.floor(remaining/1e6)+' МБ. При 2,9 Мбит/с это около '+Math.floor(remaining/22e6)+' мин. Начать запись?'))return abort();
    const data=await post('ask',{mime:mime().split(';')[0]});
    if(!asking){if(!session)post('no',data).catch(()=>{});return}
-   job=data.job;consent('Ждём согласия всех участников',[['Отменить',()=>abort()]])
+   job=data.job;if(data.solo){await post('yes',{job});return}consent('Ждём согласия всех участников',[['Отменить',()=>abort()]])
   }catch(e){abort(e.message)}
  };
  function begin(allowed){
@@ -669,10 +673,11 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
      ['Согласен',async()=>{try{await post('yes',{job:x.job});if(job===x.job&&!notice.dataset.live)consent('Согласие получено. Ждём остальных.',[['Отозвать',()=>abort()]])}catch{abort()}}],
      ['Отказаться',()=>abort()]])
    }else if(x.type==='record'){
-    if(host&&(!call.on||window.frameElement?.id!=='fr'||(!asking&&job!==x.job))){post('no',{job:x.job}).catch(()=>{});return}
+    const recorder=host&&x.recorder!==false;
+    if(recorder&&(!call.on||window.frameElement?.id!=='fr'||(!asking&&job!==x.job))){post('no',{job:x.job}).catch(()=>{});return}
     job=x.job;asking=false;notice.dataset.live='1';
-    live();
-    if(host){try{begin(x.allowed)}catch{abort('Браузер не смог начать запись. Звонок продолжается.')}}
+    live(recorder);
+    if(recorder){try{begin(x.allowed)}catch{abort('Браузер не смог начать запись. Звонок продолжается.')}}
     ui()
    }else if(x.type==='ended'){
     if(session)session.cancel();job='';session=null;asking=false;notice.hidden=true;hideRec();delete notice.dataset.live;ui();warn(x.why)

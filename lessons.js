@@ -172,18 +172,21 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    }else if(op==='off'&&teacher&&c===r.presenter)unshare(r);
    else if(op==='ask'&&teacher&&!j){
     const peers=[...r.clients].filter(v=>v!==c);
-    if(!peers.length||peers.some(v=>v.role!=='student')||[...r.call].some(cid=>![...r.clients].some(v=>v.cid===cid)))return deny(409);
+    const blocked=reason=>{res.writeHead(409,{'Content-Type':'application/json'});res.end(JSON.stringify({reason}))};
+    if(peers.some(v=>v.role!=='student'&&!(v.role==='teacher'&&v.identity===owner)))return blocked('identity');
+    if([...r.call].some(cid=>![...r.clients].some(v=>v.cid===cid)))return blocked('reconnecting');
     if(!['video/webm','video/mp4'].includes(x.mime)||usage(owner)>=quota)return deny(413);
-    const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),pending:new Set(peers),start:Date.now(),last:Date.now(),size:0,seq:0};
+    const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),pending:new Set(peers.length?peers:[c]),start:Date.now(),last:Date.now(),size:0,seq:0};
     jobs.set(id,job);
     for(const v of peers)emit(v,{type:'ask',job:job.id});
-    return json(res,{job:job.id})
+    return json(res,{job:job.id,solo:!peers.length})
    }else if(j&&j.id===x.job&&j.participants.has(c)){
     if(op==='no')stop(r,'Запись отменена участником');
     else if(op==='yes'&&j.pending.delete(c)){
      if(!j.pending.size){
       j.active=true;j.last=j.start=Date.now();
-      notify(r,{type:'record',job:j.id,allowed:[...j.participants].map(v=>v.cid)})
+      const allowed=[...j.participants].map(v=>v.cid);
+      for(const participant of j.participants)emit(participant,{type:'record',job:j.id,recorder:participant===j.host,allowed})
      }
     }else if(op==='finish'&&j.host===c&&teacher&&j.active&&!j.busy&&!j.finishing&&j.size&&j.seq===x.seq){
      j.finishing=true;

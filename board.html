@@ -2508,9 +2508,45 @@ function penEllipseFits(flat,box){
  // Один полный обход без заметного возврата вдоль петли.
  return Math.abs(Math.abs(turn)-2*Math.PI)<.4&&travel-Math.abs(turn)<.6
 }
+// Допуск для Pencil только после удержания. Проверяем всю дугу, включая начало у цифры 6.
+function heldCircle(q){
+ if(q.length<18)return null;
+ let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+ for(let i=0;i<q.length;i+=2){a=Math.min(a,q[i]);c=Math.max(c,q[i]);b=Math.min(b,q[i+1]);d=Math.max(d,q[i+1])}
+ const D=Math.max(c-a,d-b);
+ if(D*view.s<42||Math.min(c-a,d-b)<.79*D)return null;
+ const x=(a+c)/2,y=(b+d)/2,R=(c-a+d-b)/4;
+ let prev=0,turn=0,travel=0,err=0,closedAt=-1;
+ for(let i=0;i<q.length;i+=2){
+  const u=q[i]-x,v=q[i+1]-y,angle=Math.atan2(v,u),dr=Math.abs(Math.hypot(u,v)/R-1);
+  if(i){
+   const step=Math.atan2(Math.sin(angle-prev),Math.cos(angle-prev));
+   turn+=step;travel+=Math.abs(step);
+
+  }
+  err+=dr*dr;
+  if(dr>.26||travel-Math.abs(turn)>.55||Math.abs(turn)>7.55)break;
+  prev=angle;
+  if(Math.abs(turn)>6.08&&Math.hypot(q[i]-q[0],q[i+1]-q[1])<.1*D&&err/(i/2+1)<.012)closedAt=i;
+  if(i===q.length-2&&Math.abs(turn)>5.72&&err/(i/2+1)<.012)return [x-R,y-R,x+R,y+R]
+ }
+ if(closedAt>=0){
+  let len=0;
+  for(let i=closedAt+2;i<q.length;i+=2){
+   len+=Math.hypot(q[i]-q[i-2],q[i+1]-q[i-1]);
+   if(len>Math.min(.2*D,40/view.s))return null
+  }
+  return [x-R,y-R,x+R,y+R]
+ }
+ return null
+}
 function snapNow(){
  if(!cur||cur.k!=='pen'||cur.erasing||cur.mv||cur.mvs)return;
- const tp=trimEnds(cur.pts),r=recognize(tp)||recognizeLoose(tp);if(!r)return;
+ const tp=trimEnds(cur.pts);let r=recognize(tp)||recognizeLoose(tp);
+ if(!r||r.k==='ellipse'&&!penEllipseFits(cur.pts,r.pts)){
+  const circle=curPen&&heldCircle(cur.pts);if(!circle)return;
+  r={k:'ellipse',pts:circle}
+ }
  // На теле разрешаем выпрямление, но не замену контура сечения фигурой.
  if(r.k!=='line'&&cur.boxes?.some(sk=>inkTouches(sk,cur.pts)))return;
  // Распознаём по очищенной траектории, но концы берём из реальных касаний.
@@ -2524,7 +2560,7 @@ function snapNow(){
   const a=lineVertex(dots,r.pts),b=lineVertex(dots,lastP);
   if(a&&b&&a!==b){r.pts=[...a,...b];cur.endDot=b}
  }
- if(r.k==='ellipse'&&!penEllipseFits(cur.pts,r.pts))return;
+
  cur.k=r.k;cur.pts=r.pts.map(r2);cur.pr=null;cur.snapped=true;cur.a=r.a?Math.round(r.a*1e4)/1e4:0;inval(cur);
  const q=cur.pts,bp=cur.a?unrot(lastP,[(q[0]+q[2])/2,(q[1]+q[3])/2],cur.a):lastP.slice();
  cur.base={k:cur.k,pts:q.slice(),p:bp,a:cur.a};redraw();
@@ -2873,7 +2909,7 @@ cv.addEventListener('pointermove',e=>{
  if(cur.orbit){const sk=(strokes[page]||{})[cur.orbit];if(!sk)return;
   const y=orbitAngle(cur.y0,e.clientX-cur.x),p=cur.fixedPitch??orbitAngle(cur.p0,e.clientY-cur.y);
   if(cur.legacy&&Math.hypot(e.clientX-cur.x,e.clientY-cur.y)<3)return;
-  setSolid(sk,cur.legacy?{y,p,oblique:0}:{y,p});return}
+  setSolid(sk,cur.legacy?{y,p,oblique:0,frontOrbit:true}:{y,p});return}
  if(cur.rot){const p=pos(e),sk=(strokes[page]||{})[cur.rot];if(!sk)return;
   let a=cur.a0+Math.atan2(p[1]-cur.c[1],p[0]-cur.c[0])-cur.st;
   a=Math.atan2(Math.sin(a),Math.cos(a));const q=Math.round(a/(15*DEG))*15*DEG;if(e.shiftKey||(sk.k!=='line'&&Math.abs(a-q)<3*DEG))a=q; // «магнит» каждые 15°
@@ -5534,13 +5570,14 @@ function solidModel(t){
 function newSolid(t){
  if(t==='hexpyr')return{t,y:0,p:.4,l:0};
  if(t==='sphere')return{t,y:0,p:.32,l:0,equator:1};
- if(t==='box'||t==='cube')return{t,y:-Math.atan(.52),p:Math.atan(.43/Math.hypot(1,.52)),r:t==='box'?Math.PI/2:0,l:0};
+ if(t==='cube')return{t,y:0,p:0,r:0,l:0,oblique:1};
+ if(t==='box')return{t,y:-Math.atan(.52),p:Math.atan(.43/Math.hypot(1,.52)),r:Math.PI/2,l:0};
  return{t,y:-.6,p:.35,l:0}
 }
 const obliqueBox=j=>j.oblique===1&&(j.t==='box'||j.t==='cube');
 function orbitStart(j){
  // Preserve the viewing ray of older cabinet projections when orbit starts.
- const base=obliqueBox(j)?newSolid(j.t):{};
+ const base=obliqueBox(j)?{y:-Math.atan(.52),p:Math.atan(.43/Math.hypot(1,.52))}:{};
  return {y0:(+j.y||0)+(base.y||0),p0:(+j.p||0)+(base.p||0),legacy:obliqueBox(j)}
 }
 function orbitAngle(start,delta){
@@ -5550,14 +5587,21 @@ function orbitAngle(start,delta){
 }
 function rot3(v,j){
  // Сначала наклон в самой модели. При 90° длинное ребро идёт вдоль вертикальной оси вращения.
- const yw=+j.y||0,pt=+j.p||0,r=Number.isFinite(j.r)?j.r:0;
+ let yw=+j.y||0,pt=+j.p||0,mix=obliqueBox(j)?1:0;
+ const r=Number.isFinite(j.r)?j.r:0;
+ // Уводим фронтальную проекцию плавно за первые 30 пикселей вращения.
+ if(j.t==='cube'&&j.frontOrbit&&!mix){
+  const y0=-Math.atan(.52),p0=Math.atan(.43/Math.hypot(1,.52));
+  const f=Math.min(1,Math.hypot(yw-y0,pt-p0)/.3);
+  mix=1-f*f*(3-2*f);yw-=mix*y0;pt-=mix*p0
+ }
  const u=v[0]*Math.cos(r)-v[1]*Math.sin(r),h=v[0]*Math.sin(r)+v[1]*Math.cos(r);
  const x=u*Math.cos(yw)+v[2]*Math.sin(yw),z=-u*Math.sin(yw)+v[2]*Math.cos(yw);
  const y=h*Math.cos(pt)-z*Math.sin(pt),depth=h*Math.sin(pt)+z*Math.cos(pt);
- if(!obliqueBox(j))return[x,y,depth];
+ if(!mix)return[x,y,depth];
  // Косоугольная проекция: задняя грань сдвинута вправо и вверх.
  // Третья координата нормали определяет видимость граней вдоль того же луча.
- const dx=.52,dy=.43,k=1/Math.hypot(1,dx);
+ const dx=.52*mix,dy=.43*mix,k=1/Math.hypot(1,dx);
  return[k*(x-dx*depth),k*(y-dy*depth),depth+dx*x+dy*y]
 }
 function vertexLabel(j,m,i){
@@ -5632,8 +5676,8 @@ function sectionTarget(){
  return sectionBox(sk)?sk:null
 }
 function sectionFrame(sk){
- const {t,y,p,r,dims,oblique}=solidJ(sk);
- return JSON.stringify([sk.pts,t,y,p,r,dims,oblique])
+ const {t,y,p,r,dims,oblique,frontOrbit}=solidJ(sk);
+ return JSON.stringify([sk.pts,t,y,p,r,dims,oblique,frontOrbit])
 }
 function sectionHit(sk,p,tolerance=1.5){
  const [x,y,a,b]=bbox(sk),pad=tolerance/view.s;
@@ -6819,6 +6863,7 @@ $('hideTraces').onclick=()=>{const sk=selectedSolid();if(sk)setSolid(sk,{hideTra
 function resetSolidView(upright){
  const sk=selectedSolid();if(!sk)return;
  const j=solidJ(sk);if(upright&&j.t!=='box')return;
+ if(j.t==='cube')return setSolid(sk,{y:0,p:0,r:0,oblique:1},true);
  const {y,p,r}=j.t==='hexpyr'||obliqueBox(j)||(j.t==='sphere'&&j.equator===1)?newSolid(j.t):{y:-.6,p:.35,r:upright?Math.PI/2:0};
  setSolid(sk,obliqueBox(j)?{y,p,r,oblique:0}:{y,p,r},true)
 }
