@@ -127,7 +127,8 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  #lessonBar button:first-child.stop{background:var(--ac)!important}
  #lessonNotice{position:fixed;z-index:10200;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(420px,90vw);width:max-content}
  #lessonNotice button,.lesson-panel dialog button{margin:5px}
- #lessonView{position:absolute;z-index:3;box-sizing:border-box;padding:5px;max-width:100%;user-select:none;-webkit-user-select:none}
+ /* The panel follows #snowc in #wrap, above its canvas but below #callbox (6). */
+ #lessonView{position:absolute;z-index:5;background:#fff;isolation:isolate;box-sizing:border-box;padding:5px;max-width:100%;user-select:none;-webkit-user-select:none}
  #lessonView video{display:block;width:100%;object-fit:contain;background:#15121f;border-radius:8px}
  #lessonView.small video,#lessonView.small .lessonResize{display:none}
  #lessonView .actions{display:flex;gap:4px;align-items:center;margin-top:4px}
@@ -215,6 +216,58 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  expand.onclick=()=>resize(view.classList.contains('large')?'':'large');
  back.onclick=()=>resize('small');
  let restoring=false,restoreTimer,secret='',host=false,screen=null,preview=null,job='',session=null,watching=false,asking=false;
+ const resumeButton=el('button',null,document.body);
+ resumeButton.id='lessonResume';resumeButton.hidden=true;
+ resumeButton.style.cssText='position:fixed;z-index:10100;left:50%;transform:translateX(-50%);top:64px;background:#482492;color:white;border:0;border-radius:12px;padding:10px 14px;font:600 14px system-ui';
+ let watchTimer,disconnectTimer,joining=0;
+ function promptResume(label,fn){
+  resumeButton.textContent=label;resumeButton.onclick=fn;resumeButton.hidden=false
+ }
+ function interrupted(){
+  if(!screen)return;
+  stopShare();
+  if(call.on&&host)promptResume('Возобновить показ',()=>share.click())
+ }
+ function checkSource(){
+  const track=screen;
+  if(!track)return;
+  if(track.readyState==='ended')return interrupted();
+  if(track.muted){
+   ui();
+   promptResume('Показ приостановлен · выбрать экран',()=>{stopShare();share.click()});
+   return
+  }
+  resumeButton.hidden=true;ui();
+  preview.play().catch(()=>{if(screen===track&&!document.hidden)promptResume('Возобновить показ',checkSource)})
+ }
+ function recoverView(){
+  clearTimeout(watchTimer);
+  if(!watching||document.hidden)return;
+  const track=video.srcObject?.getVideoTracks()[0];
+  const reconnect=()=>{
+   if(!watching||document.hidden)return;
+   view.hidden=true;
+   promptResume('Возобновить просмотр',reconnect);
+   post('watch').catch(()=>{})
+  };
+  if(!track||track.readyState==='ended')return reconnect();
+  video.play().then(()=>{
+   if(watching&&video.srcObject?.getVideoTracks()[0]===track&&!track.muted){
+    resumeButton.hidden=true;view.hidden=false;layout()
+   }
+  }).catch(()=>{if(watching)promptResume('Возобновить просмотр',recoverView)});
+  watchTimer=setTimeout(()=>{
+   if(watching&&(track.muted||track.readyState==='ended'||video.readyState<2||
+    [...links.values()].some(p=>['failed','disconnected','closed'].includes(p.pc.connectionState))))reconnect()
+  },2500)
+ }
+ function foreground(){
+  if(document.hidden)return;
+  if(screen)checkSource();
+  else if(watching)recoverView()
+ }
+ document.addEventListener('visibilitychange',foreground);
+ window.addEventListener('pageshow',foreground);
  const links=new Map(),api='/lesson/'+room+'/';
  async function post(op,data={},extra={}){
   const res=await fetch(api+op,{method:'POST',headers:{'X-Lesson':'1','X-Client':secret,
@@ -231,7 +284,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  }
  function ui(){
   bar.hidden=!host||!call.on;if(isTeacher&&window.frameElement){window.frameElement.dataset.libraryRoom=host?room:'';parent.postMessage({t:'lesson-library'},location.origin)}
-  action(share,screen?'Остановить показ':'Показать экран',!!screen,'<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 15V7m-4 4 4-4 4 4"/>');
+  action(share,screen?.muted?'Завершить приостановленный показ':screen?'Остановить показ':'Показать экран',!!screen&&!screen.muted,'<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 15V7m-4 4 4-4 4 4"/>');
   action(record,session?'Остановить запись':job||asking?'Отменить запрос':'Записать урок',!!(session||job||asking),'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" stroke="none" fill="#ed4054"/>');
  }
  function closeLink(id){
@@ -239,6 +292,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   links.delete(id);p.filtered?.stop();if(p.videoTrack!==screen)p.videoTrack?.stop();p.pc.close();clearTimeout(p.timer)
  }
  function clearScreen(){
+  clearTimeout(watchTimer);clearTimeout(disconnectTimer);disconnectTimer=null;resumeButton.hidden=true;
   watching=false;for(const id of links.keys())closeLink(id);
   screen?.stop();screen=null;if(preview)preview.srcObject=null;preview=null;
   video.srcObject=null;view.hidden=true;resize();ui()
@@ -266,7 +320,9 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    if(track.getCaptureHandle?.()?.handle==='uchi-private')throw Error('Выберите отдельное окно с материалом, без кабинета.');
    if((job||asking)&&!safeSource(track)){track.stop();return}
    track.contentHint='detail';screen=track;preview=el('video');preview.muted=preview.playsInline=true;preview.srcObject=ms;
-   preview.play().catch(()=>{if(job)abort('Браузер не смог записать показ')});track.onended=stopShare;
+   track.onended=()=>{if(screen===track)interrupted()};
+   track.onmute=track.onunmute=()=>{if(screen===track)checkSource()};
+   checkSource();
    if(!call.on||track.readyState==='ended'||screen!==track)throw Error('Показ завершён');
    await post('share');ui()
   }catch(e){track?.stop();clearScreen();if(e.name!=='NotAllowedError'&&e.name!=='AbortError')warn(e.message)}
@@ -315,7 +371,11 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   if(kind==='offer'&&!host){
    p=peer(id,round,call.ice||await loadCallIce());
    p.pc.ontrack=e=>{if(e.track.kind==='video'&&watching){
-    if(view.hidden)resize();video.srcObject=new MediaStream([e.track]);view.hidden=false;layout();video.play().catch(()=>warn('Нажмите на экран для просмотра'))
+    if(links.get(id)!==p)return;
+    if(view.hidden)resize();video.srcObject=new MediaStream([e.track]);view.hidden=false;layout();
+    e.track.onended=e.track.onunmute=()=>{if(links.get(id)===p)recoverView()};
+    e.track.onmute=()=>{if(links.get(id)===p&&!document.hidden)promptResume('Показ приостановлен · проверить связь',recoverView)};
+    recoverView()
    }};
    await p.pc.setRemoteDescription(data);await p.pc.setLocalDescription(await p.pc.createAnswer());await p.signal('answer',p.pc.localDescription)
   }else if(kind==='ice'){
@@ -597,7 +657,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
     }else frame.badAt=0;
     if(slow>=3||ac.state!=='running'||pending>3e6||!call.on){finish();return}
     audio()
-    const show=screen&&preview?.readyState>=2;
+    const show=screen?.readyState==='live'&&!screen.muted&&preview?.readyState>=2;
     if(show&&screen.getCaptureHandle?.()?.handle==='uchi-private'){stopShare();return}
     const width=show?840:1920;
     const redraw=dirty||camera.width!==width||motionNodes.size;
@@ -666,27 +726,48 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  async function event(x){
   try{
    if(x.type==='join'){
-    const resume=job&&notice.dataset.live?secret:'';
-    if(!resume){clearScreen();abort();host=false;ui();secret=x.secret}
-    else restoring=true;
-    const state=await post('hello',{},resume?{'X-Client':x.secret,'X-Resume':resume}:{});
-    if(!resume&&secret!==x.secret)return;
-    if(resume&&state.resumed!==job){abort('Сеанс записи завершён. Проверьте записи уроков.');secret=x.secret}
-    clearTimeout(restoreTimer);restoring=false;
-    host=state.teacher;ui();if(state.show&&!host)await event({type:'on'})
+    const seq=++joining,resume=secret,previous=job;
+    restoring=!!job;
+    let state;
+    try{state=await post('hello',{}, {'X-Client':x.secret,'X-Resume':resume})}
+    catch{
+     if(seq!==joining)return;
+     if(screen)interrupted();
+     if(job)abort('Не удалось подтвердить участие в записи.');
+     host=false;ui();return
+    }
+    if(seq!==joining)return;
+    secret=state.resumed?resume:x.secret;
+    if(previous&&job===previous&&state.resumed!==previous)abort('Сеанс записи завершён. Проверьте записи уроков.');
+    clearTimeout(restoreTimer);clearTimeout(disconnectTimer);disconnectTimer=null;restoring=false;
+    host=state.teacher;ui();
+    if(host&&screen&&call.on){
+     checkSource();
+     if(screen)try{await post('share')}catch{if(seq===joining)interrupted()}
+    }else if(state.show&&!host)await event({type:'on'});
+    else if(watching)clearScreen()
    }else if(x.type==='library'&&!isTeacher){
     document.getElementById('cabf')?.contentWindow?.postMessage({t:'refresh-lessons'},location.origin)
    }else if(x.type==='on'&&!host){watching=true;await post('watch')}
-   else if(x.type==='off')clearScreen();
+   else if(x.type==='off'&&!host)clearScreen();
    else if(x.type==='gone')closeLink(x.peer);
    else if(x.type==='viewer'&&screen)await offer(x.peer,x.cid);
    else if(x.type==='signal')await signal(x);
-   else if(x.type==='ask'){
+   else if(x.type==='waiting'){
+    job=x.job;
+    consent('Запрошена запись урока. Ответьте на устройстве со звонком.',[['Отказаться',()=>abort()]])
+   }else if(x.type==='accepted'){
+    if(notice.dataset.live)return;
+    job=x.job;
+    consent(host?'Запись запрошена на другом устройстве':'Согласие получено. Ждём начала записи.',[[host?'Отменить':'Отозвать',()=>abort()]])
+   }else if(x.type==='ask'){
+    if(job===x.job&&!notice.hidden)return;
     job=x.job;
     consent('Разрешить запись доски, голосов и демонстрируемого материала? До 7 дней. Просмотр доступен участникам занятия, включая отсутствующих.',[
-     ['Согласен',async()=>{try{await post('yes',{job:x.job});if(job===x.job&&!notice.dataset.live)consent('Согласие получено. Ждём остальных.',[['Отозвать',()=>abort()]])}catch{abort()}}],
+     ['Согласен',async()=>{try{await post('yes',{job:x.job})}catch{if(job===x.job&&!restoring)warn('Не удалось передать согласие. Повторите попытку.')}}],
      ['Отказаться',()=>abort()]])
    }else if(x.type==='record'){
+    if(job===x.job&&notice.dataset.live)return;
     const recorder=host&&x.recorder!==false;
     if(recorder&&(!call.on||window.frameElement?.id!=='fr'||(!asking&&job!==x.job))){post('no',{job:x.job}).catch(()=>{});return}
     job=x.job;asking=false;notice.dataset.live='1';
@@ -698,16 +779,18 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    }
   }catch(e){if(x.type!=='join')warn(e.message)}
  }
- function exit(){stopShare();if(session)session.finish();else if(job||asking)abort()}
+ function exit(){resumeButton.hidden=true;stopShare();if(session)session.finish();else if(job||asking)abort()}
  if(isTeacher)new MutationObserver(()=>{if(window.frameElement?.id!=='fr')exit()}).observe(window.frameElement,{attributes:true,attributeFilter:['id','style']});
- window.addEventListener('pagehide',exit);
+ window.addEventListener('pagehide',e=>{if(!e.persisted)exit()});
  return {event,exit,ui,disconnected(){
-  clearScreen();
-  if(job&&notice.dataset.live){
+  if(screen){
+   if(!disconnectTimer)disconnectTimer=setTimeout(interrupted,16000)
+  }else clearScreen();
+  if(job){
    if(!restoring){
     restoring=true;
     restoreTimer=setTimeout(()=>{restoring=false;if(job)abort('Не удалось восстановить сеанс. Проверьте записи уроков.')},16000)
    }
-  }else if(job)abort('Запросите согласие после подключения к доске.')
+  }
  },paint:()=>session?.paint()}
 };

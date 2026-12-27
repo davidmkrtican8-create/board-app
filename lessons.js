@@ -38,7 +38,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   if(!enabled(r.id))return;
   c.secret=key();c.lid=key();
   const j=jobs.get(r.id);
-  if(j&&!(j.active&&[...j.participants].some(v=>v.cid===c.cid)))
+  if(j&&![...j.participants].some(v=>v.cid===c.cid))
    stop(r,'Состав участников изменился. Запросите согласие заново.');
   emit(c,{type:'join',secret:c.secret})
  }
@@ -47,13 +47,28 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   if(c.lid&&r.presenter)emit(r.presenter,{type:'gone',peer:c.lid});
   const j=jobs.get(r.id);
   if(!j?.participants.has(c)||j.finishing)return;
-  if(!j.active)return stop(r,'Участник отключился. Запросите согласие заново.');
+
   // A transport reconnect is not a new person. Only a verified resume can take this slot.
   c.resumeTimer=setTimeout(()=>{
    if(jobs.get(r.id)!==j||!j.participants.has(c)||j.finishing)return;
    if(j.seq&&!j.busy)saveJob(j).catch(()=>{});
    else stop(r,'Связь с участником потеряна.')
   },15000);c.resumeTimer.unref()
+ }
+ // Consent belongs to a verified pupil for this request only. Never infer it from
+ // a board URL, an invitation, a previous recording or the general account consent.
+ function requestState(j,v){
+  if(v.role==='teacher')return 'accepted';
+  if(j.pending.has(j.keys.get(v.cid)))return 'ask';
+  return [...j.participants].some(p=>p.role==='student'&&p.identity===v.identity&&j.pending.has(j.keys.get(p.cid)))?'waiting':'accepted'
+ }
+ function sendRecord(j,v){
+  emit(v,{type:'record',job:j.id,recorder:v===j.host,allowed:j.allowed})
+ }
+ function tryStart(j){
+  if(j.active||j.pending.size||[...j.participants].some(v=>!j.r.clients.has(v)))return;
+  j.active=true;j.last=j.start=Date.now();
+  for(const v of j.participants)sendRecord(j,v)
  }
  function sweep(){
   const now=Date.now();
@@ -158,15 +173,17 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    // A participant can still withdraw while the event stream is reconnecting.
    const active=jobs.get(id);
    const v=active&&[...active.participants].find(v=>v.secret&&v.secret===req.headers['x-client']);
-   if(v&&v.identity===(teacher?owner:s.id)&&v.role===(teacher?'teacher':'student')){
+   if(v&&v.identity===(teacher?owner:s.id)&&v.role===(teacher?'teacher':'student'))return body(req,res,64000,x=>{
+    if(jobs.get(id)!==active||x?.job!==active.id)return deny();
     stop(r,'Запись отменена участником');return json(res,{})
-   }
+   },true)
   }
   if(!c)return deny();
   if(op==='hello'){
    const role=teacher?'teacher':'student',identity=teacher?owner:s.id;
    const active=jobs.get(id);
-   if(active?.active){
+   const presenting=teacher&&r.presenter&&r.presenter.cid===c.cid&&r.presenter.secret===req.headers['x-resume'];
+   if(active){
     const old=[...active.participants].find(v=>v.cid===c.cid);
     if(!old||old.identity!==identity||old.role!==role)return deny();
     if(old!==c){
@@ -179,7 +196,15 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
     }
    }
    c.role=role;c.identity=identity;
-   return json(res,{teacher,resumed:active?.active?active.id:null,show:!!r.presenter&&r.presenter!==c})
+   if(presenting)unshare(r);
+
+   json(res,{teacher,resumed:active?.id||null,show:!!r.presenter&&r.presenter!==c})
+   if(active?.active)sendRecord(active,c);
+   else if(active){
+    if(c!==active.host)emit(c,{type:requestState(active,c),job:active.id});
+    tryStart(active)
+   }
+   return
   }
   if(!c.role||c.identity!==(teacher?owner:s.id)||teacher!==(c.role==='teacher'))return deny();
   if(op==='space'&&teacher)return io.statfs(root).then(stat=>json(res,{
@@ -230,17 +255,31 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
     if(Array.isArray(x.audible)&&x.audible.some(cid=>!present.has(cid)))return blocked('unverifiedAudio');
     for(const cid of r.call)if(!present.has(cid))r.call.delete(cid);
     if(!['video/webm','video/mp4'].includes(x.mime)||usage(owner)>=quota)return deny(413);
-    const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),pending:new Set(peers.length?peers:[c]),start:Date.now(),last:Date.now(),size:0,seq:0};
+    if(present.size!==r.clients.size)return blocked('identity');
+    // Ask on the call device. A second open board must neither block that
+    // answer nor authorize an additional microphone. Separate calls stay separate.
+    const live=new Set([...r.call,...(Array.isArray(x.audible)?x.audible:[])]);
+    const pupils=peers.filter(v=>v.role==='student');
+    const calling=new Set(pupils.filter(v=>live.has(v.cid)).map(v=>v.identity));
+    const keys=new Map(),pending=new Set();
+    for(const v of pupils){
+     if(calling.has(v.identity)&&!live.has(v.cid))continue;
+     const consentKey=live.has(v.cid)?'call:'+v.cid:'board:'+v.identity;
+     keys.set(v.cid,consentKey);pending.add(consentKey)
+    }
+    const allowed=[...r.clients].filter(v=>v===c||live.has(v.cid)).map(v=>v.cid);
+    const job={id:key(),r,host:c,owner,mime:x.mime,participants:new Set(r.clients),keys,pending,allowed,start:Date.now(),last:Date.now(),size:0,seq:0};
     jobs.set(id,job);
-    for(const v of peers)emit(v,{type:'ask',job:job.id});
-    return json(res,{job:job.id,solo:!peers.length})
+    for(const v of peers)emit(v,{type:requestState(job,v),job:job.id});
+    if(!job.pending.size)job.pending.add(null);
+    return json(res,{job:job.id,solo:job.pending.has(null)})
    }else if(j&&j.id===x.job&&j.participants.has(c)){
     if(op==='no')stop(r,'Запись отменена участником');
-    else if(op==='yes'&&j.pending.delete(c)){
-     if(!j.pending.size){
-      j.active=true;j.last=j.start=Date.now();
-      const allowed=[...j.participants].map(v=>v.cid);
-      for(const participant of j.participants)emit(participant,{type:'record',job:j.id,recorder:participant===j.host,allowed})
+    else if(op==='yes'&&(c.role==='student'||c===j.host)){
+     if(j.pending.delete(c===j.host?null:j.keys.get(c.cid))){
+      tryStart(j);
+      if(!j.active)for(const v of j.participants)if(v.role==='student'&&v.identity===c.identity&&requestState(j,v)==='accepted')
+       emit(v,{type:'accepted',job:j.id})
      }
     }else if(op==='finish'&&j.host===c&&teacher&&j.active&&!j.busy&&!j.finishing&&j.size&&j.seq===x.seq){
      return saveJob(j).then(()=>json(res,{}),()=>deny(507))
