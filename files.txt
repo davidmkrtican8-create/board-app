@@ -29,3 +29,4 @@ rnnoise-license.txt
 contacts.html
 lessons.js
 lesson-ui.js
+lesson-index.js

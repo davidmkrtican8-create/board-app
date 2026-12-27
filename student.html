@@ -93,7 +93,7 @@ h2{font-size:20px;font-weight:800;letter-spacing:-.3px;margin:24px 0 10px;displa
 #st.on{opacity:.92}
 @media (max-width:420px){header .open span{display:none}}
 </style>
-<script defer src="/references.js"></script>
+<script defer src="/lesson-ui.js"></script><script defer src="/references.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -214,7 +214,7 @@ async function lessonShelf(){
     v.src=api+'play?id='+f.id;
     const hint=el('p',{hidden:true});
     v.onerror=()=>{hint.hidden=false;hint.textContent='Не удалось загрузить видео. Обновите личный кабинет или попросите преподавателя проверить доступ.'};
-    row.append(v,hint);
+    row.append(v,hint);window.lessonSpeed(v);
     row.firstElementChild.onclick=()=>{
      if(row.open){v.pause();return}
      for(const other of list.querySelectorAll('details[open]')){other.querySelector('video').pause();other.open=false}
@@ -227,7 +227,7 @@ async function lessonShelf(){
  if(version!==shelfVersion)return;
  const rows=items.flat();
  for(const row of list.children)if(!rows.some(n=>n.dataset.record===row.dataset.record)){
-  const player=row.querySelector('video');player.pause();player.removeAttribute('src');player.load();row.remove()
+  const player=row.querySelector('video');player.disposeStream?.();player.pause();player.removeAttribute('src');player.load();row.remove()
  }
  for(const row of rows)if(!Array.from(list.children).some(n=>n.dataset.record===row.dataset.record))list.append(row);
  shelf.hidden=!list.childElementCount

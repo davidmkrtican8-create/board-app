@@ -197,7 +197,16 @@ body.nosidebar #side{display:none}
 .nv .dlg>div{border:0;border-radius:18px;box-shadow:0 20px 60px rgba(30,20,60,.25)}
 </style>
 <script defer src="/references.js"></script>
-</head>
+<style>
+@media (pointer:coarse) and (min-width:768px) and (min-height:600px){
+ body #app #bar{padding:2px 6px;gap:3px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ body #app #bar button{flex:none;padding:4px 8px;min-height:40px;white-space:nowrap}
+ body #app #bar #nm{min-width:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+#practiceKey{position:absolute;z-index:15;left:10px;bottom:15px;max-width:min(360px,85vw);max-height:50vh;overflow:auto;background:var(--panel);color:var(--tx);border:1px solid var(--bd);padding:10px 14px;border-radius:12px;box-shadow:0 6px 22px #23165026}
+#practiceKey[hidden]{display:none}
+#practiceKey div{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+</style></head>
 <body>
 <div id="login" hidden>
  <form id="lf" autocomplete="on">
@@ -403,7 +412,7 @@ $('lessonRecords').onclick=()=>{
 addEventListener('message',e=>{
  if(e.origin===location.origin&&e.source===$('fr')?.contentWindow&&e.data?.t==='lesson-library')syncLessonRecords()
 });
-function pick(id,hash){cur=id;$('lessonRecords').hidden=true;try{window.tkRecolor&&window.tkRecolor()}catch(e){}if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
+function pick(id,hash){$('practiceKey')?.remove();$('practiceToggle')?.remove();cur=id;$('lessonRecords').hidden=true;try{window.tkRecolor&&window.tkRecolor()}catch(e){}if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
  if(!s){cur=null;$('nm').textContent='Выберите ученика';$('fr').src='about:blank';render();return}
  $('nm').textContent=(s.type==='group'?'👥 ':'')+s.name;render();$('mem').hidden=s.type!=='group';$('lnk').hidden=s.type==='group';
  const f=$('fr'),prev=f.getAttribute('src')||'',pk=document.getElementById('frpark'),sidOf=u=>(u||'').split(/[/#?]/)[2];
@@ -1418,10 +1427,11 @@ let pdfjs=null,pdf=null,book=null,pageNo=1,hist=[],token=0,ol=[],inited=false,se
 const mem=new Map();
 const idb=()=>new Promise((res,rej)=>{try{const q=indexedDB.open('tasks-books',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}});
 async function store(mode,fn){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('f',mode),q=fn(t.objectStore('f'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})}
-const bookKeys=async()=>{try{return await store('readonly',s=>s.getAllKeys())}catch(e){return [...mem.keys()]}};
-const bookGet=async k=>{try{return await store('readonly',s=>s.get(k))}catch(e){return mem.get(k)}};
-const bookPut=async(k,v)=>{try{await store('readwrite',s=>s.put(v,k))}catch(e){mem.set(k,v)}};
-const bookDel=async k=>{try{await store('readwrite',s=>s.delete(k))}catch(e){mem.delete(k)}};
+// WebKit can reject File writes while IndexedDB reads still succeed.
+const bookKeys=async()=>[...new Set([...await store('readonly',s=>s.getAllKeys()).catch(()=>[]),...mem.keys()])];
+const bookGet=async k=>mem.get(k)||store('readonly',s=>s.get(k)).catch(()=>null);
+const bookPut=async(k,v)=>{try{await store('readwrite',s=>s.put(v,k));mem.delete(k)}catch{mem.set(k,v)}};
+const bookDel=async k=>{mem.delete(k);await store('readwrite',s=>s.delete(k)).catch(()=>{})};
 const msg=(t,ms)=>{$('tmsg').textContent=t;if(ms)setTimeout(()=>{if($('tmsg').textContent===t)$('tmsg').textContent=''},ms)};
 
 // поиск карточек задач на странице (шапка карточки закрашена цветом, тело белое, между карточками фон)
@@ -1811,7 +1821,7 @@ async function openBook(name){
   ol=[];(function w(a,d){for(const o of a||[]){ol.push({t:o.title,d:o.dest,depth:d});w(o.items,d+1)}})(await pdf.getOutline(),0);
   const s=$('tol');s.innerHTML='<option value="">Оглавление…</option>';
   ol.forEach((o,i)=>{const e=document.createElement('option');e.value=i;e.textContent='\u2003'.repeat(o.depth)+o.t;s.appendChild(e)});
-  msg('');goto(Math.min(pdf.numPages,+localStorage.getItem('tpos:'+name)||1),null,false);
+  msg(mem.has(name)?'Сборник доступен до закрытия или перезагрузки вкладки.':'');goto(Math.min(pdf.numPages,+localStorage.getItem('tpos:'+name)||1),null,false);
  }catch(e){msg('Не удалось открыть сборник: '+(e.message||e))}
 }
 async function refresh(want){
@@ -2084,6 +2094,32 @@ async function practicePDF(doc,tasks,key=false,check=()=>{}){
  await finishPage();
  return window.makeBoardPDF(pages);
 }
+// Keep the answer key exclusively in the authenticated teacher document.
+async function sendPractice(tasks,check,report){
+ const sid=window.hwCtx.cur(),frame=$('fr').contentWindow,board=frame?.practiceBoard;
+ if(!sid||!board||board.room!==sid)throw Error('Сначала откройте доску ученика или группы');
+ const sheet=board.current(),pictures=[];
+ if(!sheet)throw Error('Дождитесь загрузки доски');
+ for(const {card,p} of tasks){
+  if(card.bottom-card.head<.007)throw Error('Для задания на странице '+p+' распознан только заголовок. Проверьте границы карточки в сборнике.');
+  check();report('Готовлю задания · '+(pictures.length+1)+' из '+tasks.length);
+  pictures.push(await crop(card.left,card.top,card.right,card.bottom,p,1.3));
+ }
+ check();
+ if(window.hwCtx.cur()!==sid||frame.practiceBoard!==board)throw Error('Доска сменилась');
+ await board.add(sheet,pictures,+$('tgap').value);
+ if(window.hwCtx.cur()!==sid||frame.practiceBoard!==board)return;
+ $('practiceKey')?.remove();
+ $('practiceToggle')?.remove();
+ const panel=document.createElement('section'),button=document.createElement('button'),key=document.createElement('div');
+ panel.id='practiceKey';panel.hidden=true;
+ button.id='practiceToggle';button.textContent='Ответы';button.title='Ответы к пробнику · только вам';
+ button.setAttribute('aria-controls',panel.id);button.setAttribute('aria-expanded','false');
+ button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))};
+ key.textContent=tasks.map(t=>'№ '+t.number+'    '+(t.answer||'Ответ не найден')).join('\n');
+ const close=document.createElement('button');close.textContent='Скрыть';close.onclick=()=>button.click();
+ panel.append('Только преподавателю ',close,key);$('work').append(panel);$('tk').after(button)
+}
 $('tpractice').onclick=()=>{
  if(!pdf){msg('Сначала откройте сборник',4500);return}
  const doc=pdf;
@@ -2127,6 +2163,14 @@ $('tpractice').onclick=()=>{
    check();download(student,missing.length?'Неполный пробник.pdf':'Пробник.pdf',
     missing.length?'Скачать неполный пробник':'Скачать пробник');
    if(answer)download(answer,'Ответы к пробнику.pdf','Скачать ответы');
+   const add=el('button',{id:'sendPractice',className:'pri',textContent:'Добавить пробник на доску'});
+   links.append(add);
+   add.onclick=async()=>{
+    add.disabled=run.disabled=true;
+    try{await sendPractice(selected,check,text=>status.textContent=text);stop();msg('Задания добавлены на доску',2500)}
+    catch(e){status.textContent=e.message}
+    finally{add.disabled=run.disabled=false}
+   };
    status.textContent=missing.length
     ? 'Собрано '+selected.length+' из '+(selected.length+missing.length)+'. В открытом PDF не нашлось карточек № '+missing.join(', ')+'. Для полного пробника откройте сборник с этими номерами.'
     : 'Собрано заданий: '+selected.length;

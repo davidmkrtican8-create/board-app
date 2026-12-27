@@ -323,6 +323,30 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
  #side .renameSheet{display:block}
  body:is(.sideon,:not(.noside,.cabside,.focus)):has(#pl .pg.on:not([hidden])) #bar #title:not(:focus){display:none}
 }
+@media (pointer:coarse) and (min-device-width:768px) and (min-device-height:600px){
+ body.compact #main{padding:3px;gap:3px}
+ body.compact.tabletLesson #bar .br{display:none}
+ body.compact.tabletLesson #bar .rg{order:4;margin-left:0}
+ body.compact.tabletLesson #bar #st{flex:none;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body.compact.tabletLesson #bar #title{min-width:60px;flex:0 1 80px}
+ body.compact.tabletLesson:has(#pl .pg.on:not([hidden])) #bar #title:not(:focus){display:none}
+ body.compact.tabletLesson #side .renameSheet{display:block}
+ body.compact #bar{gap:3px}
+ body.compact #bar :is(.tg,.rg){padding:2px;gap:1px}
+ body.compact #bar .sep{margin:0 2px}
+ body.compact #bar [data-k]::after{display:none}
+ body.compact:is(.focus,.cabside,.tabletLesson):not(.tbl,.tbr,.tbb) #bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:thin}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg>*{flex:none}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar .rg{flex:none}
+ body.compact #bar .ib{width:40px;height:40px}
+ body.compact #bar .sw{margin:0 1px}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg #more{position:sticky;right:0;background:var(--panel);box-shadow:-5px 0 5px var(--panel);z-index:1}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar #cols .sw:nth-child(n+5):not(.pal):not(.on){display:none}
+}
+@media (pointer:coarse) and (min-device-width:768px) and (min-device-height:600px) and (max-width:1120px){
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar #cols .sw:not(.on):not(.pal){display:none}
+}
 </style>
 <script defer src="/references.js"></script>
 </head>
@@ -445,7 +469,9 @@ const cv=document.getElementById('cv'),rg=document.getElementById('ovl'),wrap=do
 const motionLayer=document.createElement('div');motionLayer.id='board-motion';motionLayer.setAttribute('aria-hidden','true');wrap.insertBefore(motionLayer,rg);
 let ctx=cv.getContext('2d');const rctx=rg.getContext('2d'),mctx=document.createElement('canvas').getContext('2d');
 const room=location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
-var lesson;const isTeacher=window.self!==window.top;let initDone=false;
+var lesson;const isTeacher=window.self!==window.top;
+if(isTeacher)document.body.classList.add('tabletLesson');
+let initDone=false;
 const tag=new URLSearchParams(location.search).get('u');
 const ME=/^[\w-]{22}$/.test(tag||'')?tag:''; // метку группы проверяет сервер
 const linkedPage=()=>location.hash.match(/^#p=([\w-]+)$/)?.[1];
@@ -1289,19 +1315,56 @@ function rotHandle(sk){ // где ручка поворота: над рамко
 const onRotHandle=(sk,p)=>{const h=rotHandle(sk);return!!h&&Math.hypot(p[0]-h[0],p[1]-h[1])<18/view.s};
 // размер фигуры после добавления: кружки в углах рамки (как у картинок); у 3D-тела левый верхний угол занят ручкой «перенести»
 const RSZK=['card','line','arrow','rect','ellipse','poly','shape','solid','text'];
-const rszCorners=sk=>{const b=strokeBox(sk);return[['nw',b[0],b[1]],['ne',b[2],b[1]],['sw',b[0],b[3]],['se',b[2],b[3]]].filter(c=>!(sk.k==='solid'&&c[0]==='nw'))};
+const flatSides=sk=>['ellipse','rect','poly'].includes(sk.k);
+const rszCorners=sk=>{
+ if(sk.k==='line'||sk.k==='arrow'){
+  const [x,y,u,v]=rotFlat(sk.pts,sk);
+  return [['start',x,y],['end',u,v]]
+ }
+ const b=strokeBox(sk),extra=[];
+ if(flatSides(sk)){
+  const [x,y]=rawC(sk);
+  let w=0,h=0;
+  sk.pts.forEach((v,i)=>{if(i%2)h=Math.max(h,Math.abs(v-y));else w=Math.max(w,Math.abs(v-x))});
+  for(const [name,u,v] of [['width',w,0],['height',0,h]]){
+   const [px,py]=rotFlat([x+u,y+v],sk);
+   extra.push([name,px,py])
+  }
+ }
+ return [...extra,...[['nw',b[0],b[1]],['ne',b[2],b[1]],['sw',b[0],b[3]],['se',b[2],b[3]]].filter(c=>!(sk.k==='solid'&&c[0]==='nw'))]};
 const rszOk=sk=>!!sk&&!viewOnly&&RSZK.includes(sk.k)&&!(sk.k==='text'&&!sk.s);
 function rszAt(sk,p){if(!rszOk(sk))return null;const z=HZ()*.75;
- for(const [c,x,y] of rszCorners(sk))if(Math.abs(p[0]-x)<=z&&Math.abs(p[1]-y)<=z)return c;
+ let hit=null,distance=z;
+ for(const [c,x,y] of rszCorners(sk)){
+  const d=Math.hypot(p[0]-x,p[1]-y);
+  if(d<distance){hit=c;distance=d}
+ }
+ if(hit)return hit;
  if(sk.k!=='solid')return null;
  let best=null,dist=z;
  for(const h of boxHandles(sk)){const d=Math.hypot(p[0]-h.x,p[1]-h.y);if(d<dist){best=h;dist=d}}
  return best}
 function rszStart(id,sk,c,p){
  if(typeof c==='object')return{rsz:id,axis:c,sx:p[0],sy:p[1],orig:sk.pts.slice(),initial:sk.s};
+ if(c==='width'||c==='height'){
+  const ctr=rawC(sk),axisIndex=c==='width'?0:1;
+  const radius=Math.max(...sk.pts.filter((_,i)=>i%2===axisIndex).map(v=>Math.abs(v-ctr[axisIndex])));
+  return {rsz:id,axisIndex,radius,ctr,orig:sk.pts.slice(),start:unrot(p,ctr,sk.a||0)}
+ }
+ if(c==='start'||c==='end')return {rsz:id,endpoint:c==='start'?0:2,orig:rotFlat(sk.pts,sk),start:p};
  const B=bbox(sk),E=c[1]==='e',S_=c[0]==='s';
  return{rsz:id,c:c,sx:p[0],sy:p[1],ax:E?B[0]:B[2],ay:S_?B[1]:B[3],hx:E?B[2]:B[0],hy:S_?B[3]:B[1],orig:sk.pts.slice(),w0:sk.w,ctr:rawC(sk),rotd:!!(sk.a&&canRot(sk))}}
 function rszMove(sk,R,p,shift){ // тянем угол: противоположный угол на месте; у повёрнутой фигуры — от центра, одинаково по обеим осям
+ if(R.axisIndex!=null){
+  const i=R.axisIndex,c=R.ctr[i],d=unrot(p,R.ctr,sk.a||0)[i]-R.start[i];
+  const scale=Math.max(.05,1+d/(R.radius||1));
+  sk.pts=R.orig.map((v,k)=>k%2===i?r2(c+(v-c)*scale):v);inval(sk);return
+ }
+ if(R.endpoint!=null){
+  const i=R.endpoint,q=R.orig.slice();
+  q[i]+=p[0]-R.start[0];q[i+1]+=p[1]-R.start[1];
+  sk.pts=q.map(r2);delete sk.a;inval(sk);return
+ }
  if(R.axis){stretchBox(sk,R,p);return}
  let fx,fy;
  if(R.rotd){const d0=Math.hypot(R.sx-R.ctr[0],R.sy-R.ctr[1])||1;fx=fy=Math.max(.05,Math.hypot(p[0]-R.ctr[0],p[1]-R.ctr[1])/d0)}
@@ -1686,13 +1749,13 @@ function redraw(lo){ // lo===true — изменились только черн
   if(cur&&cur.mq){const P=lassoPoly(cur);if(P){ctx.beginPath();ctx.moveTo(P[0],P[1]);for(let i=2;i<P.length;i+=2)ctx.lineTo(P[i],P[i+1]);ctx.closePath();ctx.fillStyle='rgba(106,63,196,.07)';ctx.fill();ctx.stroke()}
    else R(...cur.mq)}
   ctx.restore();
-  if(msel&&!viewOnly){const r=HZ()*.32;ctx.save();for(const [,x,y] of gszCorners()){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}} // кружки в углах — растянуть всё выделенное
+  if(msel&&!viewOnly){const r=HZ()*.32;ctx.save();for(const [,x,y] of gszCorners()){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle=kind==='width'||kind==='height'?'#a88af9':'#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}} // кружки в углах — растянуть всё выделенное
  if(editStroke&&strokes[page]&&strokes[page][editStroke]){ // пунктирная рамка вокруг только что созданного объекта
   const bb=strokeBox(strokes[page][editStroke]);ctx.save();ctx.strokeStyle='rgba(106,63,196,.9)';ctx.lineWidth=2/s;ctx.setLineDash([8/s,6/s]);
   ctx.strokeRect(bb[0],bb[1],bb[2]-bb[0],bb[3]-bb[1]);ctx.restore();
   if(strokes[page][editStroke].k==='solid')drawSolidHandle(strokes[page][editStroke]);
   if(rszOk(strokes[page][editStroke])){const r=HZ()*.32;ctx.save(); // кружки в углах — тянуть, чтобы изменить размер
-   for(const [,x,y] of rszCorners(strokes[page][editStroke])){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}
+   for(const [kind,x,y] of rszCorners(strokes[page][editStroke])){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle=kind==='width'||kind==='height'?'#a88af9':'#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}
   if(strokes[page][editStroke].k==='axes'){const z=14/s;ctx.save();ctx.fillStyle='rgba(106,63,196,.95)';ctx.strokeStyle='#fff';ctx.lineWidth=2/s;ctx.fillRect(bb[2]-z/2,bb[3]-z/2,z,z);ctx.strokeRect(bb[2]-z/2,bb[3]-z/2,z,z);ctx.restore()} // уголок: тянуть — растянуть плоскость
   const h=rotHandle(strokes[page][editStroke]);
   if(h){ // кружок со стрелкой: тянуть — вращать фигуру
@@ -2293,15 +2356,7 @@ function lineVertex(vertices,p){
  }
  return best
 }
-function lineEnd(s,p){
- const vertex=lineVertex(s.vertices,p);
- if(vertex)return vertex;
- const [x,y]=s.pts,dx=p[0]-x,dy=p[1]-y,a=Math.atan2(dy,dx);
- const step=15*DEG,i=Math.round(a/step),q=i*step; // только углы, кратные 30° или 45°
- if((i%2!==0&&i%3!==0)||Math.abs(q-a)>DEG+1e-12)return p;
- const len=Math.hypot(dx,dy);
- return [Math.abs(i)===6?x:x+len*Math.cos(q),i%12===0?y:y+len*Math.sin(q)]
-}
+function lineEnd(s,p){return lineVertex(s.vertices,p)||p}
 const V=(a,b)=>[b[0]-a[0],b[1]-a[1]],LEN=u=>Math.hypot(u[0],u[1]),DIR=t=>[Math.cos(t),Math.sin(t)];
 const ADD=(a,u,k)=>[a[0]+u[0]*k,a[1]+u[1]*k],DOT=(a,b)=>a[0]*b[0]+a[1]*b[1];
 const angOf=u=>Math.atan2(u[1],u[0]);
@@ -2415,7 +2470,7 @@ function adjust(p){ // после привязки фигуру можно тя�
  if(b.a)p=unrot(p,[(q[0]+q[2])/2,(q[1]+q[3])/2],b.a); // повёрнутый прямоугольник тянем в его собственных осях
  if(k==='line'||k==='arrow'){
   const x0=q[0],y0=q[1];let x1=p[0],y1=p[1];const len=Math.hypot(x1-x0,y1-y0);
-  if(!curPen&&len>0){if(Math.abs(y1-y0)<.05*len)y1=y0;else if(Math.abs(x1-x0)<.05*len)x1=x0}
+  if(k!=='line'&&!curPen&&len>0){if(Math.abs(y1-y0)<.05*len)y1=y0;else if(Math.abs(x1-x0)<.05*len)x1=x0}
   cur.pts=[x0,y0,x1,y1].map(r2);
  }else if(k==='ellipse'||k==='rect'){
   const cx=(q[0]+q[2])/2,cy=(q[1]+q[3])/2,rx=(q[2]-q[0])/2,ry=(q[3]-q[1])/2;
@@ -2699,7 +2754,7 @@ cv.addEventListener('pointerdown',e=>{
     if(!cross&&secMode&&secPick(sk,p))return;
     if(cross||!insideSolid(sk,p))cur={mvs:editStroke,sx:p[0],sy:p[1],orig:sk.pts.slice()};
     else{
-     const j=solidJ(sk);cur={orbit:editStroke,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0};
+     const j=solidJ(sk);cur={orbit:editStroke,x:e.clientX,y:e.clientY,...orbitStart(j)};
      if(j.t==='sphere'&&j.equator===1)cur.fixedPitch=newSolid('sphere').p;
     }
     if(!cross&&building(sk))cur.buildTap={p,x:e.clientX,y:e.clientY};
@@ -2737,7 +2792,7 @@ cv.addEventListener('pointerdown',e=>{
   const sid=strokeAt(p[0],p[1],true);
   if(sid){const sk=strokes[page][sid];editImg=null;editStroke=sid;
    if(sectionBox(sk)&&insideSolid(sk,p)&&!mvBtn){
-    const j=solidJ(sk);cur={orbit:sid,x:e.clientX,y:e.clientY,y0:+j.y||0,p0:+j.p||0}
+    const j=solidJ(sk);cur={orbit:sid,x:e.clientX,y:e.clientY,...orbitStart(j)}
    }else cur={mvs:sid,sx:p[0],sy:p[1],orig:sk.pts.slice()};
    redraw();return}
   const iid=imgAt(p[0],p[1]);
@@ -2817,10 +2872,11 @@ cv.addEventListener('pointermove',e=>{
  if(cur.laser){evs.forEach(v=>{const p=pos(v);laserBuf.push(p[0],p[1]);laserPoint(p)});const t2=Date.now();if(t2-laserT>50){laserT=t2;laserFlush()}return}
  if(cur.orbit){const sk=(strokes[page]||{})[cur.orbit];if(!sk)return;
   const y=orbitAngle(cur.y0,e.clientX-cur.x),p=cur.fixedPitch??orbitAngle(cur.p0,e.clientY-cur.y);
-  setSolid(sk,{y,p});return}
+  if(cur.legacy&&Math.hypot(e.clientX-cur.x,e.clientY-cur.y)<3)return;
+  setSolid(sk,cur.legacy?{y,p,oblique:0}:{y,p});return}
  if(cur.rot){const p=pos(e),sk=(strokes[page]||{})[cur.rot];if(!sk)return;
   let a=cur.a0+Math.atan2(p[1]-cur.c[1],p[0]-cur.c[0])-cur.st;
-  a=Math.atan2(Math.sin(a),Math.cos(a));const q=Math.round(a/(15*DEG))*15*DEG;if(Math.abs(a-q)<3*DEG||e.shiftKey)a=q; // «магнит» каждые 15°
+  a=Math.atan2(Math.sin(a),Math.cos(a));const q=Math.round(a/(15*DEG))*15*DEG;if(e.shiftKey||(sk.k!=='line'&&Math.abs(a-q)<3*DEG))a=q; // «магнит» каждые 15°
   a=Math.round(a*1e4)/1e4;if(a)sk.a=a;else delete sk.a;inval(sk);rd();
   $('st').textContent='Поворот: '+Math.round(-a/DEG)+'°';
   const t2=Date.now();if(t2-lastEmit>80){lastEmit=t2;send({t:'strokeset',page:page,id:cur.rot,pts:sk.pts,a:sk.a||0})}
@@ -3036,7 +3092,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.code==='Space'){space=false;setCursor()}});
 
 // ---------- картинки и задачи из сборников ----------
-function placeImage(im,task,gap,fixId,maxW,at,clear,fw,media,target){ // fw — доля ширины страницы сборника: узкий кусок не растягиваем на весь лист
+function placeImage(im,task,gap,fixId,maxW,at,clear,fw,media,target,practice=false){ // fw — доля ширины страницы сборника: узкий кусок не растягиваем на весь лист
  // clear — прозрачный фон (окружности): без белой подложки, только PNG
  // maxW — ширина на доске (окружности вставляются небольшими); at — {x,y}: куда поставить (несколько фото разом — столбиком)
  let src=media?.src||null,w=media?.w||0,h=media?.h||0;
@@ -3087,7 +3143,9 @@ function placeImage(im,task,gap,fixId,maxW,at,clear,fw,media,target){ // fw — 
   y=Math.max(target.t,Math.min(target.y,target.b-dh));
  }
  mine.push({page:page,id:iid});redo=[];
- send({t:'image',page:page,img:{id:iid,z:nextLayer(),src:src,x:r2(x),y:r2(y),w:r2(dw),h:r2(dh),...(media?.anim?{anim:media.anim}:{})}});
+ const img={id:iid,z:nextLayer(),src,x:r2(x),y:r2(y),w:r2(dw),h:r2(dh),...(media?.anim?{anim:media.anim}:{})};
+ if(practice)(images[page]??={})[iid]=img;
+ send({t:'image',page:page,img});
  markUnder(iid,[x,y,dw,dh]); // вставили поверх написанного — эти записи остаются на листе, когда картинку двигают
  editImg=iid;redraw(); // сразу режим правки: можно подвинуть и изменить размер
  return{x,y,w:dw,h:dh};
@@ -3165,6 +3223,30 @@ window.addEventListener('message',e=>{
  if(imgFull())return;
  const im=new Image();im.onload=()=>placeImage(im,true,Math.max(0,Math.min(1500,+d.gap||350)),typeof d.id==='string'?d.id:null,0,null,false,+d.fw||0);im.src=d.src;
 });
+if(isTeacher)window.practiceBoard={
+ room,current:()=>initDone&&!viewOnly?page:null,
+ async add(sheet,pictures,gap){
+  const check=()=>{
+   if(!initDone||viewOnly||sheet!==page||!sheet)throw Error('Лист сменился. Откройте нужный лист заново.');
+   if(Object.keys(images[page]||{}).length+pictures.length>MAXIMG)throw Error('Недостаточно места на листе. Выберите новый лист.')
+  };
+  check();
+  const ready=[];
+  for(const src of pictures){
+   const im=new Image();im.src=src;await im.decode();ready.push(im)
+  }
+  check();
+  // Reserve each position immediately. The normal server echo may arrive later.
+  let start;
+  for(const im of ready){
+   const id=newId(),pos=placeImage(im,true,Math.max(0,Math.min(1500,gap||350)),id,0,null,false,0,null,null,true);
+   if(!pos)throw Error('Не удалось разместить задание');
+   start??=view.y
+  }
+  if(start!=null)view.y=start;
+  editImg=null;redraw()
+ }
+};
 function clipImage(dt){ // картинка из буфера обмена (скриншот, из браузера, файл из Finder)
  if(!dt)return null;const it=dt.items||[];
  for(let i=0;i<it.length;i++)if(it[i].kind==='file'&&/^image\//.test(it[i].type)){const f=it[i].getAsFile();if(f)return f}
@@ -5452,10 +5534,15 @@ function solidModel(t){
 function newSolid(t){
  if(t==='hexpyr')return{t,y:0,p:.4,l:0};
  if(t==='sphere')return{t,y:0,p:.32,l:0,equator:1};
- if(t==='box'||t==='cube')return{t,y:0,p:0,r:t==='box'?Math.PI/2:0,l:0,oblique:1};
+ if(t==='box'||t==='cube')return{t,y:-Math.atan(.52),p:Math.atan(.43/Math.hypot(1,.52)),r:t==='box'?Math.PI/2:0,l:0};
  return{t,y:-.6,p:.35,l:0}
 }
 const obliqueBox=j=>j.oblique===1&&(j.t==='box'||j.t==='cube');
+function orbitStart(j){
+ // Preserve the viewing ray of older cabinet projections when orbit starts.
+ const base=obliqueBox(j)?newSolid(j.t):{};
+ return {y0:(+j.y||0)+(base.y||0),p0:(+j.p||0)+(base.p||0),legacy:obliqueBox(j)}
+}
 function orbitAngle(start,delta){
  if(!delta)return start;
  const a=start+delta*.01,q=Math.round(a/(Math.PI/2))*Math.PI/2;
@@ -6733,7 +6820,7 @@ function resetSolidView(upright){
  const sk=selectedSolid();if(!sk)return;
  const j=solidJ(sk);if(upright&&j.t!=='box')return;
  const {y,p,r}=j.t==='hexpyr'||obliqueBox(j)||(j.t==='sphere'&&j.equator===1)?newSolid(j.t):{y:-.6,p:.35,r:upright?Math.PI/2:0};
- setSolid(sk,{y,p,r},true)
+ setSolid(sk,obliqueBox(j)?{y,p,r,oblique:0}:{y,p,r},true)
 }
 $('sreset').onclick=()=>resetSolidView(false);
 $('supright').onclick=()=>resetSolidView(true);

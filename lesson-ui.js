@@ -1,4 +1,117 @@
 'use strict';
+// Some WebKit players keep downloading WebM sequentially even after a seek.
+// If that happens, fetch the keyframe ranges directly with the same authorization.
+function lessonSeekFallback(v){
+ const Media=window.MediaSource||window.ManagedMediaSource;
+ const mime='video/webm; codecs="vp8,opus"';
+ if(!Media?.isTypeSupported?.(mime))return;
+ let delay,switched=false;
+ v.addEventListener('seeked',()=>clearTimeout(delay));
+ v.addEventListener('seeking',()=>{
+  clearTimeout(delay);
+  if(!switched)delay=setTimeout(async()=>{
+   if(!v.seeking||!v.isConnected)return;
+   const url=v.src;
+   let manifest;
+   try{
+    const r=await fetch(url,{headers:{'X-Lesson-Index':'1'}});
+    if(!r.ok||!r.headers.get('content-type')?.includes('json')){await r.body?.cancel();return}
+    manifest=await r.json()
+   }catch{return}
+   if(!manifest?.points?.length||!v.seeking||switched||!v.isConnected)return;
+   switched=true;
+   const {points,total,init,duration}=manifest;
+   const ms=new Media(),blob=URL.createObjectURL(ms);
+   const pos=v.currentTime,rate=v.playbackRate,play=!v.paused;
+   let busy=false,closed=false,buffer,next=-1,request;
+   const close=()=>{
+    if(closed)return;
+    closed=true;request?.abort();URL.revokeObjectURL(blob);
+    v.removeEventListener('timeupdate',pump);v.removeEventListener('seeking',reposition)
+   };
+   function reposition(){
+    if(closed)return;
+    next=-1;request?.abort();
+    if(buffer.updating&&ms.readyState==='open')buffer.abort();
+    pump()
+   }
+   
+   v.disposeStream=close;
+   function restore(){
+    if(closed)return;
+    const at=v.currentTime||pos;close();v.src=url;v.currentTime=at;v.playbackRate=rate;
+    if(play)v.play().catch(()=>{})
+   }
+   async function load(a,b){
+    request=new AbortController();
+    const res=await fetch(url,{headers:{Range:'bytes='+a+'-'+b},signal:request.signal});
+    if(res.status!==206)throw Error('range');
+    const data=await res.arrayBuffer();
+    if(data.byteLength!==b-a+1)throw Error('size');
+    return data
+   }
+   async function pump(){
+    if(busy||closed||!buffer||buffer.updating||!v.isConnected)return;
+    busy=true;
+    try{
+     const t=v.currentTime||0;
+     let end=t;
+     for(let i=0;i<buffer.buffered.length;i++){
+      if(buffer.buffered.start(i)<=t+.12&&buffer.buffered.end(i)>t)end=buffer.buffered.end(i)
+     }
+     if(end-t>20)return;
+     // Keep a bounded window even when jumping back and forth for a long time.
+     const last=buffer.buffered.length-1;
+     if(last>=0&&buffer.buffered.end(last)>t+90){
+      buffer.remove(t+45,buffer.buffered.end(last));return
+     }
+     if(buffer.buffered.length&&buffer.buffered.start(0)<t-65){
+      buffer.remove(0,t-40);return
+     }
+     if(next<0){
+      next=0;
+      while(next+1<points.length&&points[next+1][0]<=t*1000)next++
+     }
+     if(next>=points.length){
+      if(ms.readyState==='open')ms.endOfStream();
+      return
+     }
+     const i=next,chunk=await load(points[i][1],(points[i+1]?.[1]??total)-1);
+     if(!closed&&next===i){next++;buffer.appendBuffer(chunk)}
+    }catch(e){if(e.name!=='AbortError')restore()}
+    finally{busy=false;if(next<0&&!closed)queueMicrotask(pump)}
+   }
+   ms.addEventListener('sourceopen',async()=>{
+    try{
+     buffer=ms.addSourceBuffer(mime);
+     const data=await load(0,init-1);
+     if(closed)return;
+     buffer.addEventListener('error',restore);
+     buffer.addEventListener('updateend',()=>{
+      if(closed)return;
+      ms.duration=duration/1000;v.currentTime=pos;v.playbackRate=rate;
+      buffer.addEventListener('updateend',pump);
+      v.addEventListener('timeupdate',pump);
+      v.addEventListener('seeking',reposition);
+      pump();if(play)v.play().catch(()=>{})
+     },{once:true});
+     buffer.appendBuffer(data)
+    }catch{restore()}
+   },{once:true});
+   v.disableRemotePlayback=true;v.src=blob;
+  },800)
+ })
+}
+window.lessonSpeed=v=>{
+ lessonSeekFallback(v);
+ const label=document.createElement('label'),select=document.createElement('select');
+ label.className='lessonSpeed';label.textContent='Скорость ';
+ label.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0';
+ select.style.cssText='min-height:40px;padding:4px 10px;font:inherit;border-radius:10px';
+ for(const rate of [.5,.75,1,1.25,1.5,1.75,2])select.add(new Option(String(rate).replace('.',',')+'×',String(rate),rate===1,rate===1));
+ select.onchange=()=>{v.preservesPitch=true;v.webkitPreservesPitch=true;v.playbackRate=Number(select.value)};
+ label.append(select);v.after(label)
+};
 window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCallIce,motionNodes})=>{
  const el=(tag,text,parent)=>{const a=document.createElement(tag);if(text)a.textContent=text;parent?.append(a);return a};
  const style=el('style',null,document.head);
@@ -9,25 +122,101 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  .lesson-panel button:hover,#lessonBar button:hover{background:#e2d9ff}
  .lesson-panel button:disabled{opacity:.55}
  .lesson-panel .stop,#lessonBar button.stop{background:#a51e39!important;color:white!important}
- #lessonBar{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding-top:5px;width:0;min-width:100%}
+ #lessonBar{display:flex;gap:3px;flex:none}
+ #callhd #lessonBar button{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:50%;color:var(--tx);background:color-mix(in srgb,var(--tx) 8%,var(--panel));border:1px solid var(--bd);touch-action:manipulation}
+ #lessonBar svg{pointer-events:none}
+ #callhd:has(#lessonBar:not([hidden])){gap:3px}
+ #callhd:has(#lessonBar:not([hidden])) :is(#callbig,#callmin){padding:0;min-width:24px;min-height:28px}
+ #callbox:not(.min):has(#lessonBar:not([hidden])){min-width:min(170px,calc(100% - 24px))}
+ #callhd:has(#lessonBar:not([hidden])) #callst{cursor:grab}
+ #callhd #lessonBar button:hover{border-color:var(--ac)}
+ #callhd #lessonBar button:first-child.stop{background:var(--ac)!important}
+ @media(pointer:coarse){#callhd #lessonBar button{width:40px;height:40px}}
  #lessonNotice{position:fixed;z-index:10200;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(420px,90vw);width:max-content}
  #lessonNotice button,.lesson-panel dialog button{margin:5px}
- #lessonView{position:fixed;z-index:10100;bottom:82px;left:15px;width:min(460px,76vw);padding:6px}
- #lessonView video{display:block;width:100%;max-height:48vh;object-fit:contain;background:#15121f;border-radius:10px;margin-bottom:5px}
- #lessonView.large{inset:1%;width:auto;display:flex;flex-direction:column}
- #lessonView.large video{min-height:0;flex:1;max-height:none}
- #lessonView.small{width:auto;bottom:80px}#lessonView button{margin-right:5px}#lessonView.small video{display:none}
+ #lessonView{position:absolute;z-index:3;box-sizing:border-box;padding:5px;max-width:100%;user-select:none;-webkit-user-select:none}
+ #lessonView video{display:block;width:100%;object-fit:contain;background:#15121f;border-radius:8px}
+ #lessonView.small video,#lessonView.small .lessonResize{display:none}
+ #lessonView .actions{display:flex;gap:4px;align-items:center;margin-top:4px}
+ #lessonView .actions button{font-size:13px;padding:8px 6px}
+ #lessonView .handle,#lessonView .lessonResize{touch-action:none;text-align:center;line-height:36px;font-size:19px}
+ #lessonView .handle{cursor:move;height:36px;background:#f3efff;border-radius:8px;margin-bottom:4px}
+ #lessonView .lessonResize{cursor:nwse-resize;margin-left:auto;min-width:40px;color:#482492;background:#efeaff;border-radius:8px}
  #lessonLibrary{max-width:min(550px,92vw);max-height:80vh;overflow:auto}
  #lessonLibrary section{padding:10px 0;border-top:1px solid #ddd}#lessonLibrary button{margin:4px}
  #lessonLibrary::backdrop{background:#140e2a66}`;
- const bar=el('div',null,document.getElementById('callbox'));bar.id='lessonBar';bar.hidden=true;
+ const bar=el('div',null);document.getElementById('callbig').before(bar);bar.id='lessonBar';bar.hidden=true;
  const share=el('button','Экран',bar),record=el('button','Запись',bar);
+ function action(button,title,active,icon){
+  button.title=title;button.setAttribute('aria-label',title);button.setAttribute('aria-pressed',String(active));button.classList.toggle('stop',active);
+  const glyph=!active?icon:button===share?
+   '<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8"/><rect x="9" y="8" width="6" height="6" fill="currentColor"/>':
+   '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/>';
+  if(button.dataset.glyph!==glyph){
+   button.dataset.glyph=glyph;
+   button.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">'+glyph+'</svg>'
+  }
+ }
  const notice=el('div',null,document.body);notice.className='lesson-panel';notice.id='lessonNotice';notice.hidden=true;
- const view=el('div',null,document.body);view.id='lessonView';view.className='lesson-panel';view.hidden=true;
+ const badge=el('button',null,document.body);badge.id='lessonREC';badge.hidden=true;
+ badge.style.cssText='position:fixed;z-index:10150;padding:6px 10px;font:700 13px system-ui;font-variant-numeric:tabular-nums;background:#b51229;color:white;border:0;border-radius:12px;cursor:pointer;white-space:nowrap';
+ let recTimer;
+ function hideRec(){clearInterval(recTimer);badge.hidden=true}
+ function live(){
+  const start=performance.now();hideRec();badge.hidden=false;notice.hidden=true;notice.replaceChildren();
+  const action=host?'Стоп':'Отозвать согласие';
+  badge.onclick=()=>host?session?.finish():abort();
+  const tick=()=>{
+   const t=Math.floor((performance.now()-start)/1000);
+   badge.textContent='● REC '+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+' · '+action;
+   const box=document.querySelector('#callbox'),r=(box.offsetWidth?box:document.querySelector('#callpill')).getBoundingClientRect();
+   const x=r.left-badge.offsetWidth-6;
+   badge.style.left=Math.max(4,Math.min(innerWidth-badge.offsetWidth-4,x>0?x:r.left))+'px';
+   badge.style.top=Math.min(innerHeight-36,Math.max(4,x>0?r.top:r.bottom+4))+'px'
+  };
+  tick();recTimer=setInterval(tick,1000)
+ }
+ const wrap=document.getElementById('wrap'),view=el('div',null,wrap);view.id='lessonView';view.className='lesson-panel';view.hidden=true;
+ const handle=el('div','⠿  Демонстрация',view);handle.className='handle';
  const video=el('video',null,view);video.autoplay=video.playsInline=video.muted=true;
  const controls=el('div',null,view),expand=el('button','Увеличить',controls),back=el('button','К доске',controls);
+ controls.className='actions';
+ const grip=el('div','↘',controls);grip.className='lessonResize';grip.title='Изменить размер';
+ let pos={x:12,y:12,w:440},drag=null;
+ function layout(){
+  if(view.hidden)return;
+  const big=view.classList.contains('large'),small=view.classList.contains('small');
+  const W=Math.max(0,wrap.clientWidth-22),H=wrap.clientHeight-8;
+  const ratio=video.videoWidth?video.videoHeight/video.videoWidth:9/16;
+  const w=Math.min(W,big?W:small?205:Math.max(258,pos.w));
+  view.style.width=w+'px';
+  video.style.height=Math.max(0,Math.min((w-12)*ratio,H-96))+'px';
+  view.style.left=Math.max(2,Math.min(big?4:pos.x,W-w))+'px';
+  view.style.top=Math.max(2,Math.min(big?4:pos.y,H-view.offsetHeight))+'px'
+ }
+ for(const node of [handle,grip]){
+  node.onpointerdown=e=>{
+   if(drag||e.button!==0||e.pointerType==='pen'||!e.isPrimary)return;
+   e.preventDefault();e.stopPropagation();node.setPointerCapture(e.pointerId);
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:view.offsetLeft,top:view.offsetTop,w:view.offsetWidth}
+  };
+  node.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   if(view.classList.contains('large')){pos.w=node===handle?Math.min(520,drag.w):drag.w;resize()}
+   if(node===handle){
+    pos.x=drag.left+dx;pos.y=drag.top+dy
+   }else{
+    pos.w=Math.min(wrap.clientWidth-22,Math.max(258,drag.w+(Math.abs(dx)>=Math.abs(dy)?dx:dy*(video.videoWidth/video.videoHeight||1))))
+   }
+   layout();pos.x=view.offsetLeft;pos.y=view.offsetTop
+  };
+  node.onlostpointercapture=node.onpointercancel=node.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null}
+ }
+ video.onresize=layout;
+ new ResizeObserver(layout).observe(wrap);
  function resize(mode=''){
-  view.className='lesson-panel '+mode;expand.textContent=mode==='large'?'Уменьшить':mode==='small'?'Показать экран':'Увеличить';back.hidden=mode==='small'
+  view.className='lesson-panel '+mode;expand.textContent=mode==='large'?'Уменьшить':mode==='small'?'Показать экран':'Увеличить';back.hidden=mode==='small';layout()
  }
  expand.onclick=()=>resize(view.classList.contains('large')?'':'large');
  back.onclick=()=>resize('small');
@@ -43,12 +232,12 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  }
  function ui(){
   bar.hidden=!host||!call.on;if(isTeacher&&window.frameElement){window.frameElement.dataset.libraryRoom=host?room:'';parent.postMessage({t:'lesson-library'},location.origin)}
-  share.textContent=screen?'Остановить показ':'Экран';share.classList.toggle('stop',!!screen);
-  record.textContent=session?'Стоп запись':job||asking?'Отменить':'Запись';record.classList.toggle('stop',!!job);
+  action(share,screen?'Остановить показ':'Показать экран',!!screen,'<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 15V7m-4 4 4-4 4 4"/>');
+  action(record,session?'Остановить запись':job||asking?'Отменить запрос':'Записать урок',!!(session||job||asking),'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" stroke="none" fill="#ed4054"/>');
  }
  function closeLink(id){
   const p=links.get(id);if(!p)return;
-  links.delete(id);p.pc.close();clearTimeout(p.timer)
+  links.delete(id);p.filtered?.stop();if(p.videoTrack!==screen)p.videoTrack?.stop();p.pc.close();clearTimeout(p.timer)
  }
  function clearScreen(){
   watching=false;for(const id of links.keys())closeLink(id);
@@ -58,6 +247,10 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  function stopShare(){
   if(!screen)return;
   clearScreen();post('off').catch(e=>warn(e.message))
+ }
+ function safeSource(track){
+  if(track.getCaptureHandle?.()?.handle==='uchi-private')return false;
+  return track.getSettings().displaySurface==='browser'||confirm('В запись попадёт всё, что видно в выбранном окне или экране. Скройте кабинет и личные данные. Продолжить?')
  }
  const supported=()=>!!navigator.mediaDevices?.getDisplayMedia;
  share.onclick=async()=>{
@@ -72,7 +265,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    track=ms.getVideoTracks()[0];
    if(!call.on||!host||window.frameElement?.id!=='fr'){track.stop();return}
    if(track.getCaptureHandle?.()?.handle==='uchi-private')throw Error('Выберите отдельное окно с материалом, без кабинета.');
-   if((job||asking)&&track.getSettings().displaySurface!=='browser')throw Error('Во время записи показывайте отдельную вкладку, чтобы не записать кабинет.');
+   if((job||asking)&&!safeSource(track)){track.stop();return}
    track.contentHint='detail';screen=track;preview=el('video');preview.muted=preview.playsInline=true;preview.srcObject=ms;
    preview.play().catch(()=>{if(job)abort('Браузер не смог записать показ')});track.onended=stopShare;
    if(!call.on||track.readyState==='ended'||screen!==track)throw Error('Показ завершён');
@@ -97,18 +290,24 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   return p
  }
  function retry(id){
-  closeLink(id);
-  if(host&&screen)offer(id).catch(()=>closeLink(id));
+  const cid=links.get(id)?.cid;closeLink(id);
+  if(host&&screen)offer(id,cid).catch(()=>closeLink(id));
   else if(watching)post('watch').catch(()=>{})
  }
- async function offer(id){
+ async function offer(id,cid){
   if(!screen)return;
   if(!links.has(id)&&links.size>=8){warn('В пилоте показ ограничен восемью зрителями');return}
   const p=peer(id,crypto.randomUUID(),call.ice);
-  const tr=p.pc.addTransceiver(screen,{direction:'sendonly',sendEncodings:[{maxBitrate:Math.min(8000000,Math.floor(12000000/links.size)),maxFramerate:30,priority:'very-low'}]});
+  p.cid=cid;
+  // Один захват, отдельный видеотрек на отправителя. Не ограничиваем оригинал записи.
+  p.videoTrack=call.peers.size>1?screen.clone():screen;
+  p.videoTrack.contentHint='detail';
+  try{
+  const tr=p.pc.addTransceiver(p.videoTrack,{direction:'sendonly',sendEncodings:[{maxBitrate:Math.min(8000000,Math.floor(12000000/links.size)),maxFramerate:30,priority:'very-low'}]});
   p.sender=tr.sender;
   await p.pc.setLocalDescription(await p.pc.createOffer());
   await p.signal('offer',p.pc.localDescription)
+  }catch(e){if(links.get(id)===p)closeLink(id);throw e}
  }
  const early=new Map();
  async function signal({peer:id,round,kind,data}){
@@ -117,7 +316,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   if(kind==='offer'&&!host){
    p=peer(id,round,call.ice||await loadCallIce());
    p.pc.ontrack=e=>{if(e.track.kind==='video'&&watching){
-    if(view.hidden)resize("large");video.srcObject=new MediaStream([e.track]);view.hidden=false;video.play().catch(()=>warn('Нажмите на экран для просмотра'))
+    if(view.hidden)resize();video.srcObject=new MediaStream([e.track]);view.hidden=false;layout();video.play().catch(()=>warn('Нажмите на экран для просмотра'))
    }};
    await p.pc.setRemoteDescription(data);await p.pc.setLocalDescription(await p.pc.createAnswer());await p.signal('answer',p.pc.localDescription)
   }else if(kind==='ice'){
@@ -133,60 +332,141 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  }
  video.onclick=()=>video.play().catch(()=>{});
  // Ограничение суммарной исходящей скорости, восстановление после трёх хороших интервалов.
+ // Cloned display tracks can still share frame-rate feedback in Chromium.
+ // Forward existing video frames only to the constrained sender, without
+ // drawing a second canvas or requesting another screen capture.
+ async function independentFrames(p,enable,fps){
+  if(p.filtered)p.filtered.fps=fps;
+  if(enable===!!p.filtered||p.noFilter||!p.videoTrack||
+     !window.MediaStreamTrackProcessor||!window.MediaStreamTrackGenerator)return;
+  if(!enable){
+   await p.sender.replaceTrack(p.videoTrack);
+   p.filtered?.stop();p.filtered=null;p.config=null;return
+  }
+  let output,reader,writer,done=false;
+  const filter={fps,stop(){
+   if(done)return;
+   done=true;reader?.cancel().catch(()=>{});writer?.abort().catch(()=>{});output?.stop()
+  }};
+  try{
+   output=new MediaStreamTrackGenerator({kind:'video'});output.contentHint='detail';
+   reader=new MediaStreamTrackProcessor({track:p.videoTrack,maxBufferSize:1}).readable.getReader();
+   writer=output.writable.getWriter();
+   await p.sender.replaceTrack(output);
+   if(p.pc.connectionState==='closed'){filter.stop();return}
+   p.filtered=filter;p.config=null;
+  }catch{filter.stop();p.noFilter=true;return}
+  (async()=>{
+   let last=-Infinity;
+   while(!done){
+    const {value,done:end}=await reader.read();
+    if(end)break;
+    try{
+     if(!done&&value.timestamp-last>=950000/filter.fps){
+      last=value.timestamp;await writer.write(value)
+     }
+    }finally{value.close()}
+   }
+  })().catch(()=>{}).finally(()=>{
+   if(!done){
+    filter.stop();p.noFilter=true;p.filtered=null;p.config=null;
+    p.sender.replaceTrack(p.videoTrack).catch(()=>{p.errors=2})
+   }
+  })
+ }
  async function adapt(p){
   if(!p.sender||p.busy||p.pc.connectionState!=='connected')return;
   p.busy=true;
   try{
-   let rtt=0,loss=0,capacity=Infinity,cpu=false,limited=false,pathRtt=null;
+   let rtt=0,loss=0,capacity=Infinity,cpu=false,limited=false,pathRtt=null,encoded;
    for(const v of (await p.pc.getStats()).values()){
     if(v.type==='remote-inbound-rtp'&&v.timestamp!==p.lastReport){p.lastReport=v.timestamp;loss=Math.max(loss,v.fractionLost||0);rtt=Math.max(rtt,v.roundTripTime||0)}
     if(v.type==='outbound-rtp'){
+     encoded=v.framesPerSecond;
      cpu ||= v.qualityLimitationReason==='cpu';
      limited ||= v.qualityLimitationReason==='bandwidth'
     }
     if(v.type==='candidate-pair'&&v.nominated){pathRtt=v.currentRoundTripTime;rtt=Math.max(rtt,v.currentRoundTripTime||0);capacity=v.availableOutgoingBitrate??Infinity}
    }
-   const audioBad=AU.on.size||[...call.peers.values()].some(v=>v.bad>0||['failed','disconnected'].includes(v.pc.connectionState));
+   const voice=call.peers.get(p.cid);
+   const broken=['failed','disconnected'].includes(voice?.pc.connectionState);
+   const backup=AU.on.has(p.cid);
+   const audioBad=backup||broken||voice?.bad>0;
    // Без исходящих кадров отчёты видео застывают. После трёх стабильных
    // интервалов ICE и звука пробуем снова с низкой частотой и скоростью.
    const probing=p.paused||performance.now()<p.probeUntil;
    if(probing){
     loss=0;cpu=false;rtt=pathRtt??0;capacity=Infinity;
    }
-   const bad=cpu||loss>.04||rtt>.28||capacity<450000;
-   if(audioBad||loss>.12||rtt>.6||capacity<160000){p.level=3;p.good=0}
-   else if(bad){p.level=p.paused?3:2;p.good=0}
-   else if(!p.paused&&(loss>.02||rtt>.18)){p.level=1;p.good=0}
+   // Затруднения у одного зрителя не останавливают показ у остальных.
+   const critical=loss>.12||rtt>.6||capacity<160000||
+    (voice?.bad>=2&&rtt>.28&&!backup);
+   const tight=loss>.04||rtt>.28||capacity<450000||audioBad;
+   p.danger=critical?(p.danger||0)+1:0;
+   p.reason=broken?'disconnect':backup?'backup':audioBad?'audio':cpu?'cpu':
+    loss>.02?'loss':rtt>.18?'rtt':capacity<450000?'capacity':limited?'encoder':'stable';
+   if((broken&&!backup)||p.danger>=2||(critical&&audioBad)){p.level=3;p.good=0}
+   else if(p.paused&&critical)p.good=0;
+   else if(!p.paused&&(tight||critical)){p.level=2;p.good=0}
+   else if(!p.paused&&(cpu||loss>.02||rtt>.18)){
+    if(p.level<2||++p.good>=3){p.level=1;p.good=0}
+   }
    else if(++p.good>=3){p.level=Math.max(0,p.level-1);p.good=0}
    const group=links.size,level=Math.max(p.level,group>3?1:0);
    // Начинаем с 30. Повышаем частоту отдельно для каждого зрителя
    // после трёх спокойных замеров. На понижение реагируем сразу.
-   const stable=level===0&&!probing&&!limited&&!p.no60&&group<=2&&
+   if(cpu){p.cpuUntil=performance.now()+45000;p.cpuCount=(p.cpuCount||0)+1}
+   else p.cpuCount=0;
+   const stable=!(performance.now()<p.cpuUntil)&&level===0&&!probing&&!limited&&!p.no60&&group<=2&&
     (screen?.getSettings().frameRate??60)>30&&pathRtt!=null&&
     rtt<.12&&loss<.01&&capacity>=(p.smooth===3?2000000:3000000);
    p.smooth=stable?Math.min(3,p.smooth+1):0;
-   const fps=p.smooth===3?60:[30,15,5,2][level];
+   const fps=p.smooth===3?60:[30,15,6,2][level];
+   p.strain=level===2&&(critical||capacity<200000)?(p.strain||0)+1:0;
+   if(p.strain>=3)p.reduced=true;
+   else if(level<2)p.reduced=false;
+   // A transient encoder limit should not halve the resolution.
+   if(p.cpuCount>=3)p.cpuScaleUntil=performance.now()+45000;
+   // When a moving source is fast but the encoder cannot follow, keep
+   // the original capture for the recording and scale only this sender.
+   const settings=screen?.getSettings();
+   const now=performance.now(),frames=preview?.getVideoPlaybackQuality?.().totalVideoFrames;
+   const sourceFPS=(frames-p.frames)*1000/(now-p.sampleTime);
+   p.frames=frames;p.sampleTime=now;
+   const behind=level===0&&sourceFPS>25&&encoded!=null&&encoded<16&&!probing;
+   p.behind=behind?(p.behind||0)+1:0;
+   if(p.behind>=2)p.cpuScaleUntil=now+90000;
+   const scale=p.reduced?2:performance.now()<p.cpuScaleUntil?
+    Math.max(1,(settings?.width||0)/1920,(settings?.height||0)/1080):1;
+   if(group>1||p.filtered)await independentFrames(p,group>1&&level>0&&level<3,fps);
    const v=p.sender.getParameters(),enc=v.encodings?.[0];if(!enc)return;
    // WebRTC сам выбирает скорость внутри бюджета. Занижение по оценке
    // текущей скорости статичного кадра мешает восстановлению качества.
-   const rate=Math.floor(Math.min([8000000,3200000,420000,100000][level],
+   const rate=Math.floor(Math.min([8000000,2400000,650000,100000][level],
     [12000000,8000000,1000000,100000][level]/Math.max(1,group)));
-   const config=[level,group,fps].join('/');
+   const config=[level,group,fps,scale].join('/');
    if(config===p.config&&Math.abs(rate-p.rate)<100000)return;
-   Object.assign(enc,{maxBitrate:Math.max(50000,rate),active:level!==3,scaleResolutionDownBy:[1,1,2,3][level],maxFramerate:fps});
+   Object.assign(enc,{maxBitrate:Math.max(50000,rate),active:level!==3,scaleResolutionDownBy:scale,maxFramerate:fps});
+   if(group>1&&'degradationPreference' in v&&!p.skipPreference)v.degradationPreference='maintain-resolution';
    try{await p.sender.setParameters(v)}
    catch(e){
+    if(v.degradationPreference==='maintain-resolution'&&!p.skipPreference){p.skipPreference=true;p.config=null;return}
     if(fps!==60)throw e;
     // Если браузер не разрешил повышение, оставляем рабочий показ.
     p.no60=true;p.smooth=0;p.config=null;return
    }
-   p.config=config;p.rate=rate;
-   if(level===3&&!p.paused)warn('Показ на паузе для сохранения звука');
+   p.config=config;p.rate=rate;p.errors=0;
+   if(level===3&&!p.paused)warn(group>1?'У одного из зрителей показ на паузе для сохранения звука':'Показ на паузе для сохранения звука');
    if(p.paused&&level!==3)p.probeUntil=performance.now()+4000;
    p.paused=level===3
   }finally{p.busy=false}
  }
- setInterval(()=>{if(screen)for(const p of links.values())adapt(p).catch(()=>{if(screen){warn('Не удалось ограничить трафик. Показ остановлен.');stopShare()}})},1600);
+ setInterval(()=>{if(screen)for(const [id,p] of links)adapt(p).catch(()=>{
+  // Старый sender может закрыться во время getStats при смене соединения.
+  if(!screen||links.get(id)!==p||p.pc.connectionState!=='connected')return;
+  p.errors=(p.errors||0)+1;
+  if(p.level===3||p.errors>=2)retry(id)
+ })},1600);
  function consent(text,actions){
   document.querySelector('#awayb [data-k=lesson]')?.remove();
   notice.hidden=false;notice.replaceChildren();el('strong',text,notice);
@@ -196,7 +476,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  function abort(reason){
   const id=job;
   if(session)session.cancel();
-  delete notice.dataset.live;session=null;job='';asking=false;notice.hidden=true;ui();
+  hideRec();delete notice.dataset.live;session=null;job='';asking=false;notice.hidden=true;ui();
   if(id)post('no',{job:id}).catch(()=>{});
   if(reason)warn(reason)
  }
@@ -204,10 +484,14 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   if(session)return session.finish();
   if(job||asking)return abort();
   if(!mime()||!HTMLCanvasElement.prototype.captureStream)return warn('Браузер не поддерживает запись урока.');
-  if(screen&&screen.getSettings().displaySurface!=='browser')return warn('Остановите показ окна или экрана. Для записи выберите отдельную вкладку.');
+  if(screen&&!safeSource(screen))return;
   if(!call.ac||call.ac.state!=='running')return warn('Для записи нужен активный звук звонка.');
   document.querySelector('#awayb [data-k=lesson]')?.remove();asking=true;ui();
   try{
+   const {remaining}=await post('space');
+   if(!asking)return;
+   if(remaining<32e6)return abort('Недостаточно места для записи.');
+   if(remaining<2100e6&&!confirm('Свободно '+Math.floor(remaining/1e6)+' МБ. При 2,9 Мбит/с это около '+Math.floor(remaining/22e6)+' мин. Начать запись?'))return abort();
    const data=await post('ask',{mime:mime().split(';')[0]});
    if(!asking){if(!session)post('no',data).catch(()=>{});return}
    job=data.job;consent('Ждём согласия всех участников',[['Отменить',()=>abort()]])
@@ -262,7 +546,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   }
   function finish(){
    if(finishing||dead)return;
-   finishing=true;clearInterval(timer);consent('Сохраняем запись…',[]);
+   finishing=true;hideRec();clearInterval(timer);consent('Сохраняем запись…',[]);
    if(recorder.state!=='inactive')recorder.stop()
   }
   function fail(){if(!dead&&job===id)abort('Запись остановлена без сохранения. Урок можно продолжить.')}
@@ -274,28 +558,40 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    chain=chain.then(async()=>{
     if(dead)return;
     const {remaining}=await post('chunk',data,{'X-Job':id,'X-Seq':String(seq++)});pending-=data.size;
-    if(!finishing&&remaining<8e6){warn('Сохраняем запись досрочно, заканчивается место');finish()}
+    if(!finishing&&remaining<120e6&&!frame.warned){
+     frame.warned=true;warn('Для записи осталось менее 120 МБ. При исчерпании места запись сохранится автоматически.')
+    }
+    if(!finishing&&remaining<24e6){warn('Сохраняем запись досрочно, заканчивается место');finish()}
    }).catch(fail)
   };
   recorder.onstop=async()=>{
    cleanup();await chain;if(dead||job!==id)return;
    try{await post('finish',{job:id,seq});if(host)await recordings()}catch{fail()}
   };
-  let before=performance.now();
+  const started=performance.now();
+  let before=started;
   function frame(){
    if(dead||finishing)return;
    try{
     const now=performance.now();slow=now-before>450?slow+1:0;before=now;
+    if(now-started>=118*60000){warn('Сохраняем урок до двухчасового ограничения записи. Звонок продолжится.');finish();return}
+    if(!frame.timeWarned&&now-started>=113*60000){
+     frame.timeWarned=true;warn('Через 5 минут запись автоматически сохранится. Звонок продолжится.')
+    }
     if(AU.on.size||[...call.peers.values()].some(p=>p.bad>0)){
      if(!frame.badAt)frame.badAt=now;
-     if(now-frame.badAt>3500){warn('Сохраняем запись досрочно, чтобы не мешать звуку');finish();return}
+     if(now-frame.badAt>3500&&now-(frame.last||0)<100)return;
     }else frame.badAt=0;
     if(slow>=3||ac.state!=='running'||pending>3e6||!call.on){finish();return}
-    audio();
-    const show=screen&&preview?.readyState>=2&&screen.getSettings().displaySurface==='browser';
+    audio()
+    const show=screen&&preview?.readyState>=2;
     if(show&&screen.getCaptureHandle?.()?.handle==='uchi-private'){stopShare();return}
     const width=show?840:1920;
-    if(dirty||camera.width!==width||motionNodes.size)dirty=lessonFrame(ink,camera,width,1080);
+    const redraw=dirty||camera.width!==width||motionNodes.size;
+    const count=show?preview.getVideoPlaybackQuality?.().totalVideoFrames:0;
+    if(!redraw&&count!=null&&count===frame.count&&now-frame.last<500)return;
+    frame.last=now;frame.count=count;
+    if(redraw)dirty=lessonFrame(ink,camera,width,1080);
     g.drawImage(board,0,0,width,1080,0,0,width,1080);
     if(show){
      const w=preview.videoWidth,h=preview.videoHeight,k=Math.min(1080/w,1080/h);
@@ -309,18 +605,25 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  async function recordings(){
   const {list,teacher}=await post('list');
   if(!teacher||!host||window.frameElement?.id!=='fr')return;
-  document.getElementById('lessonLibrary')?.remove();
+  document.getElementById('lessonLibrary')?.querySelector('video')?.release();document.getElementById('lessonLibrary')?.remove();
   const dlg=el('dialog',null,document.body);dlg.id='lessonLibrary';dlg.className='lesson-panel';
-  el('button','Закрыть',dlg).onclick=()=>dlg.close();dlg.onclose=()=>{dlg.querySelector('video')?.pause();dlg.remove()};
-  el('h3','Записи этой доски',dlg);el('p','Хранение 7 дней. До 1,5 ГБ на урок и 3 ГБ на аккаунт. Доступ ученикам открываете вы.',dlg);
+  el('button','Закрыть',dlg).onclick=()=>dlg.close();dlg.onclose=()=>{dlg.querySelector('video')?.release();dlg.remove()};
+  el('h3','Записи этой доски',dlg);el('p','Хранение 7 дней. До 118 минут и 2,2 ГБ на урок и 3 ГБ на аккаунт. Доступ ученикам открываете вы.',dlg);
   if(!list.length)el('p','Пока нет записей',dlg);
   for(const item of list){
    const row=el('section',null,dlg);el('div',new Date(item.start).toLocaleString('ru')+' · '+(item.size/1e6).toFixed(1)+' МБ',row);
    el('button','Проверить запись',row).onclick=async()=>{
     try{
      await post('preview?id='+item.id);
-     dlg.querySelector('video')?.pause();dlg.querySelector('video')?.remove();
+     dlg.querySelector('video')?.release();dlg.querySelector('video')?.remove();dlg.querySelector('.lessonSpeed')?.remove();
      const player=el('video',null,row);player.controls=player.playsInline=true;player.style.cssText='display:block;width:100%;max-height:42vh';
+     window.lessonSpeed(player);
+     // Range requests can arrive long after playback began, including after a pause.
+     const renew=()=>post('preview?id='+item.id).catch(()=>{});
+     const refresh=setInterval(renew,180000);
+     const resume=()=>{if(!document.hidden)renew()};
+     document.addEventListener('visibilitychange',resume);
+     player.release=()=>{player.disposeStream?.();clearInterval(refresh);document.removeEventListener('visibilitychange',resume);player.pause()};
      player.src=api+'preview?id='+item.id;player.play().catch(()=>{})
     }catch(e){warn(e.message)}
    };
@@ -331,7 +634,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
      action.disabled=true;
      try{
       const data=await post(op+'?id='+item.id);
-      if(op==='delete'){row.querySelector('video')?.pause();row.remove();if(!dlg.querySelector('section'))el('p','Пока нет записей',dlg)}
+      if(op==='delete'){row.querySelector('video')?.release();row.remove();if(!dlg.querySelector('section'))el('p','Пока нет записей',dlg)}
       else{
        item.shared=data.shared??!item.shared;
        action.textContent=item.shared?'Закрыть доступ':'Открыть ученикам';
@@ -358,21 +661,21 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    }else if(x.type==='on'&&!host){watching=true;await post('watch')}
    else if(x.type==='off')clearScreen();
    else if(x.type==='gone')closeLink(x.peer);
-   else if(x.type==='viewer'&&screen)await offer(x.peer);
+   else if(x.type==='viewer'&&screen)await offer(x.peer,x.cid);
    else if(x.type==='signal')await signal(x);
    else if(x.type==='ask'){
     job=x.job;
-    consent('Разрешить запись доски, голосов и показанной вкладки? До 7 дней. Просмотр доступен участникам занятия, включая отсутствующих.',[
+    consent('Разрешить запись доски, голосов и демонстрируемого материала? До 7 дней. Просмотр доступен участникам занятия, включая отсутствующих.',[
      ['Согласен',async()=>{try{await post('yes',{job:x.job});if(job===x.job&&!notice.dataset.live)consent('Согласие получено. Ждём остальных.',[['Отозвать',()=>abort()]])}catch{abort()}}],
      ['Отказаться',()=>abort()]])
    }else if(x.type==='record'){
     if(host&&(!call.on||window.frameElement?.id!=='fr'||(!asking&&job!==x.job))){post('no',{job:x.job}).catch(()=>{});return}
     job=x.job;asking=false;notice.dataset.live='1';
-    consent('● Идёт запись урока',[[host?'Стоп':'Отозвать согласие',()=>host?session?.finish():abort()]]);
+    live();
     if(host){try{begin(x.allowed)}catch{abort('Браузер не смог начать запись. Звонок продолжается.')}}
     ui()
    }else if(x.type==='ended'){
-    if(session)session.cancel();job='';session=null;asking=false;notice.hidden=true;delete notice.dataset.live;ui();warn(x.why)
+    if(session)session.cancel();job='';session=null;asking=false;notice.hidden=true;hideRec();delete notice.dataset.live;ui();warn(x.why)
    }
   }catch(e){if(x.type!=='join')warn(e.message)}
  }

@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),io=fs.promises,path=require('node:path'),crypto=require('node:crypto');
 const key=()=>crypto.randomBytes(16).toString('hex');
-const day=86400000, ttl=7*day, limit=1500e6, quota=3e9;
+const day=86400000, ttl=7*day, limit=2200e6, quota=3e9;
 module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,json}){
  const accounts=new Set((process.env.LESSON_ACCOUNTS??'owner').split(',').map(s=>s.trim()).filter(Boolean));
  const root=path.join(dir,'_lessons'),files=new Map(),jobs=new Map();
@@ -56,14 +56,42 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
  const audience=(owner,id)=>sign('lesson:'+owner+':'+id);
  const canRead=(f,s)=>s&&f.shared&&eligible(s,f.room)&&f.audience.includes(audience(f.owner,s.id));
  const okFile=f=>f&&enabled(f.room)&&find(f.room).owner===f.owner&&Date.now()<f.until;
- function serve(req,res,f){
-  const range=req.headers.range;
-  const m=range&&/^bytes=(\d+)-(\d*)$/.exec(range);
-  const a=m?+m[1]:0,b=m&&m[2]?Math.min(+m[2],f.size-1):f.size-1;
-  if(a>b||range&&!m){res.writeHead(416);return res.end()}
-  if(m)res.setHeader('Content-Range','bytes '+a+'-'+b+'/'+f.size);
-  res.writeHead(m?206:200,{'Content-Type':f.mime,'Accept-Ranges':'bytes','Content-Length':b-a+1,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; media-src 'self'"});
-  const stream=fs.createReadStream(file(f.id),{start:a,end:b});
+ const buildIndex=require('./lesson-index');
+ const indexes=new Map();
+ let queue=Promise.resolve();
+ function indexed(f){
+  if(f.mime!=='video/webm')return null;
+  if(!indexes.has(f.id)){
+   const pending=queue.then(()=>buildIndex(file(f.id),f.size)).catch(()=>null);
+   queue=pending.then(()=>{if(indexes.size>12)indexes.delete(indexes.keys().next().value)});
+   indexes.set(f.id,pending)
+  }
+  return indexes.get(f.id)
+ }
+ async function serve(req,res,f,pupil){
+  const idx=await indexed(f);
+  if(res.destroyed)return;
+  if(!okFile(files.get(f.id))||(pupil&&!canRead(files.get(f.id),pupil))){res.writeHead(404);return res.end()}
+  const head=idx?.head,delta=head?head.length-idx.offset:0,total=f.size+delta;
+  if(req.headers['x-lesson-index']==='1'){
+   if(!idx){res.writeHead(204);return res.end()}
+   return json(res,{points:idx.points,init:idx.init,total,duration:idx.duration})
+  }
+  const range=req.headers.range,m=range&&/^bytes=(\d*)-(\d*)$/.exec(range);
+  let a=0,b=total-1;
+  if(m){
+   if(!m[1])a=Math.max(0,total-Number(m[2]));
+   else{a=Number(m[1]);if(m[2])b=Math.min(b,Number(m[2]))}
+  }
+  res.setHeader('Accept-Ranges','bytes');
+  if(a>b||range&&!m){res.writeHead(416,{'Content-Range':'bytes */'+total});return res.end()}
+  if(m)res.setHeader('Content-Range','bytes '+a+'-'+b+'/'+total);
+  res.writeHead(m?206:200,{'Content-Type':f.mime,'Content-Length':b-a+1,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; media-src 'self'"});
+  if(head&&a<head.length){
+   res.write(head.subarray(a,b+1));a=head.length;
+   if(a>b)return res.end()
+  }
+  const stream=fs.createReadStream(file(f.id),{start:a-delta,end:b-delta});
   res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res)
  }
  function route(req,res,u){
@@ -90,7 +118,7 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
   }
   if(op==='play'&&req.method==='GET'){
    if(!okFile(rec)||rec.room!==id||!canRead(rec,s))return deny();
-   return serve(req,res,rec)
+   return serve(req,res,rec,s)
   }
   if(req.method!=='POST'||req.headers['x-lesson']!=='1')return deny();
   if(!teacher&&!eligible(s,id))return deny();
@@ -113,6 +141,9 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    return json(res,{teacher,show:!!r.presenter&&r.presenter!==c})
   }
   if(!c.role||c.identity!==(teacher?owner:s.id)||teacher!==(c.role==='teacher'))return deny();
+  if(op==='space'&&teacher)return io.statfs(root).then(stat=>json(res,{
+   remaining:Math.min(limit,quota-usage(owner),stat.bavail*stat.bsize-1e9)
+  })).catch(()=>deny(507));
   const j=jobs.get(id);
   if(op==='chunk'){
    const n=Number(req.headers['content-length']);
@@ -121,17 +152,17 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    j.busy=true;j.size+=n;
    return (async()=>{
     const stat=await io.statfs(root);
-    if(stat.bavail*stat.bsize<1e9)throw Error();
+    if(stat.bavail*stat.bsize-n<1e9)throw Error();
     const parts=[];for await(const part of req)parts.push(part);
     if(j.closed)return deny();
     await io.appendFile(file(j.id,'.part'),Buffer.concat(parts),{mode:0o600});
     if(j.closed){await unlink(file(j.id,'.part'));return deny()}
-    j.seq++;j.busy=false;j.last=Date.now();json(res,{remaining:Math.min(limit-j.size,quota-usage(owner))})
+    j.seq++;j.busy=false;j.last=Date.now();json(res,{remaining:Math.min(limit-j.size,quota-usage(owner),stat.bavail*stat.bsize-1e9-n)})
    })().catch(()=>{if(!j.closed)stop(r,'Не удалось сохранить запись');deny(507)})
   }
   return body(req,res,64000,x=>{
    if(!x||!r.clients.has(c)||jobs.get(id)!==j)return deny();
-   if(op==='watch'&&!teacher&&r.presenter)emit(r.presenter,{type:'viewer',peer:c.lid});
+   if(op==='watch'&&!teacher&&r.presenter)emit(r.presenter,{type:'viewer',peer:c.lid,cid:c.cid});
    else if(op==='signal'){
     const dest=[...r.clients].find(v=>v.lid===x.peer&&v.role);
     if(!dest||!(teacher?r.presenter===c&&dest.role==='student':r.presenter===dest)||!['offer','answer','ice'].includes(x.kind)||x.kind!=='ice'&&teacher!==(x.kind==='offer'))return deny();
