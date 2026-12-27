@@ -117,21 +117,14 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  const style=el('style',null,document.head);
  style.textContent=`
  .lesson-panel{color:#211b35;background:white;border:1px solid #dcd7ed;border-radius:14px;padding:12px;box-shadow:0 6px 26px #20143b26;font:15px/1.45 system-ui}
- .lesson-panel[hidden],#lessonBar[hidden],#lessonBar button[hidden],#callbox.min #lessonBar{display:none!important}
- .lesson-panel button,#lessonBar button{border:0;border-radius:9px;padding:8px 10px;background:#efeaff;color:#482492;font:600 14px system-ui;cursor:pointer;height:auto;width:auto}
- .lesson-panel button:hover,#lessonBar button:hover{background:#e2d9ff}
+ .lesson-panel[hidden],#lessonBar[hidden],#lessonBar button[hidden]{display:none!important}
+ .lesson-panel button{border:0;border-radius:9px;padding:8px 10px;background:#efeaff;color:#482492;font:600 14px system-ui;cursor:pointer;height:auto;width:auto}
+ .lesson-panel button:hover{background:#e2d9ff}
  .lesson-panel button:disabled{opacity:.55}
  .lesson-panel .stop,#lessonBar button.stop{background:#a51e39!important;color:white!important}
- #lessonBar{display:flex;gap:3px;flex:none}
- #callhd #lessonBar button{display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:50%;color:var(--tx);background:color-mix(in srgb,var(--tx) 8%,var(--panel));border:1px solid var(--bd);touch-action:manipulation}
+ #lessonBar{display:contents}
  #lessonBar svg{pointer-events:none}
- #callhd:has(#lessonBar:not([hidden])){gap:3px}
- #callhd:has(#lessonBar:not([hidden])) :is(#callbig,#callmin){padding:0;min-width:24px;min-height:28px}
- #callbox:not(.min):has(#lessonBar:not([hidden])){min-width:min(170px,calc(100% - 24px))}
- #callhd:has(#lessonBar:not([hidden])) #callst{cursor:grab}
- #callhd #lessonBar button:hover{border-color:var(--ac)}
- #callhd #lessonBar button:first-child.stop{background:var(--ac)!important}
- @media(pointer:coarse){#callhd #lessonBar button{width:40px;height:40px}}
+ #lessonBar button:first-child.stop{background:var(--ac)!important}
  #lessonNotice{position:fixed;z-index:10200;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(420px,90vw);width:max-content}
  #lessonNotice button,.lesson-panel dialog button{margin:5px}
  #lessonView{position:absolute;z-index:3;box-sizing:border-box;padding:5px;max-width:100%;user-select:none;-webkit-user-select:none}
@@ -145,8 +138,9 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  #lessonLibrary{max-width:min(550px,92vw);max-height:80vh;overflow:auto}
  #lessonLibrary section{padding:10px 0;border-top:1px solid #ddd}#lessonLibrary button{margin:4px}
  #lessonLibrary::backdrop{background:#140e2a66}`;
- const bar=el('div',null);document.getElementById('callbig').before(bar);bar.id='lessonBar';bar.hidden=true;
+ const bar=el('span',null);bar.className='keep';document.getElementById('micb').before(bar);bar.id='lessonBar';bar.hidden=true;
  const share=el('button','Экран',bar),record=el('button','Запись',bar);
+ share.className=record.className='keep tb ib';
  function action(button,title,active,icon){
   button.title=title;button.setAttribute('aria-label',title);button.setAttribute('aria-pressed',String(active));button.classList.toggle('stop',active);
   const glyph=!active?icon:button===share?
