@@ -151,3 +151,27 @@ test('random lesson preview respects the number and does not change board or sta
   assert.equal(result.task.img,second.img);
   assert.equal(app.state().strokes.trainer[result.image+'label'].s,'№ '+second.number);
 });
+
+test('teacher can grade a preview without a board, without disclosing the key or counting twice', async t=>{
+  const {app,trainer}=setup(t);
+  const admin=async data=>JSON.parse((await app.request('/api/admin/trn?sid='+sid,data&&{sid,...data},{'x-admin':'test-only-password'})).body);
+  const x=await admin({t:'random',n:10});
+  assert.equal(x.correctAnswer,'321');
+  const op={t:'preview-answer',task:x.id,revision:x.revision,a:'9'};
+  assert.ok((await admin({...op,a:' '})).error);
+  assert.ok((await admin(op)).again);
+  assert.ok((await admin(op)).error);
+  const summary=await trainer(sid);
+  assert.equal(summary.lesson.tries,1);
+  assert.equal(summary.lesson.correctAnswer,undefined);
+  assert.equal(summary.board,undefined);
+  assert.equal((await admin()).st.lesson.correctAnswer,'321');
+  const retry=await trainer(sid,{t:'ans',lesson:summary.lesson.lesson,tries:1,a:'321'});
+  assert.equal(retry.ok,true);
+  assert.equal(retry.sum.nums.find(x=>x.n===10).all,1);
+  const next=await admin({t:'random',n:9});
+  const correct=await admin({t:'preview-answer',task:next.id,revision:next.revision,a:'123'});
+  assert.equal(correct.ok,true);
+  assert.equal((await trainer(sid)).nums.find(x=>x.n===9).streak,1);
+  assert.equal(app.state().pages.some(p=>p.id==='trainer'),false);
+});

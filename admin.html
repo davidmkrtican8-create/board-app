@@ -323,6 +323,16 @@ window.frHooks=[];window.onFr=fn=>{frHooks.push(fn);const f=document.getElementB
 (function(){
 const $=i=>document.getElementById(i);
 window.boardTeacherLogin=()=>me?.login;
+// Touchpads report a pinch as Ctrl+wheel in Chrome or gesture events in Safari.
+// Keep the student list scrollable and leave browser keyboard shortcuts intact.
+const studentPanel=$('side');
+studentPanel.style.touchAction='pan-x pan-y';
+studentPanel.addEventListener('wheel',e=>{
+ if(e.ctrlKey||e.metaKey)e.preventDefault()
+},{capture:true,passive:false});
+for(const type of ['gesturestart','gesturechange','gestureend']){
+ studentPanel.addEventListener(type,e=>e.preventDefault(),{capture:true,passive:false})
+}
 try{navigator.mediaDevices?.setCaptureHandleConfig?.({handle:'uchi-private',permittedOrigins:[location.origin]})}catch{}
 let tok=localStorage.getItem('tok')||'',students=[],cur=null,me=null,regMode=false,signupChallenge=null,signupTimer=0,authBusy=false;
 const invite=new URLSearchParams(location.search).get('invite');
@@ -3357,29 +3367,43 @@ function together(d,body,sid,S,draw){
  const status=el('div',{className:'mut',role:'status'});
  box.append(el('b',{textContent:'Решать вместе'}));
  const task=S.lesson;
- if(task){
-  const ans=el('input',{placeholder:'Ответ ученика',style:'width:145px',autocomplete:'off'});
+ const confirmChange=id=>!task||task.boardToken.startsWith(id+'.')||confirm('Заменить текущую задачу урока? Уже учтённые попытки сохранятся.');
+ function answerForm(item){
+  const ans=el('input',{placeholder:'Ответ ученика',style:'width:145px;max-width:100%',autocomplete:'off',maxLength:40});
+  ans.setAttribute('aria-label','Ответ ученика');
   const check=el('button',{className:'pri',textContent:'Проверить ответ'});
-  const im=el('img',{src:task.img,alt:'Задача №'+task.number,style:'width:100%;max-height:230px;object-fit:contain;background:white'});
-  box.append(el('div',{textContent:'№'+task.number+(task.tries?' · Осталась одна попытка':'')}),im,
-   el('div',{className:'row'},ans,check,el('button',{textContent:'К задаче',onclick:()=>openTask(task.boardToken.split('.')[0],im)})));
+  const hint=el('div',{className:'mut',role:'status'});
+  const row=el('div',{style:'display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0'},
+   el('span',{style:'overflow-wrap:anywhere;flex:1 0 145px'},'Правильный ответ: ',el('b',{textContent:item.correctAnswer})),ans,check);
   check.onclick=async()=>{
-   if(check.disabled||!ans.value.trim()){ans.focus();return}
-   check.disabled=true;
-   const r=await post({t:'lesson-answer',sid,lesson:task.lesson,tries:task.tries,a:ans.value.trim()});
-   if(!r||r.error){status.textContent=r?.error||'Проверьте связь и откройте тренажёр заново.';return}
-   await draw();
-   const note=el('div',{role:'status',style:'padding:10px;font-weight:600',textContent:r.ok?'Верно! Результат сохранён.':r.again?'Неверно. Попробуйте ещё раз.':'Неверно. Задача в работе над ошибками.'});
-   body.prepend(note);note.scrollIntoView({block:'nearest'})
+   if(check.disabled||d.o.dataset.busy||window.hwCtx.cur()!==sid)return;
+   if(!ans.value.trim()){ans.focus();return}
+   if(!item.lesson&&!confirmChange(item.id))return;
+   const op=item.lesson?{t:'lesson-answer',lesson:item.lesson,tries:item.tries}:
+    {t:'preview-answer',task:item.id,revision:item.revision,replace:task?.lesson};
+   check.disabled=true;d.o.dataset.busy='1';
+   try{
+    const r=await post({...op,sid,a:ans.value.trim()});
+    if(!r||r.error){hint.textContent=r?.error||'Проверьте связь и откройте тренажёр заново.';return}
+    await draw();
+    const note=el('div',{role:'status',style:'padding:10px;font-weight:600',textContent:r.ok?'Верно! Результат сохранён.':r.again?'Неверно. Попробуйте ещё раз.':'Неверно. Задача в работе над ошибками.'});
+    body.prepend(note);note.scrollIntoView({block:'nearest'})
+   }finally{delete d.o.dataset.busy;check.disabled=false}
   };
-  ans.onkeydown=e=>{if(e.key==='Enter')check.click()}
+  ans.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();check.click()}};
+  return el('div',null,row,hint)
+ }
+ if(task){
+  const im=el('img',{src:task.img,alt:'Задача №'+task.number,style:'width:100%;max-height:230px;object-fit:contain;background:white'});
+  box.append(el('div',{textContent:'№'+task.number+(task.tries?' · Осталась одна попытка':'')}),im,answerForm(task),
+   el('button',{textContent:'На доску',onclick:()=>openTask(task.boardToken.split('.')[0],im)}))
  }
  const numbers=el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'});
  const preview=el('div');
  box.append(el('div',{className:'mut',textContent:'Выберите номер для случайной задачи'}),numbers,status,preview);body.append(box);
  async function openTask(id,im){
   if(d.o.dataset.busy||window.hwCtx.cur()!==sid)return;
-  if(task&&!task.boardToken.startsWith(id+'.')&&!confirm('Заменить текущую задачу урока? Уже учтённые попытки сохранятся.'))return;
+  if(!confirmChange(id))return;
   d.o.dataset.busy='1';
   try{
    await im.decode();
@@ -3407,7 +3431,7 @@ function together(d,body,sid,S,draw){
   const im=el('img',{src:x.img,alt:'Условие задачи №'+x.number,style:'display:block;width:100%;margin:8px 0;background:white'});
   const add=el('button',{className:'pri',textContent:'На доску',disabled:true,onclick:()=>openTask(x.id,im)});
   const again=el('button',{textContent:'Другая задача',hidden:x.total<2,onclick:()=>show(n)});
-  preview.append(im,el('div',{className:'row'},add,again));
+  preview.append(im,answerForm(x),el('div',{className:'row'},add,again));
   try{await im.decode();add.disabled=false}catch(e){if(request===seq)status.textContent='Не удалось открыть условие'}
  }
  for(const x of S.nums)numbers.append(el('button',{value:String(x.n),textContent:'№'+x.n,title:x.top||'Задание №'+x.n,onclick:()=>show(x.n)}));

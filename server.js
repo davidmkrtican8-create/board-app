@@ -2330,6 +2330,7 @@ function trSummary(s, P, full) { // что видит ученик (и преп�
   const o = { exam: trExam(s), goal: TR_GOAL, nums, errs: P.errs.length, fixed: P.fixed };
   o.revision = P.revision || '';
   if (P.cur.lesson) o.lesson = trView(P.cur.lesson, s);
+  if (full && o.lesson) o.lesson.correctAnswer = trFind(P.cur.lesson.t, s).a;
   if (!full && room(s.id)?.s.pages.some(p => p.id === TR_BOARD)) o.board = TR_BOARD;
   if (full) o.errList = P.errs.map(e => { const x = trFind(e.t, s); return x && { n: x.n, top: trTop(trExam(s), x.n), img: trPicture(x.f), at: e.at }; }).filter(Boolean);
   return o;
@@ -2475,7 +2476,7 @@ function trAdmin(req, res, u, me) { // /api/admin/trn
     return json(res, { src: TRS.list.filter(mine).map(S => ({ id: S.id, name: S.name, exam: S.exam, at: S.at, done: !!S.done, nums: S.nums || {} })), st: s ? Object.assign({ on: !!(s.trn && s.trn.on) }, trSummary(s, trOf(s.id), true)) : null });
   }
   body(req, res, 15e6, j => {
-    if (['random','catalog','together','lesson-answer'].includes(j.t)) {
+    if (['random','catalog','together','lesson-answer','preview-answer'].includes(j.t)) {
       const s = own(j.sid);
       if (!s?.trn?.on) { res.writeHead(404); return res.end(); }
       const P = trOf(s.id);
@@ -2490,7 +2491,7 @@ function trAdmin(req, res, u, me) { // /api/admin/trn
         const other = pool.filter(x => x.t !== j.previous && x.t !== P.cur.lesson?.t);
         const choices = other.length ? other : pool.filter(x => x.t !== j.previous);
         const x = trFind(trRand(choices.length ? choices : pool).t, s);
-        return json(res, { id: x.t, number: x.number, img: trPicture(x.f), total: pool.length });
+        return json(res, { id: x.t, number: x.number, img: trPicture(x.f), total: pool.length, correctAnswer: x.a, revision: P.revision || '' });
       }
       if (j.t === 'catalog') {
         const source = TRS.list.find(v => v.id === j.source && trAvailable(v, s));
@@ -2507,13 +2508,24 @@ function trAdmin(req, res, u, me) { // /api/admin/trn
       const current = P.cur.lesson;
       if (current && current.t !== x.t && current.lesson !== j.replace)
         return json(res, { error: 'Задача сменилась. Откройте тренажёр заново.' });
-      const result = trPutOnBoard(s, { token: x.t + '.' + trBoardProof(s.id, x.t), w: j.w, h: j.h });
-      if (result.error) return json(res, result);
+      const preview = j.t === 'preview-answer';
+      let result;
+      if (preview) {
+        if (j.revision !== (P.revision || '')) return json(res, { error: 'Прогресс изменился. Откройте тренажёр заново.' });
+        if (!String(j.a || '').trim()) return json(res, { error: 'Впишите ответ' });
+      } else {
+        result = trPutOnBoard(s, { token: x.t + '.' + trBoardProof(s.id, x.t), w: j.w, h: j.h });
+        if (result.error) return json(res, result);
+      }
       if (!current || current.t !== x.t) {
         const key = 'n' + x.n, same = P.cur[key]?.t === x.t;
         P.cur.lesson = { t: x.t, n: x.n, tries: same ? P.cur[key].tries : 0, lesson: crypto.randomBytes(12).toString('hex') };
         if (same) delete P.cur[key];
-        trSave(s.id);
+        if (!preview) trSave(s.id);
+      }
+      if (preview) {
+        const { lesson, tries } = P.cur.lesson;
+        return trAnswer(res, s, P, { lesson, tries, a: j.a });
       }
       return json(res, { ...result, task: trView(P.cur.lesson, s) });
     }
