@@ -116,6 +116,7 @@ async function sectionScenario(t,kind,mode) {
   await p.click('#tshape'); await p.click('#shp [data-v="3d:' + kind + '"]');
   const size = (mode==='straight'||mode==='rubbed'?330:430) * bounds.width / 1032;
   await drag([265, 120], size, size);
+  assert.ok(await p.locator('#tpen.on').count(),'после размещения должно включиться перо');
   const { pts: [x, y, x1, y1] } = await saved(o => JSON.parse(o.s).t === kind);
   assert.equal(await p.locator('#edone').isVisible(),false,'только что вставленная фигура выделена');
   assert.equal(await p.locator('#solidbar').isVisible(),false);
@@ -132,7 +133,7 @@ async function sectionScenario(t,kind,mode) {
     for (const v of q.slice(1)) await p.mouse.move(...screen(v), { steps: 9 });
     await p.mouse.up();
   }
-  await p.click('#tpen'); await p.click('#palb'); await p.click('#palp button[title="#d32f2f"]');
+  await p.click('#palb'); await p.click('#palp button[title="#d32f2f"]');
   // Нерегулярный контур в проекции y=0. Вспомогательные штрихи лежат в той же плоскости.
   const contour = [[-1.52,.43],[-.91,.415],[-.62,.451],[-.23,.42],[.48,.43],[.99,.008],
     [1.52,-.43],[.84,-.454],[.1,-.416],[-.48,-.43],[-1,-.014],[-1.52,.43]];
@@ -282,6 +283,16 @@ async function sectionScenario(t,kind,mode) {
       return [center[0]+scale*(a-.52*c),center[1]+scale*(.43*c-b)];
     };
     if(mode==='sequence'){
+      // Both models start at the viewing angle of the cabinet projection.
+      const yaw=dx=>Math.round((-Math.atan(.52)+dx*.01)*100)/100;
+      // Target the stored trace in its current view, including the box's roll.
+      function tracePoint(sk,i){
+        const {basis:[O,U,V],paths,ray}=sk.ink3[0],path=paths[i];
+        const [u,v]=path.pts,[a,b,c]=O.map((o,k)=>o+u*U[k]+v*V[k]+(ray?ray[k]*path.depth[0]:0));
+        const {y,p}=JSON.parse(sk.s),[x,h,z]=cube?[a,b,c]:[-.8*b,1.35*a,.85*c];
+        const d=z*Math.cos(y)-x*Math.sin(y),sc=scale*Math.hypot(1,.52);
+        return [center[0]+sc*(x*Math.cos(y)+z*Math.sin(y)),center[1]-sc*(h*Math.cos(p)-d*Math.sin(p))];
+      }
       await write([[80,220],[94,230],[101,217]]);
       const edge=(x,h=1,y=0)=>{
         const u=(cube?1:.8)*x,v=(cube?1:1.35)*h,z=cube?1:.85;
@@ -296,16 +307,17 @@ async function sectionScenario(t,kind,mode) {
         await p.mouse.move(...screen(edge(.7,h)),{steps:10});await p.mouse.up();
       }
       for(const [i,[a,b]] of lines.slice(0,6).entries()){
-        if(i===3){await p.click('#tshape');await p.click('#shp [data-v="dline"]')}
+        if(i>=3){await p.click('#tshape');await p.click('#shp [data-v="dline"]')}
         await write([project(a),project(b)]);
+        assert.ok(await p.locator('#tpen.on').count(),'после пунктира должно включиться перо');
       }
       await p.click('#tmv');await drag(center,65,0);
-      const turned=await saved(o=>JSON.parse(o.s).y===.65);
+      const turned=await saved(o=>JSON.parse(o.s).y===yaw(65));
       const note=(await read()).find(o=>o.k==='pen');
       await p.click('#pe');
-      await p.mouse.click(...screen(edge(-2.7,1,.65)));
+      await p.mouse.click(...screen(tracePoint(turned,0)));
       await p.click('#tmv');await drag(center,-110,0);
-      const again=await saved(o=>JSON.parse(o.s).y===-.45);
+      const again=await saved(o=>JSON.parse(o.s).y===yaw(-45));
       const after=(await read()).map(o=>o.k);
       assert.deepEqual(after,['solid','pen']);
       const paths=turned.ink3[0].paths;
@@ -314,18 +326,18 @@ async function sectionScenario(t,kind,mode) {
       assert.equal(again.ink3[0].paths[0].cuts.length,1);
       assert.deepEqual(again.ink3[0].paths.slice(1),paths.slice(1));
       await p.click('#ersb');await p.getByText('Стирает объект целиком',{exact:true}).click();
-      await p.mouse.click(...screen(edge(-2.7,-1,-.45)));
+      await p.mouse.click(...screen(tracePoint(again,1)));
       const removed=await saved(o=>o.ink3[0].paths.length===7);
       assert.deepEqual(removed.ink3[0].paths.slice(1),paths.slice(2));
       await p.click('#tmv');await drag(center,93,0);
-      await saved(o=>JSON.parse(o.s).y===.48);
+      await saved(o=>JSON.parse(o.s).y===0);
       // В этом ракурсе будущая точка на ребре находится на свободном листе.
       const spot=edge(-1,0);
       await p.click('#ersb');await p.locator('#ersp').getByText('Маленький').click();
       await p.mouse.click(...screen(spot));
       await saved((_,list)=>list.some(o=>o.k==='ers'));
       await p.click('#tmv');await drag(center,-48,0);
-      const reset=await saved(o=>JSON.parse(o.s).y===0);
+      const reset=await saved(o=>JSON.parse(o.s).y===yaw(0));
       assert.deepEqual(reset.ink3,removed.ink3);
       await p.close();await open();
       assert.deepEqual((await read()).filter(o=>o.k==='pen'),[note]);
@@ -337,7 +349,7 @@ async function sectionScenario(t,kind,mode) {
       },screen(spot));
       assert.ok(edgeVisible,'ластик на свободном листе разорвал ребро после поворота');
       await p.click('#tmv');await drag(center,65,0);
-      assert.deepEqual((await saved(o=>JSON.parse(o.s).y===.65)).ink3,removed.ink3);
+      assert.deepEqual((await saved(o=>JSON.parse(o.s).y===yaw(65))).ink3,removed.ink3);
       assert.deepEqual(errors,[]);return
     }
     for(const [i,[a,b]] of lines.entries())await write([
