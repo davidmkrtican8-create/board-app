@@ -384,6 +384,15 @@ body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  #main #bar{grid-template-columns:36px minmax(64px,1fr) auto minmax(0,max-content) minmax(max-content,1fr)}
  #main #bar .rg{justify-self:end}
 }
+/* Leave the end of the scrollable tool strip available for the More menu. */
+body:not(.tbl,.tbr,.tbb) #main #bar .tg{scroll-padding-right:48px}
+body:not(.tbl,.tbr,.tbb) #main #bar .tg #more{
+ position:sticky;right:0;flex:none;z-index:1;background:var(--panel);
+ box-shadow:-4px 0 0 var(--panel)
+}
+body:not(.tbl,.tbr,.tbb) #main #bar .tg #more:is(:hover,.on){
+ background:color-mix(in srgb,var(--ac) 16%,var(--panel))
+}
 </style>
 <script defer src="/references.js"></script>
 </head>
