@@ -2475,13 +2475,22 @@ function trAdmin(req, res, u, me) { // /api/admin/trn
     return json(res, { src: TRS.list.filter(mine).map(S => ({ id: S.id, name: S.name, exam: S.exam, at: S.at, done: !!S.done, nums: S.nums || {} })), st: s ? Object.assign({ on: !!(s.trn && s.trn.on) }, trSummary(s, trOf(s.id), true)) : null });
   }
   body(req, res, 15e6, j => {
-    if (['catalog','together','lesson-answer'].includes(j.t)) {
+    if (['random','catalog','together','lesson-answer'].includes(j.t)) {
       const s = own(j.sid);
       if (!s?.trn?.on) { res.writeHead(404); return res.end(); }
       const P = trOf(s.id);
       if (j.t === 'lesson-answer') {
         if (!j.lesson) return json(res, { error: 'Откройте задачу заново' });
         return trAnswer(res, s, P, j);
+      }
+      if (j.t === 'random') {
+        // Preview only. No attempt, progress update or board edit until the teacher acts.
+        const pool = trPool(s).filter(x => x.n === Number(j.n));
+        if (!pool.length) return json(res, { error: 'Нет задач этого номера' });
+        const other = pool.filter(x => x.t !== j.previous && x.t !== P.cur.lesson?.t);
+        const choices = other.length ? other : pool.filter(x => x.t !== j.previous);
+        const x = trFind(trRand(choices.length ? choices : pool).t, s);
+        return json(res, { id: x.t, number: x.number, img: trPicture(x.f), total: pool.length });
       }
       if (j.t === 'catalog') {
         const source = TRS.list.find(v => v.id === j.source && trAvailable(v, s));

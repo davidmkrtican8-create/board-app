@@ -133,3 +133,21 @@ test('teacher libraries are separate and shared answers update one student attem
   const result=(await trainer(other)).nums[0];
   assert.deepEqual([result.all,result.ok,result.streak],[2,1,1]);
 });
+
+test('random lesson preview respects the number and does not change board or statistics', async t => {
+  const {app,trainer}=setup(t);
+  const post=async data=>JSON.parse((await app.request('/api/admin/trn',data,{'x-admin':'test-only-password'})).body);
+  const {id}=await post({t:'src-new',name:'Practice',exam:'ege'});
+  await post({t:'src-add',id,tasks:[{img:png,n:10,number:'10.9',a:'123'}]});
+  await post({t:'src-done',id});
+  const before=await trainer(sid);
+  const first=await post({t:'random',sid,n:10});
+  const second=await post({t:'random',sid,n:10,previous:first.id});
+  assert.deepEqual([first.number,second.number].sort(),['10.7','10.9']);
+  assert.equal(first.a,undefined);
+  assert.ok((await post({t:'random',sid,n:3})).error);
+  assert.deepEqual(await trainer(sid),before);
+  const result=await post({t:'together',sid,task:second.id,w:800,h:600});
+  assert.equal(result.task.img,second.img);
+  assert.equal(app.state().strokes.trainer[result.image+'label'].s,'№ '+second.number);
+});

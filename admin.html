@@ -3350,13 +3350,12 @@ $('ttrn').onclick=async()=>{
    if(!r.n)st.textContent='В этом сборнике не нашлось задач с кнопкой «Ответ» и числовым ответом — в тренажёр ничего не добавлено.'}
   catch(e){st.textContent='Не получилось: '+(e.message||e)}
   delete d.o.dataset.busy;stop.hidden=true;loadL()}};
-function together(d,body,sid,S,sources,draw){
- const books=sources.filter(x=>x.done&&x.exam===S.exam);
- if(!books.length)return;
+const lastPreview=new Map();
+function together(d,body,sid,S,draw){
+ if(!S.nums.length)return;
  const box=el('section',{style:'padding:12px;border:1px solid var(--bd);border-radius:12px;margin:10px 0'});
  const status=el('div',{className:'mut',role:'status'});
- const choose=el('button',{className:'pri',textContent:'Выбрать задачу'});
- box.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Решать вместе'}),choose));
+ box.append(el('b',{textContent:'Решать вместе'}));
  const task=S.lesson;
  if(task){
   const ans=el('input',{placeholder:'Ответ ученика',style:'width:145px',autocomplete:'off'});
@@ -3375,8 +3374,9 @@ function together(d,body,sid,S,sources,draw){
   };
   ans.onkeydown=e=>{if(e.key==='Enter')check.click()}
  }
- const picker=el('div',{hidden:true});
- box.append(status,picker);body.append(box);
+ const numbers=el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'});
+ const preview=el('div');
+ box.append(el('div',{className:'mut',textContent:'Выберите номер для случайной задачи'}),numbers,status,preview);body.append(box);
  async function openTask(id,im){
   if(d.o.dataset.busy||window.hwCtx.cur()!==sid)return;
   if(task&&!task.boardToken.startsWith(id+'.')&&!confirm('Заменить текущую задачу урока? Уже учтённые попытки сохранятся.'))return;
@@ -3390,32 +3390,27 @@ function together(d,body,sid,S,sources,draw){
    $('fr').contentWindow.postMessage({t:'go',url:'/b/'+sid+'?task='+result.image+'#p='+result.page},location.origin)
   }catch(e){status.textContent='Не удалось загрузить условие.'}finally{delete d.o.dataset.busy}
  }
- choose.onclick=()=>{
-  picker.hidden=!picker.hidden;choose.textContent=picker.hidden?'Выбрать задачу':'Скрыть список';
-  if(picker.hidden||picker.childElementCount)return;
-  const book=el('select',{title:'Сборник',style:'max-width:100%'},...books.map(b=>el('option',{value:b.id,textContent:b.name})));
-  const num=el('select',{title:'Номер задания'}),list=el('div');let seq=0;
-  picker.append(el('div',{className:'row'},book,num),list);
-  async function load(offset=0){
-   const request=++seq;list.textContent='Загружаю…';
-   const r=await post({t:'catalog',sid,source:book.value,n:num.value,offset});
-   if(seq!==request)return;
-   list.replaceChildren();
-   if(!r?.items?.length){list.textContent='Нет доступных заданий';return}
-   for(const [i,x] of r.items.entries()){
-    const im=el('img',{src:x.img,loading:'lazy',alt:'Задача №'+x.number,style:'display:block;width:100%;background:white'});
-    list.append(el('div',{className:'row',style:'margin-top:14px'},el('b',{className:'grow',textContent:'№'+x.number+' · '+(offset+i+1)+' из '+r.total}),
-     el('button',{textContent:'Решать на доске',onclick:()=>openTask(x.id,im)})),im)
-   }
-   for(const step of [-8,8])if(offset+step>=0&&offset+step<r.total)
-    list.append(el('button',{textContent:step<0?'Назад':'Далее',onclick:()=>{load(offset+step);book.scrollIntoView({block:'nearest'})}}))
+ let seq=0;
+ async function show(n){
+  if(d.o.dataset.busy)return;
+  const request=++seq,key=sid+':'+S.exam+':'+n;
+  for(const button of numbers.children){
+   const selected=button.value===String(n);
+   button.classList.toggle('pri',selected);button.setAttribute('aria-pressed',String(selected))
   }
-  book.onchange=()=>{
-   const ids=Object.keys(books.find(b=>b.id===book.value).nums);
-   num.replaceChildren(...ids.map(n=>el('option',{value:n,textContent:'№'+n})));load()
-  };
-  num.onchange=()=>load();book.onchange()
+  preview.replaceChildren();status.textContent='Подбираю задачу…';
+  const x=await post({t:'random',sid,n,previous:lastPreview.get(key)});
+  if(request!==seq||!box.isConnected)return;
+  if(!x?.img){status.textContent=x?.error||'Не удалось загрузить задачу';return}
+  lastPreview.set(key,x.id);
+  status.textContent='Задача №'+x.number;
+  const im=el('img',{src:x.img,alt:'Условие задачи №'+x.number,style:'display:block;width:100%;margin:8px 0;background:white'});
+  const add=el('button',{className:'pri',textContent:'На доску',disabled:true,onclick:()=>openTask(x.id,im)});
+  const again=el('button',{textContent:'Другая задача',hidden:x.total<2,onclick:()=>show(n)});
+  preview.append(im,el('div',{className:'row'},add,again));
+  try{await im.decode();add.disabled=false}catch(e){if(request===seq)status.textContent='Не удалось открыть условие'}
  }
+ for(const x of S.nums)numbers.append(el('button',{value:String(x.n),textContent:'№'+x.n,title:x.top||'Задание №'+x.n,onclick:()=>show(x.n)}));
 }
 // --- «🎯 Тренажёр» ученика ---
 $('trn').onclick=async()=>{
@@ -3430,7 +3425,7 @@ $('trn').onclick=async()=>{
   const save=async()=>{await post({t:'student',sid,on:on.checked,exam:ex.value});draw()};on.onchange=save;ex.onchange=save;
   body.append(el('div',{className:'row'},el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'},on,el('b',{textContent:'Тренажёр включён'})),el('span',{className:'mut',textContent:'экзамен:'}),ex),
    el('div',{className:'mut',style:'padding:6px 0',textContent:'Ученик выбирает номер и решает случайные задачи из сборников этого экзамена. Цель — '+S.goal+' верных подряд. Ответов и решений ученик не видит. Неверно — вторая попытка; снова неверно — задача уходит в «Работу над ошибками», и чтобы её закрыть, нужно решить аналог.'}));
-  if(S.on)together(d,body,sid,S,j.src,draw);
+  if(S.on)together(d,body,sid,S,draw);
   if(!S.nums.length)body.append(el('div',{className:'mut',textContent:'Для '+EX[S.exam]+' в тренажёре ещё нет задач.'}));
   else{const t=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px'});
    S.nums.forEach(x=>t.append(el('div',{style:'border:1px solid var(--bd);border-radius:10px;padding:7px 9px;font-size:13px'+(x.done?';border-color:#2f7d4f':'')},
