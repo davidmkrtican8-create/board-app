@@ -347,6 +347,38 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
 @media (pointer:coarse) and (min-device-width:768px) and (min-device-height:600px) and (max-width:1120px){
  body.compact:is(.focus,.cabside,.tabletLesson) #bar #cols .sw:not(.on):not(.pal){display:none}
 }
+/* One row for the owner's top toolbar. Measure the board, not the browser:
+   the book panel and the sheet list each take a share of the window. */
+body.ownerTools:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
+ container:writing-area / inline-size;padding-block:5px 8px;gap:5px
+}
+@container writing-area (min-width:1010px){
+ #main #bar{display:grid;grid-template-columns:36px minmax(64px,1fr) auto minmax(0,max-content) auto;
+  grid-template-rows:24px 20px;gap:0 5px;align-items:center}
+ #main #bar .br{display:none}
+ #main #bar #hp{grid-area:1/1/3/2}
+ #main #bar #title{grid-area:1/2/2/3;width:100%;min-width:0;height:24px;font-size:14px;padding:1px 3px;text-overflow:ellipsis}
+ #main #bar #st{grid-area:2/2/3/3;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px;font-size:11px}
+ #main #bar #ntb{grid-area:1/3/3/4;padding:4px 6px}
+ #main #bar .tg{grid-area:1/4/3/5;flex-wrap:nowrap;min-width:0;max-width:100%;margin-inline:4px;box-sizing:border-box;overflow-x:auto;scrollbar-width:thin}
+ #main #bar .tg>*{flex:none}
+ #main #bar .rg{grid-area:1/5/3/6;flex-wrap:nowrap;margin-left:0}
+}
+@container writing-area (1010px <= width < 1160px){
+ #main #bar .tg{gap:1px;margin:0}
+ #main #bar .sep{margin-inline:2px}
+ #main #bar .sw{margin-inline:1px}
+ #main #bar .rg{gap:4px}
+ #main #bar #callb{padding-inline:9px}
+}
+@container writing-area (1010px <= width < 1060px){
+ #main #bar #callb .lbl{display:none}
+ #main #bar #callb{width:36px;padding:0;justify-content:center}
+}
+@container writing-area (min-width:1200px){
+ #main #bar{grid-template-columns:36px minmax(64px,1fr) auto minmax(0,max-content) minmax(max-content,1fr)}
+ #main #bar .rg{justify-self:end}
+}
 </style>
 <script defer src="/references.js"></script>
 </head>
@@ -514,7 +546,7 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont','pagePaper'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+const postOp=(op,b,changeId)=>{const h={};if(op.inkV===2||op.stroke?.inkV===2||['delPage','clear','folder','delFolder','pageFolder','pageCont','pagePaper'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
  if(changeId)h['X-Board-Change']=changeId;
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
 // Правки храним в IndexedDB до ответа сервера. Курсоры, звонок и черновые штрихи в очередь не попадают.
@@ -779,7 +811,7 @@ function onLive(o){ // черновик чужой линии, пока её р�
   if(i0===0&&pts.length<L.pts.length)return; // устаревшее сообщение
   for(let j=0;j<pts.length;j++)L.pts[i0+j]=pts[j];
   if(pr){L.pr=L.pr||[];for(let j=0;j<pr.length;j++)L.pr[i0/2+j]=pr[j]}
- }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,d:o.d?1:0,c:o.c,w:o.w,pts:pts.slice(),pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
+ }else{if(i0)return;if(L&&!ovLive(L))rd(true);live[o.from]={id:o.id,page:o.page,k:o.k,d:o.d?1:0,c:o.c,w:o.w,pts:pts.slice(),inkV:o.inkV,pr:pr?pr.slice():undefined,s:typeof o.s==='string'?o.s:undefined,a:+o.a||0}}
  live[o.from].at=Date.now();
  if(o.k==='text'&&typeof o.rep==='string'){const P=strokes[o.page]||{},sk=P[o.rep];live[o.from].rep=o.rep;if(sk&&!sk._hide){sk._hide=1;if(inkC)inkC.key=null}} // правят старый текст — прежний вид прячем, пока печатают
  if(ovLive(live[o.from])){lesson?.paint();ovRq()}else rd(true); // чужое перо/маркер — на верхнем прозрачном слое: доска под ним не перерисовывается (одновременное письмо не тормозит)
@@ -980,7 +1012,74 @@ function drawAxes(s,col){
  ctx.fillText('x',xe+.2*u,Y(0)+.05*u);ctx.textBaseline='bottom';ctx.fillText('y',X(0)+.22*u,ye-.02*u);
  ctx.restore();
 }
+// Only the authenticated owner receives this flag. Keep the legacy preference untouched.
+let ownerBrush=false;
+function enableOwnerBrush(){
+ if(!isTeacher||ownerBrush)return;
+ ownerBrush=true;document.body.classList.add('ownerTools');
+ const input=$('prs');
+ input.parentElement.lastChild.textContent=' Плавный нажим стилуса';
+ input.checked=S.ownerPressure!==false;
+ input.onchange=()=>{S.ownerPressure=input.checked;saveS()};
+}
+function pressureValue(e,previous=.5){
+ const v=e.pressure;
+ if(!Number.isFinite(v)||v<=0)return previous;
+ return Math.min(1,Math.round(v*100)/100);
+}
+// Causal smoothing: no lookahead, no change to coordinates used for recognition.
+function nextPressure(s,e){
+ const last=s.pr[s.pr.length-1],raw=pressureValue(e,last);
+ const dt=Math.max(0,e.timeStamp-s.pressureTime);
+ s.pressureTime=e.timeStamp;
+ const gain=Number.isFinite(dt)?Math.min(.86,Math.max(.42,1-Math.exp(-dt/8))):.55;
+ return Math.round((last+gain*(raw-last))*100)/100
+}
+// Same quadratic centreline as the fixed pen. Fill the swept area once per batch.
+// Every subpath winds clockwise, including at a reversal or self-intersection.
+function drawPressure(s,col,i0,noTail){
+ const p=s.pts,n=p.length/2,pr=s.pr;
+ if(!n||!pr||pr.length!==n)return false;
+ const radius=i=>s.w*(.2+.6*pr[i]);
+ const start=Math.max(1,i0);
+ let x=p[0],y=p[1],r=radius(0);
+ ctx.fillStyle=col;ctx.beginPath();
+ function cap(){ctx.moveTo(x+r,y);ctx.arc(x,y,r,0,Math.PI*2)}
+ function line(X,Y,R){
+  const dx=X-x,dy=Y-y,len=Math.sqrt(dx*dx+dy*dy);
+  if(len>1e-6){
+   const nx=dy/len,ny=-dx/len;
+   ctx.moveTo(x+nx*r,y+ny*r);ctx.lineTo(X+nx*R,Y+ny*R);
+   ctx.lineTo(X-nx*R,Y-ny*R);ctx.lineTo(x-nx*r,y-ny*r);ctx.closePath()
+  }
+  x=X;y=Y;r=R;cap()
+ }
+ if(n===1){if(!noTail)cap()}
+ else{
+  if(start===1){
+   cap();line((x+p[2])/2,(y+p[3])/2,(r+radius(1))/2)
+  }else{
+   x=(p[2*start-2]+p[2*start])/2;y=(p[2*start-1]+p[2*start+1])/2;
+   r=(radius(start-1)+radius(start))/2
+  }
+  for(let i=start;i<n-1;i++){
+   const j=2*i,cx=p[j],cy=p[j+1],cr=radius(i);
+   const ex=(cx+p[j+2])/2,ey=(cy+p[j+3])/2,er=(cr+radius(i+1))/2;
+   const ax=x,ay=y,ar=r;
+   const bend=Math.max(Math.abs(ax-2*cx+ex),Math.abs(ay-2*cy+ey),Math.abs(ar-2*cr+er));
+   const count=Math.min(12,Math.ceil(Math.sqrt(bend*1.6)));
+   for(let k=1;k<count;k++){
+    const t=k/count,u=1-t;
+    line(u*u*ax+2*u*t*cx+t*t*ex,u*u*ay+2*u*t*cy+t*t*ey,u*u*ar+2*u*t*cr+t*t*er)
+   }
+   line(ex,ey,er)
+  }
+  if(!noTail)line(p[2*n-2],p[2*n-1],radius(n-1))
+ }
+ ctx.fill();return true
+}
 function drawPen(s,col){
+ if(s.inkV===2&&drawPressure(s,col,0,false))return;
  const p=s.pts,n=p.length/2,pr=s.pr;
  ctx.strokeStyle=col;ctx.lineCap='round';ctx.lineJoin='round';
  if(pr&&pr.length===n&&n>2){ // нажим: толщина зависит от давления
@@ -1643,6 +1742,7 @@ function penPiece(s,i0,noTail){ // noTail — без прямого «хвост
  const p=s.pts,n=p.length/2,pr=s.pr,M=i=>[(p[2*i-2]+p[2*i])/2,(p[2*i-1]+p[2*i+1])/2];
  ctx.strokeStyle=inkCol(s.c);ctx.lineCap='round';ctx.lineJoin='round';
  if(n<3){if(!noTail)drawPen(s,inkCol(s.c));return} // из двух точек выйдет только прямая, которая потом торчит «крючком» — ждём третью
+ if(s.inkV===2&&drawPressure(s,inkCol(s.c),i0,noTail))return;
  if(pr&&pr.length===n){
   const W=i=>{let a=0,c=0;for(let j=Math.max(0,i-3);j<=Math.min(n-1,i+3);j++){a+=pr[j];c++}return s.w*(.7+.6*a/c)};
   if(i0<=1){const m=M(1);ctx.lineWidth=W(0);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(m[0],m[1]);ctx.stroke()}
@@ -2100,7 +2200,7 @@ function connectES(){
  const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
  es=new EventSource('/api/'+room+'/events?c='+me+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
  es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,lessonFrame,
-  loadCallIce,motionNodes,warn:t=>note(t,'',5500,'lesson')});
+  loadCallIce,motionNodes,enableOwnerBrush,warn:t=>note(t,'',5500,'lesson')});
 lesson?.event(JSON.parse(e.data))});
  es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
@@ -2645,7 +2745,7 @@ function eraseAt(x,y){
 }
 function imgAt(x,y){const ims=images[page]||{};let f=null;
  for(const id in ims){const g=ims[id];if(x>=g.x&&x<=g.x+g.w&&y>=g.y&&y<=g.y+g.h&&(!f||(g.z||0)>=(ims[f].z||0)))f=id}return f}
-const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr)r.pr=o.pr;if(o.a)r.a=o.a;if(o.ink3)r.ink3=o.ink3;if(o.cuts)r.cuts=o.cuts;return r};
+const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr){r.pr=o.pr;if(o.inkV===2)r.inkV=2}if(o.a)r.a=o.a;if(o.ink3)r.ink3=o.ink3;if(o.cuts)r.cuts=o.cuts;return r};
 function addObj(o){ // добавить свой объект на доску (штрих, текст, оси)
  (strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});redraw();
 }
@@ -2852,7 +2952,8 @@ cv.addEventListener('pointerdown',e=>{
   editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]],lp:[p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
- cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,pr:(e.pointerType==='pen'&&S.prs)?[pn(e)]:null,sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
+ const variable=t==='pen'&&e.pointerType==='pen'&&ownerBrush&&S.ownerPressure!==false;
+ cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,...(variable?{inkV:2,pressureTime:e.timeStamp,pr:[pressureValue(e)]}:{pr:e.pointerType==='pen'&&!ownerBrush&&S.prs?[pn(e)]:null}),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='hl'?{id:newId(),k:'hl',pts:[p[0],p[1]],c:hlC(),w:hlW(),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='ers'?{id:newId(),k:'ers',s:'ink',pts:[p[0],p[1]],c:'#000000',w:ersW()}
     :t==='dline'?{id:newId(),k:'line',d:1,pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
@@ -2975,11 +3076,25 @@ cv.addEventListener('pointermove',e=>{
   if(!cur.size)carryMove(cur);
   rd();return} // не чаще раза за кадр: Apple Pencil присылает до 240 движений в секунду — полная перерисовка на каждое тормозила перенос
  if((cur.k==='pen'||cur.k==='hl')&&e.shiftKey&&cur.pts.length>=2){ // Shift — прямая линия от точки, где зажали Shift (отпустили — дальше рисуем от руки)
-  if(!cur.sb){cur.sb=cur.pts.slice();cur.sbp=cur.pr?cur.pr.slice():null}
+  if(!cur.sb){
+   cur.sb=cur.pts.slice();cur.sbp=cur.pr?cur.pr.slice():null;
+   // Neutral pressure at both ends gives exactly the selected width.
+   if(cur.inkV===2&&cur.sbp)cur.sbp[cur.sbp.length-1]=.5
+  }
+  if(ownerBrush&&cur.k==='pen'){clearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY]}
   const n=cur.sb.length,x0=cur.sb[n-2],y0=cur.sb[n-1];let p=pos(e);
   const dx=p[0]-x0,dy=p[1]-y0,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx),q=Math.round(a/(Math.PI/4))*(Math.PI/4);
-  if(L&&Math.abs(a-q)<4*DEG)p=[r2(x0+L*Math.cos(q)),r2(y0+L*Math.sin(q))]; // почти ровно по горизонтали, вертикали или 45° — выравниваем
-  cur.nofast=1;cur.pts=cur.sb.concat(p);if(cur.sbp)cur.pr=cur.sbp.concat(pn(e));cur.ex=p[0];cur.ey=p[1];cur.sent=Math.min(cur.sent||0,cur.sb.length); // шлём только меняющийся конец прямой, а не всю линиюclearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY];
+  if(ownerBrush&&cur.k==='pen'){
+   // Fade the correction continuously. A long line must not jump by 4° at the tip.
+   const band=Math.min(8,L*view.s*Math.sin(4*DEG));
+   const offset=dx*Math.sin(q)-dy*Math.cos(q);
+   const ratio=band>0?Math.abs(offset)*view.s/band:1;
+   if(ratio<1){
+    const t=Math.max(0,(ratio-.2)/.8),pull=offset*(1-t*t*(3-2*t));
+    p=[r2(p[0]-pull*Math.sin(q)),r2(p[1]+pull*Math.cos(q))]
+   }
+  }else if(L&&Math.abs(a-q)<4*DEG)p=[r2(x0+L*Math.cos(q)),r2(y0+L*Math.sin(q))]; // почти ровно по горизонтали, вертикали или 45° — выравниваем
+  cur.nofast=1;cur.pts=cur.sb.concat(p);if(cur.sbp)cur.pr=cur.sbp.concat(cur.inkV===2 ? .5 : pn(e));cur.ex=p[0];cur.ey=p[1];cur.sent=Math.min(cur.sent||0,cur.sb.length); // шлём только меняющийся конец прямой, а не всю линию
  }else if(cur.k==='pen'||cur.k==='ers'||cur.k==='hl'){
   // Shift отпустили чуть раньше, чем перо: пока перо почти на месте, линию не трогаем — иначе в конце «крючок»
   if(cur.sb&&cur.sl&&Math.hypot(e.clientX-cur.sl[0],e.clientY-cur.sl[1])<18)return;
@@ -2988,7 +3103,7 @@ cv.addEventListener('pointermove',e=>{
   evs.forEach(v=>{let p=pos(v);const n=cur.pts.length;
    if(cur.edgeTrace&&cur.edgeTrace.length<19000)cur.edgeTrace.push(p[0],p[1]);
    if(cur.sm){cur.ex+=(p[0]-cur.ex)*.4;cur.ey+=(p[1]-cur.ey)*.4;p=[r2(cur.ex),r2(cur.ey)]} // мышь шагает по пикселю — сглаживаем «лесенку»
-   if(n<19000&&Math.hypot(p[0]-cur.pts[n-2],p[1]-cur.pts[n-1])>=min){cur.pts.push(p[0],p[1]);if(cur.pr)cur.pr.push(pn(v))}});
+   if(n<19000&&Math.hypot(p[0]-cur.pts[n-2],p[1]-cur.pts[n-1])>=min){cur.pts.push(p[0],p[1]);if(cur.pr)cur.pr.push(cur.inkV===2?nextPressure(cur,v):pn(v))}});
  }else{const p=cur.vertices?lineEnd(cur,pos(e,true)):pos(e);let x=p[0],y=p[1];const R=(cur.k==='shape'&&RATIO[cur.s])||(cur.k==='solid'?1:0);
   if(R){const dx=x-cur.pts[0],dy=y-cur.pts[1],m=Math.max(Math.abs(dx),Math.abs(dy)/R); // круг, квадрат, куб, шар — без искажений
    x=r2(cur.pts[0]+(dx<0?-m:m));y=r2(cur.pts[1]+(dy<0?-m*R:m*R))}
@@ -2999,7 +3114,7 @@ cv.addEventListener('pointermove',e=>{
  if(n-lastEmit>35){lastEmit=n;const inc=cur.k==='pen'||cur.k==='hl'||cur.k==='ers';
   // перо/маркер/ластик: шлём только новые точки (и иногда всю линию — на случай потерянного сообщения)
   cur.ns=(cur.ns||0)+1;const i0=inc&&cur.sent&&cur.ns%10?Math.max(0,cur.sent-2):0;cur.sent=cur.pts.length;
-  send({t:'live',page:page,id:cur.id,i0:i0,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts.slice(i0),pr:cur.pr?cur.pr.slice(i0/2):undefined,s:cur.s})}
+  send({t:'live',page:page,id:cur.id,i0:i0,k:cur.k,d:cur.d,c:cur.c,w:cur.w,pts:cur.pts.slice(i0),inkV:cur.inkV,pr:cur.pr?cur.pr.slice(i0/2):undefined,s:cur.s})}
 });
 function end(e){
  if(midHeld!==null&&(e.pointerId===midHeld||(e.pointerType==='mouse'&&e.button===1)))midHeld=null;
@@ -3057,10 +3172,10 @@ function end(e){
  }
  else if(s.k==='pen'||s.k==='ers'){
   const p=pos(e),n=s.pts.length;if(!s.sb&&(p[0]!==s.pts[n-2]||p[1]!==s.pts[n-1])){s.pts.push(p[0],p[1]);if(s.pr)s.pr.push(s.pr[s.pr.length-1])} // у прямой с Shift конец уже выровнен — точку отпускания не добавляем
-  if(s.pr){const mn=Math.min(...s.pr),mx=Math.max(...s.pr);if(mx-mn<.06||s.pr.length!==s.pts.length/2)s.pr=null;else s.pr=s.pr.map(v=>Math.round(v*100)/100)}
+  if(s.pr){const mn=Math.min(...s.pr),mx=Math.max(...s.pr);if((s.inkV===2?mn===.5&&mx===.5:mx-mn<.06)||s.pr.length!==s.pts.length/2)s.pr=null;else s.pr=s.pr.map(v=>Math.round(v*100)/100)}
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
- const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr)o.pr=s.pr;if(s.s)o.s=s.s;if(s.a)o.a=s.a;
+ const o={id:s.id,k:s.k,pts:s.pts,c:s.c,w:s.w};if(s.d&&s.k==='line')o.d=1;if(s.pr){o.pr=s.pr;if(s.inkV===2)o.inkV=2}if(s.s)o.s=s.s;if(s.a)o.a=s.a;
  // После доводки концов у прямой и пунктира одинаковая проверка попадания.
  if(s.boxes&&(o.k==='pen'||o.k==='line'))rememberSectionStroke(s,o);
  if(sectionBox(o))editStroke=null;
@@ -6437,7 +6552,7 @@ function inkPieces(path,hideTraces=false){
  function piece(a,b){
   if(range){a=Math.max(a,range[0]);b=Math.min(b,range[1])}
   if(b-a<1e-7)return;
-  const seg={pts:[],depth:depth?[]:null,pr:pr?[]:null,c:path.c,w:path.w,d:path.d,start:a};
+  const seg={pts:[],inkV:path.inkV,depth:depth?[]:null,pr:pr?[]:null,c:path.c,w:path.w,d:path.d,start:a};
   function point(t){
    const i=Math.floor(t),k=Math.min(end,i+1),f=t-i;
    for(let j=0;j<2;j++)seg.pts.push(pts[2*i+j]*(1-f)+pts[2*k+j]*f);

@@ -260,6 +260,7 @@ function apply(s, op) {
       }
       if (['line', 'arrow', 'rect', 'ellipse', 'poly', 'shape'].includes(kind) && Number.isFinite(+k.a) && +k.a) o.a = num(k.a, -7, 7, 0); // поворот фигуры, радианы
       if (kind === 'pen' && Array.isArray(k.pr) && k.pr.length === pts.length / 2 && k.pr.every(v => typeof v === 'number' && v >= 0 && v <= 1)) o.pr = k.pr.map(v => Math.round(v * 100) / 100); // нажим пера
+      if(o.pr&&k.inkV===2)o.inkV=2;
       // Заменяем только исходные штрихи пера вместе с записью привязанного рисунка.
       if (op.sectionIds !== undefined) {
         const ids = op.sectionIds, ps = st[op.page];
@@ -3014,6 +3015,12 @@ http.createServer((req, res) => {
       if (op && op.t === 'calc' && op.k !== 'req') { // разрешить / убрать калькулятор может только репетитор этого ученика
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
+      }
+      const ink = op?.t==='live' ? op : op?.t==='stroke' ? op.stroke : null;
+      if (ink?.inkV === 2) {
+        const existing = op.t==='stroke' && r.s.strokes[op.page]?.[ink.id]?.inkV===2;
+        if (ink.k!=='pen' || index.students.find(x=>x.id===r.id)?.owner!=='owner' ||
+            (!existing && auth(req)?.id!=='owner')) delete ink.inkV;
       }
       const changeId = String(req.headers['x-board-change'] || '');
       const tracked = /^[a-f0-9]{32}$/.test(changeId);

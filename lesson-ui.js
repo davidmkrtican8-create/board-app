@@ -112,7 +112,7 @@ window.lessonSpeed=v=>{
  select.onchange=()=>{v.preservesPitch=true;v.webkitPreservesPitch=true;v.playbackRate=Number(select.value)};
  label.append(select);v.after(label)
 };
-window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCallIce,motionNodes})=>{
+window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCallIce,motionNodes,enableOwnerBrush})=>{
  const el=(tag,text,parent)=>{const a=document.createElement(tag);if(text)a.textContent=text;parent?.append(a);return a};
  const style=el('style',null,document.head);
  style.textContent=`
@@ -850,7 +850,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
     secret=state.resumed?resume:x.secret;
     if(previous&&job===previous&&state.resumed!==previous)abort('Сеанс записи завершён. Проверьте записи уроков.');
     clearTimeout(restoreTimer);clearTimeout(disconnectTimer);disconnectTimer=null;restoring=false;
-    host=state.teacher;pilot=!!state.pilot;session?.resume();ui();
+    host=state.teacher;pilot=!!state.pilot;if(host&&pilot)enableOwnerBrush?.();session?.resume();ui();
     if(host&&screen&&call.on){
      checkSource();
      if(screen)try{await post('share')}catch{if(seq===joining)interrupted()}
