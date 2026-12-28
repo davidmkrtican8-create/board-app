@@ -14,6 +14,10 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17141f;--panel:#221e2e;--tx:#ece8f5;--mut:#9a93b0;--ac:#a98bf0;--bd:#3a3450}}
 :root[data-theme="dark"]{--bg:#17141f;--panel:#221e2e;--tx:#ece8f5;--mut:#9a93b0;--ac:#a98bf0;--bd:#3a3450}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}input,textarea{-webkit-user-select:text;user-select:text}
+body.admfocus.sharedBar #app #bar{position:absolute!important;inset:0 0 auto 0;height:48px;box-sizing:border-box;padding:0 8px;gap:3px;z-index:2;pointer-events:none;background:transparent;box-shadow:none;flex-wrap:nowrap}
+body.admfocus.sharedBar #app #bar>:is(button,#nm){pointer-events:auto}
+body.admfocus.sharedBar #app #bar #nm{flex:none;width:108px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:auto;font-size:15px}
+body.admfocus.sharedBar #app #bar button{padding-inline:7px;white-space:nowrap}
 body.admfocus #side{display:none}
 body.admfocus #bar>*:not(.keep):not(#nm){display:none}
 #fs,#fsb,#th{width:40px;padding-left:0;padding-right:0;text-align:center}
@@ -2236,8 +2240,27 @@ if(localStorage.getItem('nosidebar')==='1')setSB(true);
 // «фокус»: убирает боковые панели (встроенный полный экран Safari ломает клавиатуру, поэтому без него)
 // ⛶ и ⤢ прячут оба списка слева: учеников (здесь) и досок (внутри доски)
 const sideMsg=()=>{try{$('fr').contentWindow.postMessage({t:'side',hide:document.body.classList.contains('admfocus')},location.origin)}catch(e){}};
-onFr(f=>f.addEventListener('load',sideMsg));
-onFr(f=>f.addEventListener('load',()=>{const c=document.getElementById('garc');if(c)c.hidden=true})); // другая доска — гирлянду покажет, только если её включат там // при переходе к другому ученику доска загружается заново
+// Share a row only when the board has room for both sets of controls.
+function syncBoardBar(){
+ const f=$('fr'),b=f?.contentDocument?.body;
+ if(observedBoard!==b){
+  boardMode.disconnect();observedBoard=b;
+  if(b)boardMode.observe(b,{attributes:true,attributeFilter:['class']});
+ }
+ const share=!!(b?.matches('.cabside:not(.tbl,.tbr,.tbb,.focus,.compact)')&&
+  document.body.classList.contains('admfocus')&&$('tasks').hidden&&f.clientWidth>=1400);
+ document.body.classList.toggle('sharedBar',share);
+ b?.classList.toggle('sharedBar',share);
+}
+let observedBoard,barFrame=0;
+function queueBoardBar(){
+ if(!barFrame)barFrame=requestAnimationFrame(()=>{barFrame=0;syncBoardBar()})
+}
+const boardSize=new ResizeObserver(queueBoardBar),boardMode=new MutationObserver(queueBoardBar);
+onFr(f=>{
+ boardSize.observe(f);
+ f.addEventListener('load',()=>{sideMsg();queueBoardBar()});
+});
 $('fs').onclick=()=>{document.body.classList.toggle('admfocus');sideMsg()};
 // настоящий полный экран (кнопка ⤢): вместе с ним включается «фокус»; выход — Esc или ещё раз ⤢
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement,de=document.documentElement;
@@ -2282,7 +2305,8 @@ document.addEventListener('keydown',e=>{
  e.preventDefault();if(o._esc)o._esc();else o.remove()});
 // быстрые клавиши доски (буквы и цифры — свои у каждого, Delete, Esc), когда фокус в кабинете, а не в доске
 window.addEventListener('keydown',e=>{
- if(e.metaKey||e.ctrlKey||e.altKey||!/^(Key[A-Z]|Digit[1-9]|Delete|Escape)$/.test(e.code))return;
+ const backspace=e.code==='Backspace'&&!e.isComposing&&!e.defaultPrevented;
+ if(e.metaKey||e.ctrlKey||e.altKey||(!backspace&&!/^(Key[A-Z]|Digit[1-9]|Delete|Escape)$/.test(e.code)))return;
  const x=document.activeElement;if(x&&(x.tagName==='TEXTAREA'||x.tagName==='INPUT'||x.tagName==='SELECT'||x.isContentEditable))return;
  if(document.querySelector('.dlg'))return;
  const f=$('fr');if(!(f.getAttribute('src')||'').startsWith('/b/'))return;

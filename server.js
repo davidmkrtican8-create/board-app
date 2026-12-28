@@ -3016,12 +3016,6 @@ http.createServer((req, res) => {
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }
       }
-      const ink = op?.t==='live' ? op : op?.t==='stroke' ? op.stroke : null;
-      if (ink?.inkV === 2) {
-        const existing = op.t==='stroke' && r.s.strokes[op.page]?.[ink.id]?.inkV===2;
-        if (ink.k!=='pen' || index.students.find(x=>x.id===r.id)?.owner!=='owner' ||
-            (!existing && auth(req)?.id!=='owner')) delete ink.inkV;
-      }
       const changeId = String(req.headers['x-board-change'] || '');
       const tracked = /^[a-f0-9]{32}$/.test(changeId);
       if (tracked && r.acceptedChanges.has(changeId)) { res.writeHead(204, { 'X-Board-Change-Replayed': '1' }); return res.end(); }

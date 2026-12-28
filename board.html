@@ -347,9 +347,14 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
 @media (pointer:coarse) and (min-device-width:768px) and (min-device-height:600px) and (max-width:1120px){
  body.compact:is(.focus,.cabside,.tabletLesson) #bar #cols .sw:not(.on):not(.pal){display:none}
 }
-/* One row for the owner's top toolbar. Measure the board, not the browser:
+/* One row for the top toolbar. Measure the board, not the browser:
    the book panel and the sheet list each take a share of the window. */
-body.ownerTools:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
+body.cabside:not(.tbl,.tbr,.tbb) #main{padding-block:3px;gap:3px}
+body.cabside.sharedBar #main #bar{padding:0 326px 0 116px;min-height:42px;flex-wrap:nowrap}
+body.cabside.sharedBar #main #bar .tg{min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+body.cabside.sharedBar #main #bar .tg>*{flex:none}
+body.cabside.sharedBar #main #bar .rg{flex:none;flex-wrap:nowrap}
+body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  container:writing-area / inline-size;padding-block:5px 8px;gap:5px
 }
 @container writing-area (min-width:1010px){
@@ -460,7 +465,7 @@ body.ownerTools:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
   <label>Микрофон для звонка <select id="mics"><option value="">Как в системе</option></select></label>
   <div id="micw" hidden style="font-size:12.5px;line-height:1.35;color:#b45309;margin:-4px 0 6px"></div>
   <label class="c"><input type="checkbox" id="snap"> Ровные фигуры (задержать перо)</label>
-  <label class="c"><input type="checkbox" id="prs"> Нажим пера: толщина зависит от силы нажатия (обычно лучше выключить)</label>
+  <label class="c"><input type="checkbox" id="prs"> Плавный нажим стилуса</label>
   <label class="c"><input type="checkbox" id="palm"> Со стилусом пальцы только листают</label>
   <label class="c"><input type="checkbox" id="ring"> Круглый курсор по размеру пера</label>
   <label class="c"><input type="checkbox" id="seec"> Видеть курсоры других</label>
@@ -546,7 +551,7 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b,changeId)=>{const h={};if(op.inkV===2||op.stroke?.inkV===2||['delPage','clear','folder','delFolder','pageFolder','pageCont','pagePaper'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont','pagePaper'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
  if(changeId)h['X-Board-Change']=changeId;
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
 // Правки храним в IndexedDB до ответа сервера. Курсоры, звонок и черновые штрихи в очередь не попадают.
@@ -735,6 +740,7 @@ const r2=v=>Math.round(v*100)/100;
 const DEF={mic:'',speaker:'',nr:'auto',theme:'auto',snap:true,prs:false,palm:true,ring:true,seec:true,showme:true,wl:4,ers:'25',ctime:true};
 const S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem('bset')||'{}'))}catch(e){}
+if(S.smoothPressure===undefined)S.smoothPressure=S.ownerPressure!==false;
 const saveS=()=>{try{localStorage.setItem('bset',JSON.stringify(S))}catch(e){}};
 // действия с горячими клавишами (по умолчанию — как раньше; T и N добавлены)
 const HK=[
@@ -1011,16 +1017,6 @@ function drawAxes(s,col){
  ctx.font='italic '+Math.max(11,u*.4)+'px '+FONT;ctx.textAlign='left';ctx.textBaseline='middle';
  ctx.fillText('x',xe+.2*u,Y(0)+.05*u);ctx.textBaseline='bottom';ctx.fillText('y',X(0)+.22*u,ye-.02*u);
  ctx.restore();
-}
-// Only the authenticated owner receives this flag. Keep the legacy preference untouched.
-let ownerBrush=false;
-function enableOwnerBrush(){
- if(!isTeacher||ownerBrush)return;
- ownerBrush=true;document.body.classList.add('ownerTools');
- const input=$('prs');
- input.parentElement.lastChild.textContent=' Плавный нажим стилуса';
- input.checked=S.ownerPressure!==false;
- input.onchange=()=>{S.ownerPressure=input.checked;saveS()};
 }
 function pressureValue(e,previous=.5){
  const v=e.pressure;
@@ -1325,6 +1321,25 @@ function placeDone(){ // кнопки рядом с редактируемой �
  const solid=!g&&strokes[page]?.[editStroke]?.k==='solid',gap=solid?solidGap():8;
  const s=view.s;let y=(rc[3]-view.y)*s+gap,x=(rc[2]-view.x)*s-(solid?gap:0);x=Math.max(6,Math.min(cw-6,x));
  const vis=all.filter(q=>!q.hidden);
+ if(tool()==='mv'&&!dl.hidden&&!solid){
+  // Pack first so that all rows, including Delete, fit near the page edges.
+  const limit=cw-12,rows=[];let width=0,height=0;
+  for(const q of vis){
+   const w=q.offsetWidth,h=q.offsetHeight;
+   if(!rows.length||width+8+w>limit){rows.push([]);width=0}
+   width+=w+(width?8:0);height=Math.max(height,h);
+   rows.at(-1).push({q,end:width});
+  }
+  const right=Math.min(cw-6,Math.max(x,6+Math.max(...rows.map(r=>r.at(-1).end))));
+  const total=rows.length*(height+8)-8,above=(rc[1]-view.y)*s-gap-total;
+  if(y+total>ch-6&&above>=6)y=above;
+  y=Math.max(6,Math.min(ch-total-6,y));
+  for(const row of rows){
+   for(const {q,end} of row){q.style.left=right-end+'px';q.style.top=y+'px'}
+   y+=height+8
+  }
+  return
+ }
  if(!ce.hidden||solid)x=Math.min(cw-6,Math.max(x,vis.reduce((n,q)=>n+q.offsetWidth+8,0)));
  let rx=x,row=0;y=Math.max(6,Math.min(ch-2*(b.offsetHeight+8)-6,y));
  for(const q of vis){let lx=rx-q.offsetWidth;if(lx<6&&rx!==x){row++;rx=x;lx=rx-q.offsetWidth}lx=Math.max(6,lx);q.style.left=lx+'px';q.style.top=(y+row*(b.offsetHeight+8))+'px';rx=lx-8}
@@ -1849,7 +1864,7 @@ function redraw(lo){ // lo===true — изменились только черн
   if(cur&&cur.mq){const P=lassoPoly(cur);if(P){ctx.beginPath();ctx.moveTo(P[0],P[1]);for(let i=2;i<P.length;i+=2)ctx.lineTo(P[i],P[i+1]);ctx.closePath();ctx.fillStyle='rgba(106,63,196,.07)';ctx.fill();ctx.stroke()}
    else R(...cur.mq)}
   ctx.restore();
-  if(msel&&!viewOnly){const r=HZ()*.32;ctx.save();for(const [,x,y] of gszCorners()){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle=kind==='width'||kind==='height'?'#a88af9':'#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}} // кружки в углах — растянуть всё выделенное
+  if(msel&&!viewOnly){const r=HZ()*.32;ctx.save();for(const [kind,x,y] of gszCorners()){ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.fillStyle=kind==='width'||kind==='height'?'#a88af9':'#fff';ctx.fill();ctx.lineWidth=2.5/s;ctx.strokeStyle='rgba(106,63,196,.95)';ctx.stroke()}ctx.restore()}} // кружки в углах — растянуть всё выделенное
  if(editStroke&&strokes[page]&&strokes[page][editStroke]){ // пунктирная рамка вокруг только что созданного объекта
   const bb=strokeBox(strokes[page][editStroke]);ctx.save();ctx.strokeStyle='rgba(106,63,196,.9)';ctx.lineWidth=2/s;ctx.setLineDash([8/s,6/s]);
   ctx.strokeRect(bb[0],bb[1],bb[2]-bb[0],bb[3]-bb[1]);ctx.restore();
@@ -2176,7 +2191,8 @@ function onOp(o,received){
  if(o.t==='erase')imgGone(o.ids||[o.id]); // и свои (эхо с сервера), и чужие
  if(o.t==='clear')imgGone(Object.keys(images[o.page]||{}));
  if(o.t==='delPage')imgGone(Object.keys(images[o.id]||{}));
- if(o.t==='erase'){(o.ids||[o.id]).forEach(id=>{if(strokes[o.page])delete strokes[o.page][id];if(images[o.page])delete images[o.page][id]})}
+ // Local deletion already ran. A late echo must not erase a stroke restored by Undo.
+ if(o.t==='erase'&&o.from!==me){(o.ids||[o.id]).forEach(id=>{if(strokes[o.page])delete strokes[o.page][id];if(images[o.page])delete images[o.page][id]})}
  if(o.t==='clear'){strokes[o.page]={};images[o.page]={}}
  if(o.t==='delPage'){if(o.from!==me&&pages.some(p=>p.id===o.id)&&pages.length>1)removePage(o.id);return}
  if(o.t==='addPage'&&!pages.some(p=>p.id===o.id))pages.push(Object.assign({id:o.id,title:o.title},o.paper?{paper:o.paper}:{},o.ruling?{ruling:o.ruling}:{},o.infinite===true?{c:1,infinite:true}:o.c?{c:1}:{}));
@@ -2200,7 +2216,7 @@ function connectES(){
  const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
  es=new EventSource('/api/'+room+'/events?c='+me+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
  es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,lessonFrame,
-  loadCallIce,motionNodes,enableOwnerBrush,warn:t=>note(t,'',5500,'lesson')});
+  loadCallIce,motionNodes,warn:t=>note(t,'',5500,'lesson')});
 lesson?.event(JSON.parse(e.data))});
  es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
@@ -2952,8 +2968,8 @@ cv.addEventListener('pointerdown',e=>{
   editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]],lp:[p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
- const variable=t==='pen'&&e.pointerType==='pen'&&ownerBrush&&S.ownerPressure!==false;
- cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,...(variable?{inkV:2,pressureTime:e.timeStamp,pr:[pressureValue(e)]}:{pr:e.pointerType==='pen'&&!ownerBrush&&S.prs?[pn(e)]:null}),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
+ const variable=t==='pen'&&e.pointerType==='pen'&&S.smoothPressure!==false;
+ cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,...(variable?{inkV:2,pressureTime:e.timeStamp,pr:[pressureValue(e)]}:{pr:null}),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='hl'?{id:newId(),k:'hl',pts:[p[0],p[1]],c:hlC(),w:hlW(),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='ers'?{id:newId(),k:'ers',s:'ink',pts:[p[0],p[1]],c:'#000000',w:ersW()}
     :t==='dline'?{id:newId(),k:'line',d:1,pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
@@ -3081,10 +3097,10 @@ cv.addEventListener('pointermove',e=>{
    // Neutral pressure at both ends gives exactly the selected width.
    if(cur.inkV===2&&cur.sbp)cur.sbp[cur.sbp.length-1]=.5
   }
-  if(ownerBrush&&cur.k==='pen'){clearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY]}
+  if(cur.k==='pen'){clearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY]}
   const n=cur.sb.length,x0=cur.sb[n-2],y0=cur.sb[n-1];let p=pos(e);
   const dx=p[0]-x0,dy=p[1]-y0,L=Math.hypot(dx,dy),a=Math.atan2(dy,dx),q=Math.round(a/(Math.PI/4))*(Math.PI/4);
-  if(ownerBrush&&cur.k==='pen'){
+  if(cur.k==='pen'){
    // Fade the correction continuously. A long line must not jump by 4° at the tip.
    const band=Math.min(8,L*view.s*Math.sin(4*DEG));
    const offset=dx*Math.sin(q)-dy*Math.cos(q);
@@ -3259,7 +3275,9 @@ document.addEventListener('keydown',e=>{
  if(plain&&hkSet!==null){e.preventDefault();hkCatch(e);return} // в настройках ждём новую клавишу
  if(plain){const a=HK.find(h=>hk(h.id)===e.code)||(e.code==='KeyB'&&!HK.some(h=>hk(h.id)==='KeyB')?HK[0]:null); // быстрые клавиши — свои у каждого (настройки → «Горячие клавиши»)
   if(a){a.run();return}}
- if(plain&&(e.key==='Delete'||e.key==='Backspace')&&(editStroke||editImg||msel)){if(delSel())e.preventDefault();return} // удалить выделенное
+ if(plain&&(e.key==='Delete'||e.key==='Backspace')&&(editStroke||editImg||msel)){
+  if(a?.isContentEditable||cropM||e.isComposing||e.defaultPrevented)return;
+  if(delSel())e.preventDefault();return} // удалить выделенное
  const z=e.code==='KeyZ',y=e.code==='KeyY';
  if(!(e.metaKey||e.ctrlKey)||!(z||y))return;
  e.preventDefault();if(viewOnly)return;(y||e.shiftKey)?redoAct():undo();
@@ -3373,7 +3391,7 @@ window.addEventListener('message',e=>{
  if(e.origin!==location.origin)return;const d=e.data;if(!d)return;
  if(d.t==='key'){if(!viewOnly)(d.a==='redo'?redoAct:undo)();return}
  if(d.t==='theme'&&['auto','light','dark'].includes(d.v)){S.theme=d.v;$('theme').value=d.v;saveS();applyTheme();return}
- if(d.t==='hotkey'&&/^(Key[A-Z]|Digit[1-9]|Delete|Escape)$/.test(d.code)){document.dispatchEvent(new KeyboardEvent('keydown',{code:d.code,key:d.key||''}));return} // клавиша нажата, когда фокус в кабинете
+ if(d.t==='hotkey'&&/^(Key[A-Z]|Digit[1-9]|Delete|Backspace|Escape)$/.test(d.code)){document.dispatchEvent(new KeyboardEvent('keydown',{code:d.code,key:d.key||''}));return} // клавиша нажата, когда фокус в кабинете
  if(d.t==='side'){document.body.classList.toggle('cabside',!!d.hide);document.body.classList.remove('sideon');setTimeout(resize,30);return} // кабинет в режиме ⛶ / ⤢ прячет и список досок
  if(d.t==='snapnow'){snapAll(true).finally(()=>e.source.postMessage({t:'snapdone'},location.origin));return}
  if(d.t==='pdfreq'){buildPDF(false).then(async r=>{const b=new Uint8Array(await r.blob.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));
@@ -7428,7 +7446,9 @@ document.addEventListener('pointerdown',e=>{
  if(!$('stkp').hidden&&!$('stkp').contains(e.target)&&!$('stkb').contains(e.target))$('stkp').hidden=true;
  if(!$('hlp').hidden&&!$('hlp').contains(e.target)&&!$('thl').contains(e.target))$('hlp').hidden=true;
  if(!$('wdp').hidden&&!$('wdp').contains(e.target)&&!$('wdb').contains(e.target))$('wdp').hidden=true},true);
-['snap','prs','palm','ring','seec','showme'].forEach(id=>{$(id).checked=!!S[id];$(id).onchange=()=>{S[id]=$(id).checked;saveS();setCursor();drawOverlay()}});
+$('prs').checked=S.smoothPressure!==false;
+$('prs').onchange=()=>{S.smoothPressure=$('prs').checked;saveS()};
+['snap','palm','ring','seec','showme'].forEach(id=>{$(id).checked=!!S[id];$(id).onchange=()=>{S[id]=$(id).checked;saveS();setCursor();drawOverlay()}});
 if(isTeacher){$('ctimel').hidden=false;$('ctime').checked=S.ctime!==false;$('ctime').onchange=()=>{S.ctime=$('ctime').checked;saveS();callSt();callTime()}} // время звонка: репетитор может скрыть — и у учеников тоже
 $('theme').value=S.theme;$('theme').onchange=()=>{S.theme=$('theme').value;saveS();applyTheme()};
 const quickNoise=$('callNr'),noiseSettings=$('nrs');
