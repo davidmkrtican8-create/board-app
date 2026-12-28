@@ -262,7 +262,7 @@ body.nosidebar #side{display:none}
   if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button:not(#fmore),#myname,#mysubj,#myring').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
  <div id="main">
-  <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика">📚 Домашка<span id="hwkn"></span></button><button id="lessonRecords" hidden>Записи уроков</button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
+  <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика"><span id="hwLabel">📚 Домашка</span><span id="hwkn"></span></button><button id="lessonRecords" hidden>Записи уроков</button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
   <div id="work">
    <iframe id="fr" allow="microphone; camera; autoplay; clipboard-write; display-capture"></iframe>
    <div id="tasks" hidden>
@@ -2461,12 +2461,31 @@ window.hwHasBookTask=(sid,key)=>bookDraftKeys.get(sid)?.has(key);
 async function pending(){
  try{const r=await api('/api/admin/hw-pending');if(!r.ok)return;window.hwPend=await r.json();C().render()}catch(e){}
 }
+// Keep the checked work detached while the teacher solves an exercise on the board.
+// Reattach the same form so expanded answers, drafts and the reading position survive.
+let pausedReview=null;
+function setReviewReturn(value){
+ pausedReview=value;
+ $('hwLabel').textContent=value?'← Вернуться к ДЗ':'📚 Домашка';
+ $('hwk').title=value?'Продолжить проверку · '+value.title:'Домашние задания ученика';
+ $('hwkn').hidden=!!value
+}
+function resumeReview(sid){
+ if(!pausedReview||pausedReview.sid!==sid)return false;
+ const {dialog,top,anchor,offset}=pausedReview;
+ setReviewReturn(null);
+ document.body.append(dialog.o);
+ dialog.b.scrollTop=top;
+ if(anchor)dialog.b.scrollTop+=anchor.getBoundingClientRect().top-dialog.b.getBoundingClientRect().top-offset;
+ return true
+}
 window.hwOnPick=()=>{
  const sid=C().cur(),n=(window.hwPend||{})[sid];$('hwkn').textContent=n?n:'';
  if(draft&&draft.sid!==sid){
   const d=draft;stopDraft();
   if(d.saveTimer)void saveDraft(d);
  }
+ if(pausedReview&&pausedReview.sid!==sid)setReviewReturn(null);
  if(sid===pickedHomework)return;
  pickedHomework=sid;
  if(!sid||draft?.sid===sid||unsavedDrafts.has(sid))return;
@@ -3090,7 +3109,13 @@ async function copyReview(parentReview,sid,h,task,version){
    if(!r.ok)throw Error();
    const j=await r.json();if(j.error){status.textContent=j.error;add.disabled=boards.disabled=false;return}
    status.textContent='Добавлено заданий: '+j.count;add.textContent='Открыть доску';add.disabled=false;
-   add.onclick=()=>{d.close();parentReview.close();C().open(sid,'#p='+j.page)};
+   add.onclick=()=>{
+    const b=parentReview.b,anchor=task?b.querySelectorAll('.ct')[h.tasks.indexOf(task)]:null;
+    const saved={sid,title:h.title,dialog:parentReview,top:b.scrollTop,anchor,
+     offset:anchor?anchor.getBoundingClientRect().top-b.getBoundingClientRect().top:0};
+    d.close();parentReview.close();C().open(sid,'#p='+j.page);
+    setReviewReturn(saved)
+   };
   }catch(e){status.textContent='Не удалось подтвердить добавление. Проверьте доску.'}
  }
 }
@@ -3230,7 +3255,7 @@ async function openOne(d,sid,id){
   h.st!=='new'?el('button',{textContent:'Вернуть на доработку',title:'Ученик сможет исправить ответы и сдать снова; ему придёт уведомление',onclick:async()=>{await finish({t:'return',comment:cm.value,due:dueVal()})}}):null,
   el('button',{textContent:'Закрыть',onclick:d.close})));
 }
-$('hwk').onclick=()=>{const sid=C().cur();if(!sid){alert('Сначала выберите ученика слева');return}const d=dlg();d.b.append(el('p',{className:'mut',textContent:'Загружаю…'}));openList(d,sid)};
+$('hwk').onclick=()=>{const sid=C().cur();if(resumeReview(sid))return;if(!sid){alert('Сначала выберите ученика слева');return}const d=dlg();d.b.append(el('p',{className:'mut',textContent:'Загружаю…'}));openList(d,sid)};
 })();
 </script>
 <script>
