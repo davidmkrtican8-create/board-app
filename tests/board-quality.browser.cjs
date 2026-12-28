@@ -23,7 +23,14 @@ const crypto=require('node:crypto'),net=require('node:net');
   br=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
   const html=fs.readFileSync('board.html','utf8')
   .replace('function startSheets(o){','function startSheets(o){window.fresh=o.firstSheet?!!o.firstSheet.data:true;')
-  .replace("const sig=(to,kind,data)=>", "window.trial={me,call,get AU(){return AU},auStart,adaptVoice,outputRoute,openPage,read:()=>[page,Object.keys(strokes[page]||{}).length,sheetSession?.missing.size]};const sig=(to,kind,data)=>");
+  .replace('const sig=(to,kind,data)=>', `
+    window.trial={
+     frame:lessonFrame,get view(){return view},get strokes(){return strokes[page]},
+     move:viewMoved,observe(paint){lesson={...lesson,paint}},
+     me,call,get AU(){return AU},auStart,adaptVoice,outputRoute,openPage,
+     read:()=>[page,Object.keys(strokes[page]||{}).length,sheetSession?.missing.size]
+    };
+    const sig=(to,kind,data)=>`);
   const errors=[];
   async function tab(id){
    const p=await br.newPage({baseURL,viewport:{width:1440,height:940}});
@@ -38,6 +45,8 @@ const crypto=require('node:crypto'),net=require('node:net');
    await p.waitForFunction(()=>window.trial?.read()[1]===1);
    return p
   }
+  await checkLessonViewport(await tab(0));
+  await checkTextAnchor(await tab(34));
   const [a,b,c]=await Promise.all([tab(0),tab(35),tab(0)]);
   assert.equal(await b.evaluate(()=>trial.read()[0]),'sheet35');
   const box=await b.locator('#ovl').boundingBox();
@@ -145,3 +154,86 @@ const crypto=require('node:crypto'),net=require('node:net');
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
 
+
+async function checkLessonViewport(lessonTab){
+  // Render the actual lesson layer, including the accelerated scroll path.
+  await lessonTab.waitForFunction(()=>document.querySelector("#ovl").width>300);
+  const frames=await lessonTab.evaluate(async()=>{
+   const a=window.trial,canvas=document.createElement('canvas'),camera={};
+   canvas.width=1920;canvas.height=1080;
+   const g=canvas.getContext('2d',{willReadFrequently:true});
+   const original=a.view.s;
+   function sample(width=1920){
+    a.frame(g,camera,width,1080);
+    const data=g.getImageData(0,0,width,1080).data;
+    let left=width,top=1080,right=-1,bottom=-1;
+    for(let i=0;i<data.length;i+=4){
+     if(data[i]<180||data[i+1]>60||data[i+2]>60)continue;
+     const x=i/4%width,y=Math.floor(i/4/width);
+     left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)
+    }
+    return {left,top,w:right-left+1,h:bottom-top+1}
+   }
+   function mark(y){
+    a.strokes['mark'+y]={id:'mark'+y,k:'rect',c:'#ed0000',w:4,pts:[200,y+100,300,y+200]}
+   }
+   mark(0);
+   Object.assign(a.view,{x:-16,y:0});
+   const first=sample();
+   for(let i=1;i<=600;i++){
+    const id='eq'+i;
+    a.strokes[id]={id,k:'text',pts:[130,1300+i*50],w:22,c:'#1565c0',s:'x² − 5x + 6 = 0'}
+   }
+   mark(32000);
+   const expanded=sample();
+   a.view.y=32000;
+   const last=sample(),split=sample(840),back=sample();
+   Object.assign(a.view,{s:original*1.5,x:90});
+   const zoom=sample();
+   let paints=0;
+   a.observe(()=>paints++);
+   const pan=async()=>{a.view.x+=8;a.view.y+=12;a.move();await new Promise(requestAnimationFrame)};
+   await pan();paints=0;await pan();
+   return {first,expanded,last,split,back,zoom,pan:sample(),paints}
+  });
+  await lessonTab.close();
+  const {first,expanded,last,split,back,zoom,pan,paints}=frames;
+  assert.ok(first.w>100);
+  for(const sample of [expanded,last,back])for(const key of ['w','h','left','top'])
+   assert.ok(Math.abs(sample[key]-first[key])<=1,JSON.stringify(frames));
+  for(const sample of [first,split,zoom])assert.ok(sample.w>0&&Math.abs(sample.h-sample.w)<=1);
+  assert.ok(Math.abs(zoom.w-first.w*1.5)<3);
+  assert.ok(paints>0&&pan.top<zoom.top&&pan.left<zoom.left&&pan.w===zoom.w);
+  console.log('Recording viewport, scroll, split and zoom OK');
+}
+
+async function checkTextAnchor(p){
+ await p.click('#ttext');
+ const box=await p.locator('#ovl').boundingBox();
+ await p.mouse.click(box.x+320,box.y+270);
+ const editor=p.locator('textarea.ttx');
+ await editor.fill('x² + 25 = 29\n  y = 2 '+ '1234567890'.repeat(6));
+ const anchor=()=>editor.evaluate(el=>{
+  const r=el.getBoundingClientRect(),b=document.querySelector('#ovl').getBoundingClientRect(),v=trial.view;
+  return {x:v.x+(r.left-b.left)/v.s,y:v.y+(r.top-b.top)/v.s,s:v.s,width:r.width/v.s}
+ });
+ const start=await anchor();
+ await editor.evaluate(async el=>{
+  for(const zoom of [false,true]){
+   el.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:zoom?-90:90,ctrlKey:zoom,clientX:480,clientY:280}));
+   await new Promise(requestAnimationFrame)
+  }
+ });
+ const moved=await anchor();
+ assert.ok(moved.s>start.s);
+ for(const key of ['x','y','width'])assert.ok(Math.abs(start[key]-moved[key])<.1);
+ await editor.press('Control+Enter');
+ const saved=await p.evaluate(()=>Object.values(trial.strokes).find(k=>k.k==='text'));
+ assert.ok(Math.abs(saved.pts[0]-start.x)<.1);
+ assert.ok(saved.s.startsWith('x² + 25 = 29\n  y = 2 ')&&saved.s.split('\n').length>2);
+ await p.click('#undo');await p.waitForFunction(()=>trial.read()[1]===1);
+ await p.click('#redo');await p.waitForFunction(()=>trial.read()[1]===2);
+ assert.deepEqual(await p.evaluate(()=>Object.values(trial.strokes).find(k=>k.k==='text').pts),saved.pts);
+ await p.close();
+ console.log('Text anchor, wrapping, undo and redo OK')
+}

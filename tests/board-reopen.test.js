@@ -131,8 +131,12 @@ test('offline pen survives tab closure and reopening — '+scenario,
   })()`);
  }
  const [left,top]=await a.evaluate("(()=>{const b=document.getElementById('wrap').getBoundingClientRect();return [Math.round(b.left+b.width/2-170),Math.round(b.top+b.height/2)]})()");
+ // Remember the location relative to the board. The toolbar can change height
+ // after Chrome learns that this device uses a stylus.
+ const origin=await a.evaluate("document.getElementById('ovl').getBoundingClientRect().toJSON()");
  const ink=t=>t.evaluate(`(()=>{const c=document.getElementById('cv'),r=c.getBoundingClientRect(),s=c.width/r.width;
- const px=c.getContext('2d').getImageData((${left}-r.left-4)*s,(${top}-r.top-4)*s,360*s,70*s).data;
+ const o=document.getElementById('ovl').getBoundingClientRect();
+ const px=c.getContext('2d').getImageData((${left-origin.left}+o.left-r.left-4)*s,(${top-origin.top}+o.top-r.top-4)*s,360*s,70*s).data;
  let n=0;for(let i=0;i<px.length;i+=4)if(px[i+3]>100&&px[i]<110)n++;return n})()`);
  const blank=await ink(a);
  await a.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});

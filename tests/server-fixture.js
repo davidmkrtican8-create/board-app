@@ -42,7 +42,7 @@ function fixture(t, options = {}) {
       if (name === 'http' || name === 'https') return name === 'https' && options.https ? { ...transport, ...options.https } : transport;
       if (name === 'tls' && options.tls) return options.tls;
       if (name === 'fs' && options.fs) return options.fs;
-      return require(name);
+      return name === './lessons' ? require('../lessons') : require(name);
     },
     __dirname: root, Buffer, URL, console: options.console || console,
     process: { env: { DATA_DIR: data, ADMIN_KEY: 'test-only-password', ...options.env }, pid: process.pid, on() {}, exit() { throw Error('Unexpected server exit'); } },
@@ -58,7 +58,8 @@ function fixture(t, options = {}) {
         const req = new EventEmitter();
         Object.assign(req, { url, method: body === undefined ? 'GET' : 'POST', headers, socket: { remoteAddress: '127.0.0.1' }, destroy() {} });
         const res = new EventEmitter();
-        res.writeHead = (status, responseHeaders = {}) => { res.status = status; res.headers = responseHeaders; res.headersSent = true; };
+        res.setHeader = (key, value) => { res.headers = { ...res.headers, [key]: value }; };
+        res.writeHead = (status, responseHeaders = {}) => { res.status = status; res.headers = { ...res.headers, ...responseHeaders }; res.headersSent = true; };
         res.end = bytes => resolve({ status: res.status, headers: res.headers, body: bytes });
         try {
           handler(req, res);

@@ -991,6 +991,122 @@ function hwPublic(h) { // что видит ученик: правильные �
     tasks: h.tasks.map(t => ({ id: t.id, img: t.img, w: t.w, h: t.h, text: t.text, num: t.num, rep: t.rep ? 1 : 0, short: !!t.ans, ans: done ? t.ans : undefined }))
   };
 }
+// Материал проверки копируем только на доски самого ученика. Вложения из PDF доступны только по явному выбору учителя.
+// На свободном листе нет связи штриха с заданием. По выбору учителя берём
+// записи между заголовками, созданными hwBoard, без исходных условий.
+function hwReviewRegions(state, h) {
+  const ink = state.strokes[h.board] || {}, pictures = state.images[h.board] || {};
+  const regions = h.tasks.map(t => ({ task: t.id, y: ink['h' + t.id + 't']?.pts[1], items: [] }));
+  if (regions.some((r, i) => !Number.isFinite(r.y) || (i && r.y <= regions[i-1].y))) return null;
+  const originals = new Set(h.tasks.flatMap(t => ['h' + t.id + 't', 'h' + t.id + 'i']));
+  for (const [type, source] of [['image', pictures], ['stroke', ink]]) {
+    for (const [key, obj] of Object.entries(source)) {
+      if (originals.has(key)) continue;
+      const start = type === 'image' ? obj.y : obj.pts[1];
+      const region = regions.find((r, i) => start >= r.y && (!regions[i+1] || start < regions[i+1].y));
+      if (region) region.items.push({ type, obj });
+    }
+  }
+  return new Map(regions.map(r => [r.task, r.items]));
+}
+function hwReviewBoard(sid, h, j) {
+  const r = room(sid);
+  if (!r || h.st !== 'checked' || j.reviewVersion !== (h.reviewVersion || 0))
+    return { error: 'Откройте результаты проверки заново.' };
+  const id = () => 'r' + crypto.randomBytes(9).toString('hex');
+  const page = j.page === '' ? id() : j.page, target = r.s.pages.find(p => p.id === page);
+  if (j.page !== '' && (!target || page === h.board)) return { error: 'Выберите другую доску.' };
+  const tasks = h.tasks.filter(t => j.task ? t.id === j.task :
+    (h.max?.[t.id] ? (h.pts?.[t.id] || 0) < h.max[t.id] : (h.marks[t.id] ?? h.auto[t.id]) === 0));
+  if (!tasks.length) return { error: 'Нет заданий для переноса.' };
+  const photos = Array.isArray(j.photos) ? j.photos : [];
+  if (photos.length > h.photos.length || photos.some(p => !p || !h.photos.includes(p.name)))
+    return { error: 'Фотографии изменились. Откройте проверку заново.' };
+  const keys = Array.isArray(j.keys) ? j.keys : [];
+  if (keys.length > tasks.length || keys.some(k => !k || !tasks.some(t => !t.ans && t.sol && t.sol === k.name && k.task === t.id)))
+    return { error: 'Список ответов изменился. Откройте проверку заново.' };
+  // Применяем весь набор к копии листа. При ошибке исходная доска останется без изменений.
+  const strokes = { ...r.s.strokes[page] }, images = { ...r.s.images[page] };
+  const next = { pages: r.s.pages.slice(), strokes: { [page]: strokes }, images: { [page]: images } };
+  const ops = [];
+  if (!target) ops.push({ t: 'addPage', id: page, title: ('Разбор ДЗ · ' + h.title).slice(0, 80), c: 1 });
+  let bottom = 0;
+  for (const im of Object.values(images)) bottom = Math.max(bottom, im.y + im.h);
+  for (const k of Object.values(strokes)) {
+    const extra = ['text','note'].includes(k.k) ? k.w * 1.3 * k.s.split('\n').length : k.w;
+    for (let i = 1; i < k.pts.length; i += 2) bottom = Math.max(bottom, k.pts[i] + extra);
+  }
+  let y = bottom ? bottom + 260 : 54;
+  const fit = height => {
+    if (target && !target.c && y % 1442 + height > 1380) y = (Math.floor(y / 1442) + 1) * 1442 + 54;
+  };
+  function text(value, c = '#211c30') {
+    const lines = String(value).split(/\r?\n/).flatMap(line => line.match(/.{1,46}(?:\s|$)|.{1,46}/gu) || ['']);
+    while (lines.length) {
+      const block = lines.splice(0, 8), s = block.join('\n'), height = block.length * 30 + 10;
+      fit(height);
+      if (s.trim()) ops.push({ t: 'stroke', page, stroke: { id: id(), k: 'text', pts: [60, y], c, w: 23, s } });
+      y += height;
+    }
+  }
+  function picture(name, w, h) {
+    if (!HNAME.test(name)) throw Error('image');
+    const src = mediaStore(fs.readFileSync(path.join(HWD, sid, name)), name.split('.').pop());
+    const scale = Math.min(880 / w, 1100 / h);
+    fit(h * scale + 20);
+    ops.push({ t: 'image', page, img: { id: id(), src, x: 60, y, w: w * scale, h: h * scale } });
+    y += h * scale + 20;
+  }
+  const regions = j.handwriting && h.board ? hwReviewRegions(r.s, h) : new Map();
+  if (!regions) return { error: 'Разметка листа ДЗ изменилась. Снимите отметку переноса записей.' };
+  function handwriting(items) {
+    if (!items?.length) return;
+    let top = Infinity, end = -Infinity;
+    for (const { type, obj } of items) {
+      if (type === 'image') { top = Math.min(top, obj.y); end = Math.max(end, obj.y + obj.h); continue; }
+      const extra = ['text','note'].includes(obj.k) ? obj.w * 1.3 * obj.s.split('\n').length : obj.w;
+      for (let i = 1; i < obj.pts.length; i += 2) {
+        top = Math.min(top, obj.pts[i] - obj.w); end = Math.max(end, obj.pts[i] + extra);
+      }
+    }
+    fit(end - top + 20);
+    const dy = y - top;
+    for (const { type, obj } of items) {
+      if (type === 'image') ops.push({ t: type, page, img: { ...obj, id: id(), y: obj.y + dy } });
+      else ops.push({ t: type, page, stroke: { ...obj, id: id(), pts: obj.pts.map((v, i) => i % 2 ? v + dy : v) } });
+    }
+    y += end - top + 20;
+  }
+  try {
+    for (const t of tasks) {
+      fit(160);
+      text('Задача ' + (h.tasks.indexOf(t) + 1) + (t.num ? ' · №' + t.num : ''), '#6542ba');
+      if (t.text) text(t.text);
+      if (t.img) picture(t.img, t.w || 1000, t.h || 600);
+      text('Ответ ученика: ' + (h.answers[t.id] || (t.ans ? 'не указан' : 'развёрнутое решение')));
+      handwriting(regions.get(t.id));
+      if (t.ans) text('Правильный ответ: ' + t.ans, '#187042');
+      const key = keys.find(k => k.task === t.id);
+      if (key) {
+        text(t.answerOnly ? 'Правильный ответ' : 'Решение из сборника', '#187042');
+        picture(t.sol, num(key.w, 1, 1e5, 1), num(key.h, 1, 1e5, 1));
+      }
+      y += 240;
+    }
+    for (const p of photos) {
+      text('Решение ученика · фото ' + (h.photos.indexOf(p.name) + 1));
+      picture(p.name, num(p.w, 1, 1e5, 1), num(p.h, 1, 1e5, 1));
+    }
+    if (y > imageLimit(next, page) || !ops.every(op => apply(next, op)))
+      return { error: 'На доске недостаточно места. Выберите другую доску.' };
+  } catch (e) { return { error: 'Не удалось перенести материалы. Доска не изменена.' }; }
+  r.s.pages = next.pages;
+  r.s.strokes[page] = strokes;
+  r.s.images[page] = images;
+  save(r);
+  for (const op of ops) bcast(r, { ...op, from: 'srv' });
+  return { page, count: tasks.length };
+}
 function hwBoard(sid, h) { // «Решать на доске»: отдельная доска с задачами и местом под решение
   const r = room(sid); if (!r) return null;
   const pid = 'h' + h.id;
@@ -1993,6 +2109,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
   if (req.method === 'GET' && u.pathname === '/api/admin/hw') {
     const sid = String(u.searchParams.get('s') || '');
     if (!own(sid)) { res.writeHead(404); return res.end(); }
+    if (u.searchParams.get('boards') === '1') return json(res, room(sid)?.s.pages.map(({ id, title }) => ({ id, title })) || []);
     return json(res, hwOf(sid).list);
   }
   if (req.method === 'POST' && u.pathname === '/api/admin/hw') return hwBody(req, res, 60e6, j => {
@@ -2059,6 +2176,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       tgStudent(sid, w => w === 's' ? '📚 Новая домашка от ' + me.name + ': «' + nh.title + '» (' + tasks.length + ' зад.' + dd + ').\nОткрыть: ' + TG.site + '/s/' + sid + '?hw=' + nh.id
         : '📚 ' + sn + ': задана домашка «' + nh.title + '»' + dd + '.');
     } else if (!h) return json(res, { error: 'Домашка не найдена' });
+    else if (j.t === 'review-board') return json(res, hwReviewBoard(sid, h, j));
     else if (['review-draft','check','return'].includes(j.t) &&
       (j.t === 'review-draft' || j.reviewVersion !== undefined) && j.reviewVersion !== (h.reviewVersion || 0))
       return json(res, { error: 'Проверка уже изменилась. Откройте домашку заново.' });
@@ -2159,7 +2277,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
 }
 
 // ---------- тренажёр: ученик сам решает случайные задачи тестовой части (ЕГЭ/ОГЭ) ----------
-// Задачи и ответы владелец выгружает из своих сборников в кабинете («🎯 В тренажёр»): trainer/<сборник>/tasks.json + картинки.
+// Задачи и ответы преподаватель выгружает из своих сборников в кабинете («🎯 В тренажёр»): trainer/<сборник>/tasks.json + картинки.
 // Ответы ученику не отдаём никогда — проверка только здесь. Цель по номеру — 10 верных подряд.
 // Ошибка: вторая попытка; вторая неверная — задача в «Работу над ошибками», закрыть её можно, решив аналог (та же группа g).
 const TRD = path.join(DIR, 'trainer'), TRST = path.join(TRD, 'st'), TRSF = path.join(TRD, '_src.json'), TR_GOAL = 10;
@@ -2178,7 +2296,10 @@ function trOf(sid) {
   const P = TRC[sid]; P.nums = P.nums || {}; P.errs = P.errs || []; P.cur = P.cur || {}; P.fixed = P.fixed || 0;
   return P;
 }
-const trSave = sid => fs.writeFileSync(path.join(TRST, sid + '.json'), JSON.stringify(TRC[sid]));
+function trSave(sid) {
+  TRC[sid].revision = crypto.randomBytes(8).toString('hex');
+  fs.writeFileSync(path.join(TRST, sid + '.json'), JSON.stringify(TRC[sid]));
+}
 // темы номеров (как в сборниках) — ученику подписываем, про что номер
 const TR_TOP = {
   ege: { 1: 'Планиметрия', 2: 'Векторы', 3: 'Стереометрия', 4: 'Начала теории вероятностей', 5: 'Вероятности сложных событий', 6: 'Простейшие уравнения', 7: 'Вычисления и преобразования', 8: 'Производная', 9: 'Задачи с прикладным содержанием', 10: 'Текстовые задачи', 11: 'Графики функций', 12: 'Наибольшее и наименьшее значение функции' },
@@ -2186,34 +2307,43 @@ const TR_TOP = {
 };
 const trTop = (exam, n) => (TR_TOP[exam] || {})[n] || '';
 const trExam = s => s && s.trn && s.trn.exam === 'oge' ? 'oge' : 'ege';
-function trPool(exam) { // все задачи сборников этого экзамена: [{t:'src:k', n, g, src, f}]
+// Сборники, созданные до разделения кабинетов, принадлежат владельцу.
+const trOwner = source => source.owner || 'owner';
+const trAvailable = (source, student) => trOwner(source) === student.owner && source.done && source.exam === trExam(student);
+const trPicture = file => file + '?key=' + sign('trainer-image:' + file);
+function trPool(student) { // все задачи сборников этого экзамена: [{t:'src:k', n, g, src, f}]
   const out = [];
-  for (const S of TRS.list) if (S.exam === exam && S.done) for (const x of trTasks(S.id)) out.push({ t: S.id + ':' + x.k, n: x.n, g: S.id + ':' + x.g, f: '/trnimg/' + S.id + '/' + x.f, a: x.a });
+  for (const S of TRS.list) if (trAvailable(S, student)) for (const x of trTasks(S.id)) out.push({ t: S.id + ':' + x.k, n: x.n, g: S.id + ':' + x.g, f: '/trnimg/' + S.id + '/' + x.f, a: x.a });
   return out;
 }
 const trNumber = value => /^\d{1,2}(?:\.\d{1,8}){1,4}$/.test(String(value || '')) ? String(value) : '';
-const trFind = t => { const [s, k] = String(t).split(':'); const x = trTasks(s).find(y => y.k === k); return x ? { t, n: x.n, number: trNumber(x.number) || String(x.n), g: s + ':' + x.g, f: '/trnimg/' + s + '/' + x.f, a: x.a } : null; };
+const trFind = (t, student) => {
+  const [s, k] = String(t).split(':');
+  if (!TRS.list.some(source => source.id === s && trAvailable(source, student))) return null;
+  const x = trTasks(s).find(y => y.k === k); return x ? { t, n: x.n, number: trNumber(x.number) || String(x.n), g: s + ':' + x.g, f: '/trnimg/' + s + '/' + x.f, a: x.a } : null; };
 const trRight = (ans, a) => { if (right(ans, a)) return true; const x = parseFloat(norm(ans)), y = parseFloat(norm(a)); return /^-?\d+(\.\d+)?$/.test(norm(a)) && isFinite(x) && Math.abs(x - y) < 1e-9; };
 const trRand = L => L[Math.floor(Math.random() * L.length)];
 function trSummary(s, P, full) { // что видит ученик (и преподаватель — с ошибками и картинками)
-  const pool = trPool(trExam(s)), by = {};
+  const pool = trPool(s), by = {};
   pool.forEach(x => { by[x.n] = (by[x.n] || 0) + 1; });
   const nums = Object.keys(by).map(Number).sort((a, b) => a - b).map(n => { const q = P.nums[n] || {}; return { n, top: trTop(trExam(s), n), total: by[n], streak: q.streak || 0, best: q.best || 0, ok: q.ok || 0, all: q.all || 0, done: (q.best || 0) >= TR_GOAL }; });
   const o = { exam: trExam(s), goal: TR_GOAL, nums, errs: P.errs.length, fixed: P.fixed };
+  o.revision = P.revision || '';
+  if (P.cur.lesson) o.lesson = trView(P.cur.lesson, s);
   if (!full && room(s.id)?.s.pages.some(p => p.id === TR_BOARD)) o.board = TR_BOARD;
-  if (full) o.errList = P.errs.map(e => { const x = trFind(e.t); return x && { n: x.n, top: trTop(trExam(s), x.n), img: x.f, at: e.at }; }).filter(Boolean);
+  if (full) o.errList = P.errs.map(e => { const x = trFind(e.t, s); return x && { n: x.n, top: trTop(trExam(s), x.n), img: trPicture(x.f), at: e.at }; }).filter(Boolean);
   return o;
 }
 const trBoardProof = (sid, task) => sign('trainer-board:' + sid + ':' + task);
-function trView(c, sid) {
-  const x = trFind(c.t);
-  return x ? { n: x.n, number: x.number, img: x.f, err: !!c.err, tries: c.tries || 0, boardToken: x.t + '.' + trBoardProof(sid, x.t) } : null;
+function trView(c, s) {
+  const x = trFind(c.t, s);
+  return x ? { lesson: c.lesson, n: x.n, number: x.number, img: trPicture(x.f), err: !!c.err, tries: c.tries || 0, boardToken: x.t + '.' + trBoardProof(s.id, x.t) } : null;
 }
 function trPutOnBoard(s, request) {
   const token = /^([a-f0-9]{10}:t[a-z0-9]{1,8})\.([\w-]{43})$/.exec(String(request.token || ''));
   if (!token || !eq(trBoardProof(s.id, token[1]), token[2])) return { error: 'Откройте задачу заново' };
-  const task = trFind(token[1]), asset = task && TR_IMAGE.exec(task.f);
-  if (!asset || !TRS.list.some(source => source.id === asset[1] && source.done && source.exam === trExam(s))) {
+  const task = trFind(token[1], s), asset = task && TR_IMAGE.exec(task.f);
+  if (!asset) {
     return { error: 'Условие больше недоступно в тренажёре' };
   }
   const board = room(s.id);
@@ -2269,80 +2399,123 @@ function trPutOnBoard(s, request) {
   bcast(board, { ...op, from: 'srv' });
   return { page: TR_BOARD, image: id };
 }
+// One shared attempt for the lesson. Standalone unfinished exercises stay intact.
+function trAnswer(res, s, P, j) {
+  const sid = s.id, key = j.lesson ? 'lesson' : j.err ? 'err' : 'n' + (+j.n), c = P.cur[key];
+  if (j.lesson && (!c || c.lesson !== j.lesson || c.tries !== j.tries))
+    return json(res, { error: 'Попытка уже учтена или задача сменилась. Обновите тренажёр.' });
+  if (!c) return json(res, { error: 'Задача уже закрыта — откройте следующую' });
+  const x = trFind(c.t, s); if (!x) { delete P.cur[key]; trSave(sid); return json(res, { error: 'Задача больше недоступна' }); }
+  const a = String(j.a || '').trim().slice(0, 40); if (!a) return json(res, { error: 'Впишите ответ' });
+  const ok = trRight(x.a, a), q = P.nums[x.n] = P.nums[x.n] || {}, r = { ok };
+  if (!c.err) { q.all = (q.all || 0) + (c.tries ? 0 : 1); }
+  if (ok) {
+    delete P.cur[key];
+    if (c.err) { P.errs = P.errs.filter(e => e.t !== c.err); P.fixed++; r.fixed = true; }
+    else {
+      if (!c.tries) q.ok = (q.ok || 0) + 1;
+      const was = q.best || 0; q.streak = c.tries ? 0 : (q.streak || 0) + 1; q.best = Math.max(was, q.streak);
+      if (q.best >= TR_GOAL && was < TR_GOAL) { r.mastered = true; tgTeacher(s.owner, '🎯 ' + s.name + ' — ' + TR_GOAL + ' верных подряд в тренажёре, №' + x.n + ' освоен.'); }
+    }
+  } else if (!c.tries) { c.tries = 1; r.again = true; if (!c.err) q.streak = 0; }
+  else {
+    delete P.cur[key]; r.again = false;
+    if (!c.err) { q.streak = 0; if (!P.errs.some(e => e.t === c.t) && P.errs.length < 300) { P.errs.push({ t: c.t, at: Date.now() }); r.toErr = true; } }
+    else { const e = P.errs.find(y => y.t === c.err); if (e) { P.errs = P.errs.filter(y => y !== e); P.errs.push(e); } } // ошибка остаётся — в конец очереди
+  }
+  if (!c.err) r.streak = q.streak || 0;
+  trSave(sid); r.sum = trSummary(s, P);
+  return json(res, r);
+}
 function trStudent(req, res, sid) { // /api/<id>/trn
   const s = index.students.find(x => x.id === sid);
   if (!s || s.type === 'group' || !(s.trn && s.trn.on)) { res.writeHead(404); return res.end(); }
   const P = trOf(sid);
-  if (req.method === 'GET') return json(res, trSummary(s, P));
+  if (req.method === 'GET') {
+    const rev = new URL(req.url, 'http://localhost').searchParams.get('revision');
+    if (rev === (P.revision || '')) return json(res, { unchanged: true });
+    return json(res, trSummary(s, P));
+  }
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
   body(req, res, 2000, j => {
     if (j.t === 'board') return json(res, trPutOnBoard(s, j));
-    const pool = trPool(trExam(s));
+    const pool = trPool(s);
     if (j.t === 'next') { // задача по номеру (незаконченная возвращается та же — пропустить нельзя)
       const n = +j.n; const key = 'n' + n;
-      if (P.cur[key] && trFind(P.cur[key].t)) return json(res, { task: trView(P.cur[key], sid) });
+      if (P.cur[key] && trFind(P.cur[key].t, s)) return json(res, { task: trView(P.cur[key], s) });
       const q = P.nums[n] = P.nums[n] || {}; q.seen = q.seen || [];
       const busy = new Set(P.errs.map(e => e.t));
+      if (P.cur.lesson) busy.add(P.cur.lesson.t);
       let L = pool.filter(x => x.n === n && !busy.has(x.t));
       if (!L.length) return json(res, { error: 'Задач этого номера пока нет' });
       let F = L.filter(x => !q.seen.includes(x.t)); if (!F.length) { q.seen = []; F = L; }
       const x = trRand(F); q.seen.push(x.t); if (q.seen.length > 3000) q.seen = q.seen.slice(-3000);
       P.cur[key] = { t: x.t, n, tries: 0 }; trSave(sid);
-      return json(res, { task: trView(P.cur[key], sid) });
+      return json(res, { task: trView(P.cur[key], s) });
     }
     if (j.t === 'err') { // работа над ошибками: аналог самой старой ошибки
-      if (P.cur.err && trFind(P.cur.err.t)) return json(res, { task: trView(P.cur.err, sid) });
+      if (P.cur.err && trFind(P.cur.err.t, s)) return json(res, { task: trView(P.cur.err, s) });
       const e = P.errs[0]; if (!e) return json(res, { error: 'Ошибок нет 🎉' });
-      const o = trFind(e.t); if (!o) { P.errs.shift(); trSave(sid); return json(res, { error: 'Задача больше недоступна — ошибка снята' }); }
+      const o = trFind(e.t, s); if (!o) { P.errs.shift(); trSave(sid); return json(res, { error: 'Задача больше недоступна — ошибка снята' }); }
       const A = pool.filter(x => x.g === o.g && x.t !== o.t);
       const x = A.length ? trRand(A) : o;
       P.cur.err = { t: x.t, n: o.n, tries: 0, err: e.t }; trSave(sid);
-      return json(res, { task: trView(P.cur.err, sid) });
+      return json(res, { task: trView(P.cur.err, s) });
     }
-    if (j.t === 'ans') { // проверка ответа
-      const key = j.err ? 'err' : 'n' + (+j.n), c = P.cur[key];
-      if (!c) return json(res, { error: 'Задача уже закрыта — откройте следующую' });
-      const x = trFind(c.t); if (!x) { delete P.cur[key]; trSave(sid); return json(res, { error: 'Задача больше недоступна' }); }
-      const a = String(j.a || '').trim().slice(0, 40); if (!a) return json(res, { error: 'Впишите ответ' });
-      const ok = trRight(x.a, a), q = P.nums[x.n] = P.nums[x.n] || {}, r = { ok };
-      if (!c.err) { q.all = (q.all || 0) + (c.tries ? 0 : 1); }
-      if (ok) {
-        delete P.cur[key];
-        if (c.err) { P.errs = P.errs.filter(e => e.t !== c.err); P.fixed++; r.fixed = true; }
-        else {
-          if (!c.tries) q.ok = (q.ok || 0) + 1;
-          const was = q.best || 0; q.streak = c.tries ? 0 : (q.streak || 0) + 1; q.best = Math.max(was, q.streak);
-          if (q.best >= TR_GOAL && was < TR_GOAL) { r.mastered = true; tgTeacher(s.owner, '🎯 ' + s.name + ' — ' + TR_GOAL + ' верных подряд в тренажёре, №' + x.n + ' освоен.'); }
-        }
-      } else if (!c.tries) { c.tries = 1; r.again = true; if (!c.err) q.streak = 0; }
-      else {
-        delete P.cur[key]; r.again = false;
-        if (!c.err) { q.streak = 0; if (!P.errs.some(e => e.t === c.t) && P.errs.length < 300) { P.errs.push({ t: c.t, at: Date.now() }); r.toErr = true; } }
-        else { const e = P.errs.find(y => y.t === c.err); if (e) { P.errs = P.errs.filter(y => y !== e); P.errs.push(e); } } // ошибка остаётся — в конец очереди
-      }
-      if (!c.err) r.streak = q.streak || 0;
-      trSave(sid); r.sum = trSummary(s, P);
-      return json(res, r);
-    }
+    if (j.t === 'ans') return trAnswer(res, s, P, j);
     res.writeHead(400); res.end();
   });
 }
-function trAdmin(req, res, u, me) { // /api/admin/trn — только владелец
-  if (me.id !== 'owner') { res.writeHead(403); return res.end(); }
+function trAdmin(req, res, u, me) { // /api/admin/trn
+  const mine = source => trOwner(source) === me.id;
   const own = id => index.students.find(x => x.id === id && x.owner === me.id && x.type !== 'group');
   if (req.method === 'GET') {
     const sid = u.searchParams.get('sid'), s = sid && own(sid);
-    return json(res, { src: TRS.list.map(S => ({ id: S.id, name: S.name, exam: S.exam, at: S.at, done: !!S.done, nums: S.nums || {} })), st: s ? Object.assign({ on: !!(s.trn && s.trn.on) }, trSummary(s, trOf(s.id), true)) : null });
+    if (sid && !s) { res.writeHead(404); return res.end(); }
+    return json(res, { src: TRS.list.filter(mine).map(S => ({ id: S.id, name: S.name, exam: S.exam, at: S.at, done: !!S.done, nums: S.nums || {} })), st: s ? Object.assign({ on: !!(s.trn && s.trn.on) }, trSummary(s, trOf(s.id), true)) : null });
   }
   body(req, res, 15e6, j => {
+    if (['catalog','together','lesson-answer'].includes(j.t)) {
+      const s = own(j.sid);
+      if (!s?.trn?.on) { res.writeHead(404); return res.end(); }
+      const P = trOf(s.id);
+      if (j.t === 'lesson-answer') {
+        if (!j.lesson) return json(res, { error: 'Откройте задачу заново' });
+        return trAnswer(res, s, P, j);
+      }
+      if (j.t === 'catalog') {
+        const source = TRS.list.find(v => v.id === j.source && trAvailable(v, s));
+        if (!source) return json(res, { error: 'Сборник недоступен' });
+        const items = trTasks(source.id).filter(v => v.n === +j.n);
+        const offset = Math.max(0, Math.floor(+j.offset || 0));
+        return json(res, { total: items.length, items: items.slice(offset, offset+8).map(v => ({
+          id: source.id + ':' + v.k, number: trNumber(v.number) || String(v.n),
+          img: trPicture('/trnimg/' + source.id + '/' + v.f)
+        })) });
+      }
+      const x = trFind(j.task, s);
+      if (!x) return json(res, { error: 'Задача недоступна' });
+      const current = P.cur.lesson;
+      if (current && current.t !== x.t && current.lesson !== j.replace)
+        return json(res, { error: 'Задача сменилась. Откройте тренажёр заново.' });
+      const result = trPutOnBoard(s, { token: x.t + '.' + trBoardProof(s.id, x.t), w: j.w, h: j.h });
+      if (result.error) return json(res, result);
+      if (!current || current.t !== x.t) {
+        const key = 'n' + x.n, same = P.cur[key]?.t === x.t;
+        P.cur.lesson = { t: x.t, n: x.n, tries: same ? P.cur[key].tries : 0, lesson: crypto.randomBytes(12).toString('hex') };
+        if (same) delete P.cur[key];
+        trSave(s.id);
+      }
+      return json(res, { ...result, task: trView(P.cur.lesson, s) });
+    }
     if (j.t === 'src-new') {
       const name = String(j.name || '').trim().slice(0, 80) || 'Сборник', exam = j.exam === 'oge' ? 'oge' : 'ege';
       const id = crypto.randomBytes(5).toString('hex');
       fs.mkdirSync(path.join(TRD, id), { recursive: true }); TRT[id] = [];
-      TRS.list.push({ id, name, exam, at: Date.now(), done: false }); trSrcSave();
+      TRS.list.push({ id, owner: me.id, name, exam, at: Date.now(), done: false }); trSrcSave();
       return json(res, { id });
     }
-    const S = TRS.list.find(x => x.id === j.id);
+    const S = TRS.list.find(x => x.id === j.id && mine(x));
     if (j.t === 'src-add' && S && !S.done) {
       const L = trTasks(S.id);
       for (const t of (Array.isArray(j.tasks) ? j.tasks : []).slice(0, 40)) {
@@ -2930,9 +3103,10 @@ http.createServer((req, res) => {
   if (trm) return trStudent(req, res, trm[1]);
   const tri = u.pathname.match(TR_IMAGE);
   if (tri) { // картинки задач тренажёра (условия без ответов)
+    if (!eq(u.searchParams.get('key') || '', sign('trainer-image:' + u.pathname))) { res.writeHead(404); return res.end(); }
     const f = path.join(TRD, tri[1], tri[2]);
     if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'Content-Type': 'image/' + (tri[3] === 'jpg' ? 'jpeg' : tri[3]), 'Cache-Control': 'public, max-age=604800' });
+    res.writeHead(200, { 'Content-Type': 'image/' + (tri[3] === 'jpg' ? 'jpeg' : tri[3]), 'Cache-Control': 'private, max-age=604800' });
     return fs.createReadStream(f).pipe(res);
   }
   const rfm = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/ref$/);

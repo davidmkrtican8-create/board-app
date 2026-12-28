@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -259,7 +259,8 @@ body.focus #main{padding:4px;gap:4px}
 #vlabels input{width:100%;min-width:0}
 #solidbar{position:absolute;z-index:5;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:4px 6px;font-size:12px;color:var(--mut);box-shadow:0 3px 12px rgba(0,0,0,.15);white-space:nowrap}
 #solidbar button{font-size:12px;padding:2px 8px}#solidbar button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-.ttx{position:absolute;z-index:4;background:transparent;border:1px dashed var(--ac);border-radius:4px;padding:0 2px;margin:0;outline:none;resize:none;overflow:hidden;line-height:1.25;font-family:system-ui,-apple-system,Arial,sans-serif;min-width:40px;-webkit-user-select:text;user-select:text}
+#wrap:has(.ttx){overflow:clip}
+#wrap .ttx{position:absolute;z-index:4;background:transparent;border:0;border-radius:0;padding:0;margin:0;outline:1px dashed var(--ac);outline-offset:2px;resize:none;overflow:hidden;line-height:1.25;font-family:system-ui,-apple-system,Arial,sans-serif;transform-origin:0 0;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 @media (max-width:640px){body{flex-direction:column}#side{width:100%;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--bd);padding:6px}#pl{display:flex;gap:6px}.pg{flex:none}}
 
 /* ===== новое оформление (с 04.12.2026 у всех): класс nv на <html>; localStorage nv=0 — прежний вид ===== */
@@ -337,11 +338,11 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
  body.compact #bar [data-k]::after{display:none}
  body.compact:is(.focus,.cabside,.tabletLesson):not(.tbl,.tbr,.tbb) #bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
  body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:thin}
- body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg>*{flex:none}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg>:not(.toolStrip){flex:none}
  body.compact:is(.focus,.cabside,.tabletLesson) #bar .rg{flex:none}
  body.compact #bar .ib{width:40px;height:40px}
  body.compact #bar .sw{margin:0 1px}
- body.compact:is(.focus,.cabside,.tabletLesson) #bar .tg #more{position:sticky;right:0;background:var(--panel);box-shadow:-5px 0 5px var(--panel);z-index:1}
+ body.compact:is(.focus,.cabside,.tabletLesson) #bar .toolStrip{display:flex}
  body.compact:is(.focus,.cabside,.tabletLesson) #bar #cols .sw:nth-child(n+5):not(.pal):not(.on){display:none}
 }
 @media (pointer:coarse) and (min-device-width:768px) and (min-device-height:600px) and (max-width:1120px){
@@ -352,7 +353,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
 body.cabside:not(.tbl,.tbr,.tbb) #main{padding-block:3px;gap:3px}
 body.cabside.sharedBar #main #bar{padding:0 326px 0 116px;min-height:42px;flex-wrap:nowrap}
 body.cabside.sharedBar #main #bar .tg{min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
-body.cabside.sharedBar #main #bar .tg>*{flex:none}
+body.cabside.sharedBar #main #bar .tg>:not(.toolStrip){flex:none}
 body.cabside.sharedBar #main #bar .rg{flex:none;flex-wrap:nowrap}
 body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  container:writing-area / inline-size;padding-block:5px 8px;gap:5px
@@ -366,7 +367,7 @@ body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  #main #bar #st{grid-area:2/2/3/3;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px;font-size:11px}
  #main #bar #ntb{grid-area:1/3/3/4;padding:4px 6px}
  #main #bar .tg{grid-area:1/4/3/5;flex-wrap:nowrap;min-width:0;max-width:100%;margin-inline:4px;box-sizing:border-box;overflow-x:auto;scrollbar-width:thin}
- #main #bar .tg>*{flex:none}
+ #main #bar .tg>:not(.toolStrip){flex:none}
  #main #bar .rg{grid-area:1/5/3/6;flex-wrap:nowrap;margin-left:0}
 }
 @container writing-area (1010px <= width < 1160px){
@@ -384,15 +385,30 @@ body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  #main #bar{grid-template-columns:36px minmax(64px,1fr) auto minmax(0,max-content) minmax(max-content,1fr)}
  #main #bar .rg{justify-self:end}
 }
-/* Leave the end of the scrollable tool strip available for the More menu. */
-body:not(.tbl,.tbr,.tbb) #main #bar .tg{scroll-padding-right:48px}
-body:not(.tbl,.tbr,.tbb) #main #bar .tg #more{
- position:sticky;right:0;flex:none;z-index:1;background:var(--panel);
- box-shadow:-4px 0 0 var(--panel)
+/* Keep all colours in the top row during a call. Touch targets stay full-size. */
+@container writing-area (1010px <= width < 1320px){
+ #main #bar #callb.on .lbl{display:none}
+ #main #bar #callb.on{width:36px;padding:0;justify-content:center}
 }
-body:not(.tbl,.tbr,.tbb) #main #bar .tg #more:is(:hover,.on){
- background:color-mix(in srgb,var(--ac) 16%,var(--panel))
+@media (max-width:1700px){
+ body.sharedBar #main #bar #callb.on .lbl{display:none}
+ body.sharedBar #main #bar #callb.on{width:36px;padding:0;justify-content:center}
 }
+@media (max-width:1700px) and (pointer:fine){
+ body:not(.compact) #main #bar:has(#callb.on) .tg{gap:1px}
+ body:not(.compact) #main #bar:has(#callb.on) .tg .ib{width:30px}
+ body:not(.compact) #main #bar:has(#callb.on) .tg .sw{margin-inline:1px}
+ body:not(.compact) #main #bar:has(#callb.on) .sep{margin-inline:0}
+ body:not(.compact) #main #bar:has(#callb.on) .rg{gap:3px}
+}
+/* Only the drawing tools scroll. Undo, redo, stickers and More keep their own space. */
+.toolStrip{display:contents}
+#main #bar .tg>.toolStrip{align-items:center;gap:inherit;min-width:0;flex:0 1 auto;overflow-x:auto;scrollbar-width:thin}
+#main #bar .toolStrip>*{flex:none}
+@container writing-area (min-width:1010px){
+ #main #bar .toolStrip{display:flex}
+}
+body.cabside.sharedBar #main #bar .toolStrip{display:flex}
 </style>
 <script defer src="/references.js"></script>
 </head>
@@ -407,6 +423,7 @@ body:not(.tbl,.tbr,.tbb) #main #bar .tg #more:is(:hover,.on){
   <div id="ntp" hidden></div>
   <i class="br keep"></i>
   <span class="tg keep">
+   <span class="toolStrip keep">
    <button id="tpen" data-k="P" class="keep tb ib" title="Перо (P): с Shift — прямая линия"></button><button id="wdb" class="keep tb chev" title="Толщина пера ( [ — тоньше, ] — толще )"></button>
    <button id="pe" data-k="E" class="keep tb ib" title="Ластик (E)"></button><button id="ersb" class="keep tb chev" title="Размер ластика или «стирает объект целиком»"></button>
    <button id="thl" data-k="H" class="keep tb ib" title="Маркер (H): выделить или подчеркнуть"></button>
@@ -420,6 +437,7 @@ body:not(.tbl,.tbr,.tbb) #main #bar .tg #more:is(:hover,.on){
    <i class="sep"></i>
    <span id="cols" class="keep"></span>
    <i class="sep"></i>
+   </span>
    <button id="undo" class="keep ib" title="Отменить (⌘Z)"></button><button id="redo" class="keep ib" title="Вернуть (⌘⇧Z)"></button>
    <button id="stkb" class="keep ib" title="Стикеры"></button>
    <button id="more" class="keep ib" title="Ещё: картинка, PDF, масштаб, настройки"></button>
@@ -439,7 +457,7 @@ body:not(.tbl,.tbr,.tbb) #main #bar .tg #more:is(:hover,.on){
   <div class="mi" data-fm="pdf1"><span class="mic" data-i="file-type-pdf"></span>Скачать PDF этой доски</div>
   <div class="mi" data-fm="pdfa"><span class="mic" data-i="files"></span>Скачать PDF всех досок</div>
   <hr>
-  <div class="mz"><span class="mic" data-i="zoom-in"></span>Масштаб<span class="zz"><button id="zo" title="Уменьшить">−</button><button id="zi" title="Увеличить">+</button></span></div>
+  <div class="mz"><span class="mic" data-i="zoom-in"></span>Масштаб<span class="zz"><button id="zo" title="Уменьшить">−</button><button id="zstandard" style="width:60px" title="Стандартный масштаб доски. Для страницы — Ctrl+0 или ⌘0">100%</button><button id="zi" title="Увеличить">+</button></span></div>
   <div class="mi" data-click="fit"><span class="mic" data-i="arrows-horizontal"></span>По ширине<button id="fit" hidden>По ширине</button></div>
   <div class="mi" data-click="calcob" id="calcmi" hidden><span class="mic" style="font-size:16px">🧮</span>Калькулятор ученику<button id="calcob" hidden title="Разрешить ученику калькулятор на этом уроке"></button><small id="calcst">выкл</small></div>
   <div class="mi" data-click="contb" id="contmi" hidden><span class="mic" style="font-size:16px">📜</span>Сплошной лист<button id="contb" hidden title="Эта доска — один длинный лист шириной А4 без разрывов; растёт вниз по мере записей"></button><small id="contst">выкл</small></div>
@@ -532,6 +550,7 @@ const views={},imgEl={},ptrs=new Map(),cursors={};
 const motionNodes=new Map(),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const boardAnimation=src=>typeof src==='string'&&/^\/img\/[a-f0-9]{32}\.(gif|mp4|webm)$/.test(src);
 function syncBoardMotion(){
+ tbox?.place();
  const active=new Set(),s=view.s;
  if(!document.hidden&&!reducedMotion.matches){
   for(const [id,g] of Object.entries(images[page]||{})){
@@ -1618,52 +1637,26 @@ function sectionPaintOrder(ps,ids){
  if(!bodies.length)return ids;
  return ids.slice(0,last+1).filter(id=>!ps[id].ink3).concat(bodies,ids.slice(last+1))
 }
-// Отдельный кадр записи в координатах листа. Зум и прокрутка кабинета
-// задают только начальную область, дальше кадр расширяет само построение.
+// Для записи берём только видимую часть доски, без запаса холста OV и элементов интерфейса.
 function lessonFrame(g,camera,w,h){
  const ps=strokes[page]||{},ims=images[page]||{},ids=Object.keys(ps);
  const drafts=Object.values(live).filter(sk=>sk.page===page&&sk.pts?.length&&!ps[sk.id]);
  if(cur?.pts?.length&&cur.id&&!ps[cur.id])drafts.push(cur);
- const fresh=camera.page!==page,layout=fresh||camera.width!==w;
- if(fresh){
-  Object.assign(camera,{page,width:w,box:null,target:null,initial:[view.x,view.y,view.x+cw/view.s,view.y+ch/view.s],skip:new Set()});
- }
+ // Одинаковое преобразование для бумаги, картинок и штрихов. Размер конспекта на него не влияет.
+ camera.width=w;
+ const k=Math.min(w/cw,h/ch),s=view.s*k;
+ const dx=(w-cw*k)/2,dy=(h-ch*k)/2;
+ const xa=view.x,ya=view.y,xb=xa+cw/view.s,yb=ya+ch/view.s;
+ const tf=[s,0,0,s,dx-xa*s,dy-ya*s],box=[xa-48,ya-48,xb+48,yb+48];
  const overlaps=(a,b)=>a[2]>=b[0]&&a[3]>=b[1]&&a[0]<=b[2]&&a[1]<=b[3];
- function include(b,id){
-  if(!b.every(Number.isFinite)||b[2]<b[0]||b[3]<b[1])return;
-  if(fresh&&id&&!overlaps(camera.initial,b))camera.skip.add(id);
-  if(camera.skip.has(id))return;
-  const a=camera.box;
-  camera.box=a?[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])]:b.slice()
- }
  const imageBox=m=>[m.x,m.y,m.x+m.w,m.y+m.h];
- for(const id of ids)if(ps[id].k!=='ers')include(bbox(ps[id]),id);
- for(const id in ims)include(imageBox(ims[id]),id);
- for(const sk of drafts)if(sk.k!=='ers'){
-  const p=sk.pts;include([p[0],p[1],p[0],p[1]]);include(p.slice(-2).concat(p.slice(-2)))
- }
- const [l,t,r,b]=camera.box||camera.initial;
- const size=Math.max(560,r-l+100,(b-t+100)*w/h);
- const x=(l+r)/2,y=(t+b)/2;
- if(layout)Object.assign(camera,{x,y,size,width:w,target:null});
- // Запас по краям позволяет писать без постоянного перецентрирования.
- if(Math.abs(x-camera.x)+(r-l)/2+22>camera.size/2||
-    Math.abs(y-camera.y)+(b-t)/2+22>camera.size*h/w/2){
-  camera.target={x,y,size:Math.max(size,camera.size)}
- }
- const goal=camera.target;
- if(goal){
-  for(const k of ['x','y','size'])camera[k]+=(goal[k]-camera[k])*.22;
-  if(Math.max(...['x','y','size'].map(k=>Math.abs(goal[k]-camera[k])))<.25){
-   Object.assign(camera,goal);camera.target=null
-  }
- }
- const s=w/camera.size,xa=camera.x-w/(2*s),ya=camera.y-h/(2*s),xb=xa+w/s,yb=ya+h/s;
- const tf=[s,0,0,s,-xa*s,-ya*s],box=[xa-48,ya-48,xb+48,yb+48];
  const visible=ids.filter(id=>ps[id].ink3||overlaps(box,bbox(ps[id])));
  const keep=ctx;ctx=g;g.save();
  try{
-  g.fillStyle=paperColor();g.fillRect(0,0,w,h);g.setTransform(...tf);
+  g.fillStyle=paperColor();g.fillRect(0,0,w,h);
+  // При разных пропорциях кадра и окна не показываем содержимое за краем экрана.
+  g.beginPath();g.rect(dx,dy,cw*k,ch*k);g.clip();
+  g.setTransform(...tf);
   const vis=paperSegs().filter(([a,len])=>a+len>=ya&&a<=yb);
   clipSheets(vis);
   if(isInfinite())sheetGrid(0,s,{xa,ya,xb,yb});
@@ -1681,7 +1674,7 @@ function lessonFrame(g,camera,w,h){
   });
   g.resetTransform();g.drawImage(layer,0,0)
  }finally{g.restore();ctx=keep}
- return !!camera.target
+ return false
 }
 function exportInk(ps,ids,w,h,tf,ims,imgs){
  drawBase(printItems(ps,ids),ims,sortedImages(ims,imgs),w,h,tf,(id,g)=>{
@@ -1734,6 +1727,7 @@ function moveFrame(){
  if(outY||outX||k>1.8||performance.now()-mvT>1500){redraw();return} // пролистали за половину запаса (или вбок на 12%) — сразу дорисовываем заранее, чтобы задачи и надписи не появлялись наполовину
  drawPaper(); // под сдвинутым холстом — пустые листы в клетку, а не сиреневая подложка
  cv.style.transformOrigin='0 0';cv.style.transform='translate('+tx+'px,'+ty+'px) scale('+k+')';
+ lesson?.paint(); // При плавной прокрутке холст сдвигается без redraw().
  syncBoardMotion();
  placeDone();drawOverlay();syncPlotPanels();placeSolidBar();sendView();syncVsb();
 }
@@ -2127,6 +2121,7 @@ async function beginSheets(){
 }
 
 function openPage(id){
+ if(page!==id)closeText();
  if(sheetSession?.missing.has(id)){requestPage(id);return}
  sheetChoice++;
  const hp=linkedPage();
@@ -2345,19 +2340,33 @@ function doGesture(){
  const a=[...ptrs.values()],r=rg.getBoundingClientRect(),mx=(a[0].x+a[1].x)/2-r.left,my=(a[0].y+a[1].y)/2-r.top,d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1;
  const ns=limitScale(gest.s*d/gest.d);view.s=ns;view.x=gest.wx-mx/ns;view.y=gest.wy-my/ns;viewMoved();userView();
 }
-cv.addEventListener('wheel',e=>{
- e.preventDefault();const r=rg.getBoundingClientRect(),m=e.deltaMode===1?16:1,dy=e.deltaY*m,dx=e.deltaX*m;
- if(e.ctrlKey||e.metaKey){ // щелчок колеса мыши = +12%, щипок на тачпаде = плавно
-  const f=Math.abs(dy)>=50?(dy<0?1.12:1/1.12):Math.exp(-Math.max(-25,Math.min(25,dy))*.012);
-  zoomAt(e.clientX-r.left,e.clientY-r.top,f)}
- else{view.x+=dx/view.s;view.y+=dy/view.s;viewMoved();userView()}
-},{passive:false});
-if(!('ontouchstart' in window)){ // щипок на трекпаде Safari
- let gs=1;
- cv.addEventListener('gesturestart',e=>{e.preventDefault();gs=1});
- cv.addEventListener('gesturechange',e=>{e.preventDefault();const r=rg.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,e.scale/gs);gs=e.scale});
+// A trackpad pinch can land on an overlay or on the tool strip. Keep the
+// gesture in board coordinates. Native keyboard zoom and sidebars stay independent.
+function boardZoomAt(e,f){
+ const r=rg.getBoundingClientRect();
+ const inside=e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+ zoomAt(inside?e.clientX-r.left:cw/2,inside?e.clientY-r.top:ch/2,f)
 }
-
+for(const area of [wrap,$('bar')]){
+ area.addEventListener('wheel',e=>{
+  if(e.defaultPrevented)return;
+  const m=e.deltaMode===1?16:1,dy=e.deltaY*m;
+  if(e.ctrlKey||e.metaKey){
+   if(!e.cancelable)return;
+   e.preventDefault();
+   boardZoomAt(e,Math.abs(dy)>=50?(dy<0?1.12:1/1.12):Math.exp(-Math.max(-25,Math.min(25,dy))*.012))
+  }else if(e.target===cv||e.target===wrap||e.target.matches('textarea.ttx')){
+   e.preventDefault();view.x+=e.deltaX*m/view.s;view.y+=dy/view.s;viewMoved();userView()
+  }
+ },{passive:false});
+ let gs=1;
+ area.addEventListener('gesturestart',e=>{e.preventDefault();gs=1},{passive:false});
+ area.addEventListener('gesturechange',e=>{
+  e.preventDefault();
+  // Touch clients already use the two-pointer gesture on the canvas.
+  if(!('ontouchstart' in window)&&e.scale>0){boardZoomAt(e,e.scale/gs);gs=e.scale}
+ },{passive:false});
+}
 // ---------- ровные фигуры: удержите перо в конце линии ----------
 const pos=(e,exact=false)=>{
  const r=rectC||(rectC=rg.getBoundingClientRect());
@@ -2799,15 +2808,42 @@ function openText(x,y,id){
  const lineWidth=card?Math.max(size*3,bbox(card)[2]-x-12/view.s):
   isInfinite()?Math.max(160,Math.min(PW,cw/view.s+view.x-x-8)):Math.max(60,PW-x-12);
  const ta=document.createElement('textarea');ta.className='ttx';
- ta.style.left=(x-view.x)*view.s+'px';ta.style.top=(y-view.y)*view.s+'px';
- ta.style.fontSize=Math.max(11,size*view.s)+'px';ta.style.color=inkCol(ex?ex.c:color);
- ta.style.width=(card?lineWidth*view.s+6:Math.max(160,Math.min(cw-(x-view.x)*view.s-8,PW*view.s)))+'px';
- ta.rows=Math.max(1,ex?ex.s.split('\n').length:1);ta.value=ex?ex.s:'';
- const fit2=()=>{ta.style.height='auto';ta.style.height=ta.scrollHeight+'px'};
+ // The editor and its line breaks stay in board units, even during CSS-only pans.
+ ta.style.fontSize=size+'px';ta.style.color=inkCol(ex?ex.c:color);
+ ta.style.width=lineWidth+'px';ta.rows=1;ta.value=ex?ex.s:'';
+ const mirror=document.createElement('div'),mark=document.createElement('span');
+ mirror.className='ttx';mirror.style.cssText='visibility:hidden;left:0;top:0;width:'+lineWidth+'px;font-size:'+size+'px';
+ mark.style.display='inline-block';mirror.append('M',mark);wrap.appendChild(mirror);
+ mctx.save();mctx.font=size+'px '+FONT;mctx.textBaseline='top';
+ const top=mctx.measureText('M').actualBoundingBoxAscent;
+ mctx.textBaseline='alphabetic';
+ const offset=mctx.measureText('M').actualBoundingBoxAscent-top-mark.offsetTop;
+ mctx.restore();mirror.textContent='';
+ const place=()=>{ta.style.transform='translate('+((x-view.x)*view.s)+'px,'+((y-view.y+offset)*view.s)+'px) scale('+view.s+')'};
+ const fit2=()=>{ta.style.height='auto';ta.style.height=(ta.scrollHeight+2)+'px';ta.scrollTop=0;ta.scrollLeft=0};
+ // Use the browser's own word breaks, including long formulas and leading spaces.
+ const formatted=value=>{
+  mirror.textContent=value;
+  const node=mirror.firstChild,range=document.createRange(),out=[];
+  const row=i=>{range.setStart(node,i);range.setEnd(node,i+1);return range.getBoundingClientRect().top};
+  let start=0;
+  for(const line of value.split('\n')){
+   const end=start+line.length;
+   while(start<end){
+    const y=row(start);
+    if(row(end-1)<y+size*.6)break;
+    let lo=start+1,hi=end-1;
+    while(lo<hi){const mid=(lo+hi)>>1;if(row(mid)<y+size*.6)lo=mid+1;else hi=mid}
+    out.push(value.slice(start,lo));start=lo;
+   }
+   out.push(value.slice(start,end));start=end+1
+  }
+  return out.join('\n')
+ };
  let done=false,lt=0,ltT=0,sent=false;
  // текст видят все сразу, пока его печатают (черновик live, как у пера), а не только после «готово»
  const lv=()=>{if(done)return;lt=Date.now();ltT=0;const v=ta.value.replace(/\s+$/,'');
-  if(!v&&!sent)return;sent=true;send(Object.assign({t:'live',page:page,k:'text',c:ex?ex.c:color,w:size,pts:[x,y],s:v?wrapText(v,size,lineWidth):''},ex?{rep:id}:{}))};
+  if(!v&&!sent)return;sent=true;send(Object.assign({t:'live',page:page,k:'text',c:ex?ex.c:color,w:size,pts:[x,y],s:v?formatted(v):''},ex?{rep:id}:{}))};
  const lvQ=()=>{if(ltT)return;const w=Math.max(0,150-(Date.now()-lt));ltT=setTimeout(lv,w)};
  const lvKeep=setInterval(()=>{if(sent)lv()},20000);
  const lvEnd=keep=>{clearInterval(lvKeep);if(ltT)clearTimeout(ltT);if(sent&&!keep)clearLive()};
@@ -2815,10 +2851,9 @@ function openText(x,y,id){
  if(ex){ex._hide=true;if(inkC)inkC.key=null;redraw()}
  const commit=()=>{
   if(done)return;done=true;tbox=null;
-  const v=ta.value.replace(/\s+$/,'');ta.remove();
+  const v=ta.value.replace(/\s+$/,''),txt=v?formatted(v):'';ta.remove();mirror.remove();
   lvEnd(!!v); // написанное придёт готовым текстом и само заменит черновик; пустое — черновик убираем
   if(!v){unhide();return}
-  const txt=wrapText(v,size,lineWidth);
   if(ex){delete ex._hide;const eb=edSnap([id],[]);ex.s=txt;inval(ex);send({t:'stroke',page:page,stroke:clean(ex)});edDone(eb);redraw();return} // правку текста тоже можно отменить
   addObj({id:newId(),k:'text',pts:[x,y],c:color,w:size,s:txt});
  };
@@ -2826,7 +2861,7 @@ function openText(x,y,id){
  ta.placeholder='Пишите… Enter — новая строка, щёлкните мимо — готово';
  ta.onkeydown=e=>{if(e.key==='Escape'||(e.key==='Enter'&&(e.metaKey||e.ctrlKey))){e.preventDefault();commit()}}; // Enter — новая строка (раньше Enter сразу закрывал текст); Esc и ⌘Enter — готово, написанное сохраняется
  ta.onblur=commit;
- wrap.appendChild(ta);tbox={commit:commit};fit2();ta.focus();
+ ta.style.left=ta.style.top='0';wrap.appendChild(ta);tbox={commit,place};place();fit2();ta.focus({preventScroll:true});
 }
 function closeText(){if(tbox)tbox.commit()}
 
@@ -7303,6 +7338,7 @@ $('wdb').onclick=()=>{const m=$('wdp');if(!m.hidden){m.hidden=true;return}
 showW();
 $('redo').onclick=()=>{if(!viewOnly)redoAct()};
 $('undo').onclick=()=>{if(!viewOnly)undo()};
+$('zstandard').onclick=()=>zoomAt(cw/2,ch/2,fitS()/view.s);
 $('zi').onclick=()=>zoomAt(cw/2,ch/2,1.25);$('zo').onclick=()=>zoomAt(cw/2,ch/2,.8);$('fit').onclick=fit;
 $('fm').onchange=async()=>{
  const v=$('fm').value;$('fm').value='';
@@ -7506,10 +7542,10 @@ document.addEventListener('contextmenu',e=>{if(e.target===cv||e.target===rg)e.pr
 // iPad: ладонь на доске — долгое касание. Браузер (Safari, Яндекс) показывал меню «Скопировать / Перевести / Найти» — не даём ему начаться
 cv.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 document.addEventListener('selectionchange',()=>{const a=document.activeElement;if(isTextTarget(a)||(a&&a.isContentEditable))return;const sel=window.getSelection&&getSelection();if(sel&&sel.rangeCount&&!sel.isCollapsed)sel.removeAllRanges()});
-if('ontouchstart' in window)['gesturestart','gesturechange','gestureend'].forEach(n=>document.addEventListener(n,e=>e.preventDefault()));
+
 // iPad: смахивание по панели или краю в полноэкранном режиме Safari считает прокруткой страницы и выходит из полного экрана — гасим её (кроме прокручиваемых списков)
 document.addEventListener('touchmove',e=>{
- if(!(document.fullscreenElement||document.webkitFullscreenElement||window.parent!==window))return;if(e.target===cv)return;
+ if(!(document.fullscreenElement||document.webkitFullscreenElement||window.parent!==window))return;if(e.target===cv||e.touches.length>1)return;
  if(e.target.closest&&e.target.closest('button,select,label,a,input,.mi,.ni,[data-click],[role=button]'))return; // по кнопкам и пунктам меню не гасим: иначе Safari отменяет нажатие стилусом
  for(let n=e.target;n&&n!==document.body;n=n.parentElement){if(n.scrollHeight>n.clientHeight+2&&/(auto|scroll)/.test(getComputedStyle(n).overflowY))return;if(n.tagName==='INPUT')return}
  e.preventDefault();
@@ -7557,7 +7593,15 @@ function tbFit(){const t=$('tbx');if(!t||t.hidden||tbPos()==='bottom'){if(t)t.cl
  t.classList.remove('tw','ts1','ts2','ts3','ts4');const g=t.querySelector('.tg');if(!g)return;const over=()=>g.scrollHeight>t.clientHeight+2;
  if(over()){t.classList.add('ts1');if(over()){t.classList.add('ts2');if(over()){t.classList.add('ts3');if(over())t.classList.add('ts4')}}}}
 addEventListener('resize',()=>setTimeout(tbFit,60));
-function popFix(m,b){const P=tbPos();if(P==='top'||!b||!$('tbx').contains(b))return;
+function popFix(m,b){const P=tbPos();if(P==='top'){
+  const strip=b?.closest('.toolStrip');
+  if(strip?.scrollLeft){
+   const x=b.getBoundingClientRect().left-$('main').getBoundingClientRect().left-(b.id==='palb'?100:0);
+   m.style.left=Math.max(6,Math.min(x,$('main').clientWidth-m.offsetWidth-6))+'px'
+  }
+  return
+ }
+ if(!b||!$('tbx').contains(b))return;
  const M=$('main').getBoundingClientRect(),r=b.getBoundingClientRect(),W=m.offsetWidth,H=m.offsetHeight,mw=$('main').clientWidth,mh=$('main').clientHeight;
  let x,y;if(P==='bottom'){x=r.left-M.left+r.width/2-W/2;y=r.top-M.top-H-6}else{y=r.top-M.top+r.height/2-Math.min(H/2,30);x=P==='left'?r.right-M.left+8:r.left-M.left-W-8}
  m.style.left=Math.max(6,Math.min(x,mw-W-6))+'px';m.style.top=Math.max(6,Math.min(y,mh-H-6))+'px'}

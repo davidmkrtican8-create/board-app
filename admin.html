@@ -354,7 +354,7 @@ async function load(){
  if(r.status===401){const had=!!tok;tok='';localStorage.removeItem('tok');return showLogin(had?'Вход устарел или пароль сменили. Войдите снова.':'',had)}
  me=await r.json();localStorage.setItem('tlogin',me.login);
  students=await (await api('/api/admin/students')).json();
- $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=me.role!=='owner';$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
+ $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=false;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
  const account=me;
@@ -1589,6 +1589,28 @@ async function attachReference(doc,refs,info){
   }finally{out.width=out.height=0}
  }finally{c.width=c.height=0}
 }
+// Во второй части короткий ответ часто находится на отдельной странице от разбора.
+// Сохраняем их одним закрытым вложением проверки, с ответом наверху.
+async function reviewReference(doc,refs,info){
+ await attachReference(doc,refs,info).catch(()=>{});
+ if(info.ans||!refs?.ans||!refs.sol)return;
+ const key={};
+ await attachReference(doc,{...refs,sol:null},key).catch(()=>{});
+ if(!key.sol)return;
+ if(!info.sol){Object.assign(info,key);return}
+ if(info.sol===key.sol)return;
+ const canvas=document.createElement('canvas');
+ try{
+  const images=await Promise.all([key.sol,info.sol].map(async src=>{const im=new Image();im.src=src;await im.decode();return im}));
+  canvas.width=Math.max(...images.map(im=>im.width));canvas.height=images[0].height+images[1].height+16;
+  const g=canvas.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);
+  g.drawImage(images[0],0,0);g.drawImage(images[1],0,images[0].height+16);
+  let src=canvas.toDataURL('image/png');
+  if(src.length>650000)src=canvas.toDataURL('image/jpeg',.88);
+  if(src.length>1450000)src=canvas.toDataURL('image/jpeg',.65);
+  if(src.length>100&&src.length<=1500000)info.sol=src;
+ }finally{canvas.width=canvas.height=0}
+}
 async function cardInfo(fy0,fy1,withRef=true){
  const doc=pdf,pn=pageNo,pg=await doc.getPage(pn),H=pg.getViewport({scale:1}).height,top=H*(1-fy0),bot=H*(1-fy1);
  let links=(await pg.getAnnotations()).filter(a=>a.subtype==='Link'&&a.dest&&a.rect[1]>=bot-2&&a.rect[3]<=top+2).sort((a,b)=>b.rect[0]-a.rect[0]);
@@ -1624,7 +1646,7 @@ async function cardInfo(fy0,fy1,withRef=true){
   const a=it.map(i=>i.str).join('').trim().replace(/\.$/,'').replace(/[↑−–]/g,'-').replace(/\s+/g,'');
   if(flat&&/^-?\d+([.,]\d+)?$/.test(a))out.ans=a;
  }
- if(withRef)await attachReference(doc,refs,out).catch(()=>{});
+ if(withRef)await reviewReference(doc,refs,out).catch(()=>{});
  return out;
 }
 function goto(p,y,push=true){
@@ -1780,7 +1802,7 @@ async function autoAnalog(fy0,fy1,bid,fromSel){
   if(!src){logAna('cardAt-empty p'+a.p);msg('Аналог не добавился: не получилось вырезать картинку. Попробуйте ещё раз или добавьте задачу кнопкой «+ ДЗ».',6000);return}
   const refs=a.refs||labeledRefs(a.links,(await (await doc.getPage(a.p)).getTextContent()).items);
   const details={num:info?.num,ans:info?.ext||(refs?.sol&&!refs.ans)?'':ans};
-  await attachReference(doc,refs,details).catch(()=>{});
+  await reviewReference(doc,refs,details).catch(()=>{});
   if(doc!==pdf)return;
   const r=await window.hwAutoAdd(sid,src,details,A.ck+'#'+id(a)+(bid?'@'+bid:'')); // @id — какая задача на доске его «породила»
   if(r.dup){msg('Аналог этой задачи уже есть в домашке',3500);return}
@@ -2185,7 +2207,7 @@ $('tpractice').onclick=()=>{
   finally{run.disabled=numbers.disabled=false;close.textContent='Закрыть'}
  };
 };
-// ---------- выгрузка сборника в тренажёр (только владелец): все карточки с ответом → картинка условия, номер, ответ, группа ----------
+// ---------- выгрузка сборника в тренажёр преподавателя: все карточки с ответом → картинка условия, номер, ответ, группа ----------
 async function numAt(p,row,items){ // номер задания: из имени ссылки «ans::4.19», из шапки «Задача 4.19.», иначе по разделу оглавления (как cardInfo)
  const number=answerNumber(row.right)||numberedHeadings(items).find(heading=>heading.y<=row.top+8&&heading.y>=row.y-10)?.number;
  if(number)return{num:+number.split('.')[0],number};
@@ -2454,7 +2476,7 @@ function fit(src){return new Promise((res,rej)=>{const im=new Image();im.onload=
  rej()};im.onerror=rej;im.src=src})}
 
 // ---------- сбор новой домашки (полоса под доской) ----------
-window.hwAdd=async(src,info)=>{const d=draft;if(!d)return;try{const r=await fit(src);info=info||{};d.tasks.push(Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans},info.sol?{sol:info.sol}:{}));if(draft===d)tray(true);dirty(d)}catch(e){alert('Не получилось открыть картинку')}};
+window.hwAdd=async(src,info)=>{const d=draft;if(!d)return;try{const r=await fit(src);info=info||{};d.tasks.push(Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans},info.sol?{sol:info.sol,answerOnly:!!info.answerOnly}:{}));if(draft===d)tray(true);dirty(d)}catch(e){alert('Не получилось открыть картинку')}};
 // решение из PDF (видит только репетитор): большое окно с картинкой
 function showSol(src,title){const o=el('div',{className:'dlg'}),b=el('div',{className:'wide'});o.append(b);o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});
  b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:title||'Решение'}),el('button',{textContent:'Закрыть',onclick:()=>o.remove()})),el('img',{src,style:'width:100%;background:#fff;border-radius:6px;display:block'}));document.body.append(o)}
@@ -3007,6 +3029,61 @@ function hwSc(h){ // «верно 5 из 7» или, если ставили б�
  return any?pt+' '+plB(pt)+' из '+mx:'верно '+ok+' из '+n}
 // Последовательная отправка. Пока нет подтверждения, держим ввод и при перезагрузке вкладки.
 const reviews=new Map();
+function reviewMistake(h,t){return h.max?.[t.id]?(h.pts?.[t.id]||0)<h.max[t.id]:(h.marks[t.id]??h.auto[t.id])===0}
+async function copyReview(parentReview,sid,h,task,version){
+ const d=dlg(),status=el('span',{className:'mut',role:'status',textContent:'Загружаю доски…'});
+ const boards=el('select',{disabled:true,'aria-label':'Доска для разбора',style:'width:100%'},el('option',{value:'',textContent:'+ Новая доска «Разбор ДЗ»'}));
+ const add=el('button',{className:'pri',textContent:'Добавить',disabled:true});
+ const photos=[];
+ d.b.append(el('h2',{textContent:(task?'Задача '+(h.tasks.indexOf(task)+1):'Разбор ошибок')+' · '+sName(sid)}),
+  el('label',{},'Куда добавить',boards),
+  el('div',{className:'mut',textContent:'Будут видны условия и ответы из сохранённой проверки. Материалы сборника без вашего выбора не добавляются.'}));
+ const handwriting=el('input',{type:'checkbox',style:'width:auto'});
+ if(h.board)d.b.append(el('label',{},handwriting,' Добавить записи с листа ДЗ'),
+  el('div',{className:'mut',textContent:'Для каждой выбранной задачи скопируются записи от её заголовка до следующего. Включите, если ученик решал под условиями.'}));
+ const keys=[];
+ for(const [i,t] of h.tasks.entries()){
+  if(t.ans||!t.sol||(task?task.id!==t.id:!reviewMistake(h,t)))continue;
+  const box=el('input',{type:'checkbox',style:'width:auto'});
+  d.b.append(el('label',{},box,' Показать ученику '+(t.answerOnly?'ответ':'полное решение')+' из сборника к задаче '+(i+1)));
+  keys.push({box,t})
+ }
+ if(h.photos.length){
+  const row=el('div',{className:'phs'});
+  d.b.append(el('b',{textContent:'Какие фото решения приложить?'}),el('span',{className:'mut',textContent:'Фото относятся ко всей домашке. Выберите нужные для разбора.'}),row);
+  for(const [i,name] of h.photos.entries()){
+   const box=el('input',{type:'checkbox',style:'width:auto'}),im=el('img',{src:imgU(sid,name),alt:'Фото '+(i+1),style:'width:110px;height:110px;object-fit:contain;display:block'});
+   row.append(el('label',{style:'cursor:pointer'},im,box,' Фото '+(i+1)));photos.push({name,box,im})
+  }
+ }
+ d.b.append(el('div',{className:'row'},status,add,el('button',{textContent:'Закрыть',onclick:d.close})));
+ try{
+  const res=await api('/api/admin/hw?s='+sid+'&boards=1');if(!res.ok)throw Error();
+  const list=await res.json(),current=$('fr').contentWindow?.practiceBoard;
+  for(const pg of list)if(pg.id!==h.board)boards.append(el('option',{textContent:pg.title,value:pg.id,selected:current?.room===sid&&current.current()===pg.id}));
+  status.textContent='';boards.disabled=add.disabled=false;
+ }catch(e){status.textContent='Не удалось загрузить список досок.';return}
+ add.onclick=async()=>{
+  add.disabled=boards.disabled=true;status.textContent='Добавляю…';
+  try{
+   const selected=[],attachments=[];
+   for(const {box,t} of keys)if(box.checked){
+    const im=new Image();im.src=imgU(sid,t.sol);await im.decode();
+    attachments.push({task:t.id,name:t.sol,w:im.naturalWidth,h:im.naturalHeight})
+   }
+   for(const {box,im,name} of photos)if(box.checked){
+    await im.decode();selected.push({name,w:im.naturalWidth,h:im.naturalHeight})
+   }
+   if(!d.o.isConnected)return;
+   const page=boards.value;
+   const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'review-board',s:sid,id:h.id,reviewVersion:version,task:task?.id,page,handwriting:handwriting.checked,photos:selected,keys:attachments})});
+   if(!r.ok)throw Error();
+   const j=await r.json();if(j.error){status.textContent=j.error;add.disabled=boards.disabled=false;return}
+   status.textContent='Добавлено заданий: '+j.count;add.textContent='Открыть доску';add.disabled=false;
+   add.onclick=()=>{d.close();parentReview.close();C().open(sid,'#p='+j.page)};
+  }catch(e){status.textContent='Не удалось подтвердить добавление. Проверьте доску.'}
+ }
+}
 async function openOne(d,sid,id){
  const key='hw-review:'+sid+':'+id;
  await reviews.get(key)?.saving;
@@ -3064,9 +3141,16 @@ async function openOne(d,sid,id){
  const dueIn=el('input',{type:'date',value:h.due?ymd(h.due):'',style:'width:auto'}),dueVal=()=>dueIn.value?new Date(dueIn.value+'T23:59').getTime():0;
  d.b.append(el('div',{className:'row',style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},el('span',{textContent:'Сдать до'}),dueIn,
   h.st==='new'?el('button',{textContent:'Перенести срок',title:'Ученику придёт уведомление в Telegram',onclick:async()=>{if(await post({t:'due',s:sid,id,due:dueVal()})){alert(dueIn.value?'Срок перенесён на '+new Date(dueVal()).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})+'.':'Срок снят.');openOne(d,sid,id)}}}):el('span',{className:'mut',textContent:'— новый срок, если вернёте на доработку'})));
+ const copy=async task=>{await state.saving;if(d.o.isConnected)copyReview(d,sid,h,task,version)};
+ if(h.st==='checked'){
+  const errors=h.tasks.filter(t=>reviewMistake(h,t));
+  d.b.append(el('div',{className:'row'},el('button',{className:'pri',textContent:'Добавить ошибки на доску',disabled:!errors.length,onclick:()=>copy()}),
+   el('span',{className:'mut',textContent:errors.length?'По итогам проверки: '+errors.length:'Ошибок нет'})));
+ }
  h.tasks.forEach((t,i)=>{
   const c=el('div',{className:'ct'});
   c.append(el('div',{className:'r'},el('b',{textContent:'Задача '+(i+1)}),t.num?el('span',{className:'chip',textContent:'№'+t.num}):null,t.rep?el('span',{className:'chip',textContent:'🔁 работа над ошибками'}):null));
+  if(h.st==='checked')c.firstElementChild.append(el('button',{textContent:'На доску',title:'Добавить только эту задачу',onclick:()=>copy(t)}));
   if(t.text)c.append(el('div',{textContent:t.text,style:'white-space:pre-wrap'}));
   if(t.img){const im=el('img',{src:imgU(sid,t.img),loading:'lazy'});im.onclick=()=>zoomPic(im.src);c.append(im)}
   if(t.sol){
@@ -3081,6 +3165,8 @@ async function openOne(d,sid,id){
    si.onclick=()=>zoomPic(si.src);sb.append(si);c.firstElementChild.append(toggle);c.append(sb);
   }
   const r=el('div',{className:'r'});
+  if(!t.ans&&!t.sol&&t.num)r.append(el('span',{className:'mut',textContent:'Ответ из сборника не сохранён'}));
+  if(!t.ans&&t.sol)r.append(el('button',{textContent:'Показать ответ',title:'Только преподавателю',onclick:()=>showSol(imgU(sid,t.sol),'Задача '+(i+1)+' · '+(t.answerOnly?'Ответ':'Решение и ответ')+' · только вам')}));
   if(t.ans){const a=h.answers[t.id];r.append(el('span',{textContent:'Ответ ученика: '}),el('b',{textContent:a||'—'}),el('span',{className:'mut',textContent:'(правильный: '+t.ans+')'}));
    if(h.auto[t.id]!==undefined)r.append(el('span',{className:h.auto[t.id]?'ok':'no',textContent:h.auto[t.id]?'✓ автопроверка':'✗ автопроверка'}))}
   else r.append(el('span',{className:'mut',textContent:'Развёрнутое решение — смотрите доску или фото'}));
@@ -3233,7 +3319,7 @@ $('tgs').onclick=async()=>{
 })();
 </script>
 <script>
-// Тренажёр (пока только владелец): сборники в тренажёре, включение ученику, прогресс и ошибки ученика
+// Тренажёр преподавателя: сборники в тренажёре, включение ученику, прогресс и ошибки ученика
 (function(){
 const $=i=>document.getElementById(i),api=(p,o)=>window.boardApi(p,o),EX={ege:'ЕГЭ',oge:'ОГЭ'};
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props||{});kids.forEach(k=>k!=null&&e.append(k));return e};
@@ -3264,12 +3350,79 @@ $('ttrn').onclick=async()=>{
    if(!r.n)st.textContent='В этом сборнике не нашлось задач с кнопкой «Ответ» и числовым ответом — в тренажёр ничего не добавлено.'}
   catch(e){st.textContent='Не получилось: '+(e.message||e)}
   delete d.o.dataset.busy;stop.hidden=true;loadL()}};
+function together(d,body,sid,S,sources,draw){
+ const books=sources.filter(x=>x.done&&x.exam===S.exam);
+ if(!books.length)return;
+ const box=el('section',{style:'padding:12px;border:1px solid var(--bd);border-radius:12px;margin:10px 0'});
+ const status=el('div',{className:'mut',role:'status'});
+ const choose=el('button',{className:'pri',textContent:'Выбрать задачу'});
+ box.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Решать вместе'}),choose));
+ const task=S.lesson;
+ if(task){
+  const ans=el('input',{placeholder:'Ответ ученика',style:'width:145px',autocomplete:'off'});
+  const check=el('button',{className:'pri',textContent:'Проверить ответ'});
+  const im=el('img',{src:task.img,alt:'Задача №'+task.number,style:'width:100%;max-height:230px;object-fit:contain;background:white'});
+  box.append(el('div',{textContent:'№'+task.number+(task.tries?' · Осталась одна попытка':'')}),im,
+   el('div',{className:'row'},ans,check,el('button',{textContent:'К задаче',onclick:()=>openTask(task.boardToken.split('.')[0],im)})));
+  check.onclick=async()=>{
+   if(check.disabled||!ans.value.trim()){ans.focus();return}
+   check.disabled=true;
+   const r=await post({t:'lesson-answer',sid,lesson:task.lesson,tries:task.tries,a:ans.value.trim()});
+   if(!r||r.error){status.textContent=r?.error||'Проверьте связь и откройте тренажёр заново.';return}
+   await draw();
+   const note=el('div',{role:'status',style:'padding:10px;font-weight:600',textContent:r.ok?'Верно! Результат сохранён.':r.again?'Неверно. Попробуйте ещё раз.':'Неверно. Задача в работе над ошибками.'});
+   body.prepend(note);note.scrollIntoView({block:'nearest'})
+  };
+  ans.onkeydown=e=>{if(e.key==='Enter')check.click()}
+ }
+ const picker=el('div',{hidden:true});
+ box.append(status,picker);body.append(box);
+ async function openTask(id,im){
+  if(d.o.dataset.busy||window.hwCtx.cur()!==sid)return;
+  if(task&&!task.boardToken.startsWith(id+'.')&&!confirm('Заменить текущую задачу урока? Уже учтённые попытки сохранятся.'))return;
+  d.o.dataset.busy='1';
+  try{
+   await im.decode();
+   const result=await post({t:'together',sid,task:id,replace:task?.lesson,w:im.naturalWidth,h:im.naturalHeight});
+   if(!result||result.error){status.textContent=result?.error||'Не удалось открыть задачу';return}
+   if(window.hwCtx.cur()!==sid)return;
+   d.close();
+   $('fr').contentWindow.postMessage({t:'go',url:'/b/'+sid+'?task='+result.image+'#p='+result.page},location.origin)
+  }catch(e){status.textContent='Не удалось загрузить условие.'}finally{delete d.o.dataset.busy}
+ }
+ choose.onclick=()=>{
+  picker.hidden=!picker.hidden;choose.textContent=picker.hidden?'Выбрать задачу':'Скрыть список';
+  if(picker.hidden||picker.childElementCount)return;
+  const book=el('select',{title:'Сборник',style:'max-width:100%'},...books.map(b=>el('option',{value:b.id,textContent:b.name})));
+  const num=el('select',{title:'Номер задания'}),list=el('div');let seq=0;
+  picker.append(el('div',{className:'row'},book,num),list);
+  async function load(offset=0){
+   const request=++seq;list.textContent='Загружаю…';
+   const r=await post({t:'catalog',sid,source:book.value,n:num.value,offset});
+   if(seq!==request)return;
+   list.replaceChildren();
+   if(!r?.items?.length){list.textContent='Нет доступных заданий';return}
+   for(const [i,x] of r.items.entries()){
+    const im=el('img',{src:x.img,loading:'lazy',alt:'Задача №'+x.number,style:'display:block;width:100%;background:white'});
+    list.append(el('div',{className:'row',style:'margin-top:14px'},el('b',{className:'grow',textContent:'№'+x.number+' · '+(offset+i+1)+' из '+r.total}),
+     el('button',{textContent:'Решать на доске',onclick:()=>openTask(x.id,im)})),im)
+   }
+   for(const step of [-8,8])if(offset+step>=0&&offset+step<r.total)
+    list.append(el('button',{textContent:step<0?'Назад':'Далее',onclick:()=>{load(offset+step);book.scrollIntoView({block:'nearest'})}}))
+  }
+  book.onchange=()=>{
+   const ids=Object.keys(books.find(b=>b.id===book.value).nums);
+   num.replaceChildren(...ids.map(n=>el('option',{value:n,textContent:'№'+n})));load()
+  };
+  num.onchange=()=>load();book.onchange()
+ }
+}
 // --- «🎯 Тренажёр» ученика ---
 $('trn').onclick=async()=>{
  const C=window.hwCtx,sid=C&&C.cur();
  if(!sid){alert('Выберите ученика слева');return}
  if(C.isGroup(sid)){alert('Тренажёр включается отдельно каждому ученику группы — выберите ученика под группой.');return}
- const d=dlg('🎯 Тренажёр');const body=el('div');d.b.append(body);
+ const d=dlg('🎯 Тренажёр · '+C.students().find(x=>x.id===sid).name);const body=el('div');d.b.append(body);
  const draw=async()=>{
   const r=await api('/api/admin/trn?sid='+sid);if(!r.ok){body.textContent='Не получилось загрузить';return}
   const j=await r.json(),S=j.st;body.innerHTML='';
@@ -3277,6 +3430,7 @@ $('trn').onclick=async()=>{
   const save=async()=>{await post({t:'student',sid,on:on.checked,exam:ex.value});draw()};on.onchange=save;ex.onchange=save;
   body.append(el('div',{className:'row'},el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'},on,el('b',{textContent:'Тренажёр включён'})),el('span',{className:'mut',textContent:'экзамен:'}),ex),
    el('div',{className:'mut',style:'padding:6px 0',textContent:'Ученик выбирает номер и решает случайные задачи из сборников этого экзамена. Цель — '+S.goal+' верных подряд. Ответов и решений ученик не видит. Неверно — вторая попытка; снова неверно — задача уходит в «Работу над ошибками», и чтобы её закрыть, нужно решить аналог.'}));
+  if(S.on)together(d,body,sid,S,j.src,draw);
   if(!S.nums.length)body.append(el('div',{className:'mut',textContent:'Для '+EX[S.exam]+' в тренажёре ещё нет задач.'}));
   else{const t=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px'});
    S.nums.forEach(x=>t.append(el('div',{style:'border:1px solid var(--bd);border-radius:10px;padding:7px 9px;font-size:13px'+(x.done?';border-color:#2f7d4f':'')},

@@ -95,3 +95,41 @@ test('all table templates use three rows and a narrow first column, and can be s
     assert.equal(app.state().strokes.p1[variant].s, variant);
   }
 });
+
+test('teacher libraries are separate and shared answers update one student attempt exactly once', async t => {
+  const { app, trainer } = setup(t);
+  const tutor = { 'x-token': vm.runInContext(`
+    T.teachers.push({id:'tutor1',login:'tutor1',name:'Test'});
+    index.students.find(s=>s.id==='efgh5678').owner='tutor1';
+    makeToken(byId('tutor1'));
+  `, app.context) };
+  const teacher = async (data, id = other) => app.request('/api/admin/trn?sid=' + id, data, tutor);
+  const send = async data => JSON.parse((await teacher({sid:other,...data})).body);
+  assert.equal((await teacher(undefined,sid)).status,404);
+  assert.equal((await send({t:'catalog',source,n:10})).items,undefined);
+  assert.equal((await teacher({t:'src-del',id:source})).status,400);
+  assert.equal((await trainer(other)).nums.length,0);
+  assert.equal((await trainer(sid)).nums.length,2);
+  const {id} = await send({t:'src-new',name:'New',exam:'ege'});
+  await send({t:'src-add',id,tasks:[{n:6,a:'123',img:png,number:'6.11'}]});
+  await send({t:'src-done',id});
+  const {items} = await send({t:'catalog',source:id,n:6});
+  assert.equal(items[0].number,'6.11');
+  assert.equal(items[0].a,undefined);
+  const select = {t:'together',task:items[0].id,w:960,h:480};
+  const {task} = await send(select);
+  assert.equal((await send(select)).task.lesson,task.lesson);
+  assert.equal((await trainer(other)).lesson.lesson,task.lesson);
+  assert.equal((await trainer(other)).nums[0].all,0);
+  const submit = {t:'lesson-answer',lesson:task.lesson,tries:0,a:'456'};
+  assert.ok((await send(submit)).again);
+  assert.ok((await send(submit)).error);
+  assert.ok((await trainer(other,{t:'ans',lesson:task.lesson,tries:1,a:'123'})).ok);
+  assert.equal((await trainer(other)).nums[0].all,1);
+  assert.equal((await trainer(other)).lesson,undefined);
+  assert.equal((await trainer(sid)).nums.length,2);
+  const retry=await send(select);
+  assert.ok((await send({...submit,lesson:retry.task.lesson,a:'123'})).ok);
+  const result=(await trainer(other)).nums[0];
+  assert.deepEqual([result.all,result.ok,result.streak],[2,1,1]);
+});

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { fixture } = require('./server-fixture');
+const { fixture, sid } = require('./server-fixture');
 
 test('Журнал оставляет только разрешённые поля, пропуски не превращает в нули и удаляет старые записи', async t => {
   const app = fixture(t);
@@ -45,6 +45,8 @@ test('Один звонок, повторные отчёты, перезапус
   const read=client=>JSON.parse(vm.runInContext('JSON.stringify(reportView())',client.context));
   assert.equal((await app.request(pathAPI)).status,401);
   await send({});assert.equal((await read(app)).total,0);
+  // A hello only starts a call for a connected board client.
+  app.context.testApi.room(sid).clients.add({cid:hello.from,write(){}});
   assert.equal((await app.post(hello)).status,204);
   await send({});await app.post({...hello,data:{repeat:true}});
   await send({seq:2,end:'leave',gap:4000});
@@ -77,10 +79,12 @@ test('Промежуточный отчёт после перезапуска, �
   const app=fixture(t),session='1212121212121212',peer='abababababababab';
   const hello={t:'rtc',kind:'hello',from:'client01',qs:session};
   const summary={event:'summary',session,peer,duration:16000,seq:1,timeouts:1};
+  app.context.testApi.room(sid).clients.add({cid:hello.from,write(){}});
   await app.post(hello);
   await app.request('/api/hm',{quality:summary});
   vm.runInContext('saveQuality()',app.context);
   const resumed=fixture(t,{data:app.data});
+  resumed.context.testApi.room(sid).clients.add({cid:hello.from,write(){}});
   await resumed.post({...hello,data:{rejoin:1}});
   await resumed.request('/api/hm',{quality:{...summary,seq:2,end:'leave'}});
   const now=vm.runInContext('reportView()',resumed.context);
