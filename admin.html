@@ -199,6 +199,14 @@ body.nosidebar #side{display:none}
 .nv #bar #fs,.nv #bar #fsb,.nv #bar #th,.nv #bar #hs{width:36px;color:var(--mut)}
 .nv #tasks{border-left:0;box-shadow:-1px 0 0 var(--bd)}
 .nv .dlg>div{border:0;border-radius:18px;box-shadow:0 20px 60px rgba(30,20,60,.25)}
+#teamOpen{margin:6px 12px;color:var(--ac);font-weight:600}
+.dlg .teamsPanel{width:min(720px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
+.teamsPanel .teamRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.teamsPanel .teamRow :is(input,select,strong,p){flex:1 1 190px;min-width:0;margin:0;overflow-wrap:anywhere}
+.teamsPanel .teamGroup{border-top:1px solid var(--line,#8885);padding-block:6px}
+.teamsPanel .teamCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.teamsPanel .teamCards a{border:1px solid #9777e977;background:#9173db16;border-radius:12px;padding:15px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.teamsPanel .teamCards a:hover{background:#9173db40}
 </style>
 <script defer src="/references.js"></script>
 <style>
@@ -252,6 +260,7 @@ body.nosidebar #side{display:none}
 <div id="app" hidden>
  <div id="side">
   <div class="top"><b>Ученики</b><button id="addS">+ Ученик</button><button id="addG" title="Группа: общие доски для нескольких учеников, у каждого свой кабинет">+ Группа</button></div>
+  <button id="teamOpen" hidden>Команды ↗</button>
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div id="mebar" style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button> <button id="mysubj" style="font-size:12px;padding:2px 8px" title="Какие предметы вы ведёте: у физики и химии калькулятор у учеников есть всегда">📚 Предметы</button> <button id="myring" style="font-size:12px;padding:2px 8px" title="Какой звук слышно, пока ждёте ученика в звонке и когда вы звоните ему" hidden>🔔 Звонок</button></div>
@@ -362,7 +371,7 @@ async function load(){
  const r=await api('/api/admin/me');
  if(r.status===503)return showLogin('На сервере не задан пароль владельца (ADMIN_KEY).',true);
  if(r.status===401){const had=!!tok;tok='';localStorage.removeItem('tok');return showLogin(had?'Вход устарел или пароль сменили. Войдите снова.':'',had)}
- me=await r.json();localStorage.setItem('tlogin',me.login);
+ me=await r.json();$('teamOpen').hidden=!me.teams;localStorage.setItem('tlogin',me.login);
  students=await (await api('/api/admin/students')).json();
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=false;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
@@ -1210,6 +1219,85 @@ $('rf').onchange=async()=>{const f=$('rf').files[0];$('rf').value='';if(!f)retur
  try{const data=JSON.parse(await f.text());if(await op({t:'restore',data:data})){cur=null;pick(students.length?students[0].id:null)}}catch(e){alert('Файл не подходит')}};
 
 // ---------- окна: смена пароля и панель владельца ----------
+async function openTeams(){
+ const d=dlg('Команды');
+ d.b.classList.add('teamsPanel');
+ const head=el('div'), content=el('div'), status=el('div',{role:'status',className:'mut'});
+ const btn=(textContent,onclick,primary=false)=>el('button',{type:'button',textContent,onclick,className:primary?'pri':''});
+ const row=(...nodes)=>el('div',{className:'teamRow'},...nodes);
+ const field=(placeholder)=>el('input',{placeholder,maxLength:80,ariaLabel:placeholder});
+ const select=label=>el('select',{ariaLabel:label});
+ const option=(value,textContent)=>el('option',{value,textContent});
+ const name=field('Название команды'), pickSpace=select('Команда');
+ let state,version=0;
+ d.b.append(head,status,content);head.hidden=true;
+ async function request(url,op){
+  const r=await api('/api/admin/team'+url,op?{method:'POST',body:JSON.stringify(op)}:{});
+  if(!r.ok)throw Error('Не удалось получить доступ. Обновите кабинет.');
+  const result=await r.json();if(result.error)throw Error(result.error);return result
+ }
+ async function refresh(op){
+  if(d.b.inert)return;
+  d.b.inert=true;status.textContent='Обновляю…';
+  try{
+   state=await request('',op);
+   const id=op?.t==='create'?state.spaces.at(-1).id:pickSpace.value;
+   pickSpace.replaceChildren(...state.spaces.map(w=>option(w.id,w.name+(!w.mine&&!w.accepted?' · приглашение':''))));
+   if(state.spaces.some(w=>w.id===id))pickSpace.value=id;
+   if(op?.t==='create')name.value='';
+   pickSpace.hidden=!state.spaces.length;status.textContent='';draw();
+  }catch(e){status.textContent=e.message}finally{d.b.inert=false;head.hidden=false}
+ }
+ head.append(row(name,btn('Создать команду',()=>refresh({t:'create',name:name.value}),true)),
+  row(pickSpace,btn('Обновить',()=>refresh()),btn('Закрыть',d.close)));
+ pickSpace.onchange=draw;
+ function draw(){
+  const v=++version;
+  content.replaceChildren();
+  const w=state.spaces.find(x=>x.id===pickSpace.value);
+  const info=textContent=>el('p',{className:'mut',textContent});
+  if(!w){content.append(info('Создайте команду или обновите список после приглашения. Личные доски остаются закрытыми.'));return}
+  const action=(t,params={})=>refresh({t,space:w.id,...params});
+  const revoke=btn(w.mine?(w.accepted?'Отозвать доступ':'Отменить приглашение'):(w.accepted?'Выйти из команды':'Отклонить'),()=>{
+   if(confirm('Закрыть совместный доступ? Исходные доски сохранятся.'))action('revoke')
+  });
+  if(!w.mine&&!w.accepted){
+   content.append(row(info(state.peer+' приглашает вас в команду «'+w.name+'»'),btn('Принять',()=>action('accept'),true),revoke));return
+  }
+  content.append(w.invited?row(info(state.peer+(w.accepted?' · в команде':' · приглашение отправлено')),revoke):
+   row(info('В команде только вы'),btn('Пригласить · '+state.peer,()=>action('invite'),true)));
+  const source=select('Ученик или группа'), item=select('Папка или доска'), title=field('Название новой доски');
+  source.append(option('','Ученик или группа…'),...students.map(s=>option(s.id,(s.type==='group'?'Группа · ':'')+s.name)));
+  const tools=el('div');
+  content.append(row(source),tools);
+  source.onchange=async()=>{
+   const sid=source.value;tools.replaceChildren();if(!sid)return;
+   tools.append(row(title,btn('Создать общую доску',()=>action('new',{sid,name:title.value}),true)));
+   if(!w.mine)return;
+   try{
+    const list=await request('?source='+encodeURIComponent(sid));
+    if(v!==version||sid!==source.value)return;
+    const entries=[...list.folders.map(f=>({folder:f.id,label:'Папка · '+f.name})),...list.pages.map(p=>({page:p.id,label:p.title}))];
+    item.replaceChildren(...entries.map((x,i)=>option(String(i),x.label)));
+    tools.append(row(item,btn('Предоставить доступ',()=>{
+     const x=entries[item.selectedIndex];if(!x)return;
+     if(!x.folder||confirm('Открыть все нынешние и будущие доски этой папки?'))action('share',{sid,page:x.page,folder:x.folder})
+    })));
+   }catch(e){status.textContent=e.message}
+  };
+  content.append(info('Доски открываются в отдельных вкладках. Коллега увидит имя ученика или группы и только выбранные материалы.'));
+  for(const g of w.grants){
+   const block=el('section',{className:'teamGroup'}),cards=el('div',{className:'teamCards'});
+   const bar=row(el('strong',{textContent:g.label+(g.folder?' / '+g.folder+' · вся папка':'')}));
+   if(g.removable)bar.append(btn('Убрать из команды',()=>action('remove',{key:g.key})));
+   for(const p of g.pages)cards.append(el('a',{href:'/team/'+g.key+'/'+encodeURIComponent(p.id),target:'_blank',rel:'noopener',textContent:(p.title||'Доска')+' ↗'}));
+   if(!g.pages.length)cards.append(info('Здесь пока нет досок'));
+   block.append(bar,cards);content.append(block)
+  }
+ }
+ await refresh();
+}
+$('teamOpen').onclick=openTeams;
 function dlg(title){const o=document.createElement('div');o.className='dlg';const b=document.createElement('div');
  const h=document.createElement('h2');h.textContent=title;b.appendChild(h);o.appendChild(b);
  o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});document.body.appendChild(o);return{o,b,close:()=>o.remove()}}

@@ -130,7 +130,7 @@ function flushAll() {
 // доски, которые 30 минут никто не держит открытыми (и всё уже записано на диск), убираем из памяти; при открытии загрузятся снова
 setInterval(() => {
   const now = Date.now();
-  for (const id in rooms) { const r = rooms[id]; if (!r.clients.size && !r.call.size && !r.pend && now - r.last > 120 * 60e3) delete rooms[id]; } // памяти теперь много — держим 2 часа
+  for (const id in rooms) { const r = rooms[id]; if (!r.clients.size && !r.teamStreams?.size && !r.call.size && !r.pend && now - r.last > 120 * 60e3) delete rooms[id]; } // памяти теперь много — держим 2 часа
 }, 5 * 60e3);
 // Снимок передаётся по тому же упорядоченному потоку, что и последующие правки.
 function sheetSnapshot(r,id,known) {
@@ -151,6 +151,10 @@ function sheetRequest(r, j, res) {
 function bcast(r, msg) {
   const d = 'data: ' + JSON.stringify(msg) + '\n\n';
   r.clients.forEach(c => c.write(d));
+  if (r.teamStreams?.size) for (const stream of r.teamStreams) {
+    if (stream.page === msg.page && (teamSignals.has(msg.t)||teamEdits.has(msg.t)||msg.t==='clear')) { if (stream.check()) stream.send(msg); }
+    else if (['delPage','delFolder','pageFolder','pageData','title','pagePaper','pageCont'].includes(msg.t) && stream.check() && msg.id===stream.page) stream.send({t:'refresh'});
+  }
 }
 const num = (v, a, b, d) => Math.min(b, Math.max(a, Number.isFinite(+v) ? +v : d));
 
@@ -2771,13 +2775,170 @@ function lessonsReport(from, to, tid) {
   }
   return { from, to, days, teachers: [owner(), ...teachersOnly()].map(t => ({ id: t.id, name: tn[t.id] })) };
 }
+// Pin the pilot to a server-side account ID and login. Missing or invalid
+// settings disable just this feature, including after a login is reassigned.
+const teamPilot = (() => {
+  const file = path.join(DIR, '_team-pilot.json');
+  try {
+    const {id,login} = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (validId(id) && id !== 'owner' && typeof login === 'string' && LOGIN.test(login)
+        && byId(id)?.login === login && byLogin(login)?.id === id) return {id,login};
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('Team pilot disabled: invalid settings');
+  }
+  return null;
+})();
+const colleagueId = teamPilot?.id;
+const pilot = t => !!(colleagueId && t && (t.id === 'owner' || t.id === colleagueId)
+  && byId(colleagueId)?.login === teamPilot.login);
+const teamFile = path.join(DIR, '_teams.json');
+let spaces = colleagueId ? loadJSON(teamFile, []) : [];
+const teamKey = () => crypto.randomBytes(16).toString('hex');
+const teamStreams = new Set();
+const teamEdits = new Set(['stroke','erase','image','imgset','strokeset']);
+const teamSignals = new Set(['cursor','laser','live']);
+function teamMember(w,id) {
+  return w.owner === id || (w.guest === id && w.accepted);
+}
+function teamResource(g) {
+  const pupil = index.students.find(s => s.id === g.sid && s.owner === g.by);
+  if (!pupil) return;
+  const r = room(g.sid);
+  if (!r) return;
+  const folder = g.folder && r.s.folders?.find(f => f.id === g.folder);
+  if (g.folder && !folder) return;
+  const pages = r.s.pages.filter(p => folder ? p.f === g.folder : p.id === g.page);
+  return {r,pages,folder,pupil};
+}
+function teamPage(req,key,page) {
+  const t = auth(req);
+  if (!pilot(t)) return;
+  for (const w of spaces) {
+    if (!teamMember(w,t.id)) continue;
+    const g = w.grants.find(g => g.key === key);
+    if (!g || !teamMember(w,g.by)) continue;
+    const resource = teamResource(g);
+    const pg = resource?.pages.find(p => p.id === page);
+    if (pg) return {r:resource.r,pg,t};
+  }
+}
+function teamState(me) {
+  const peer = byId(me.id === 'owner' ? colleagueId : 'owner');
+  return {peer:peer.name || peer.login, spaces:spaces.filter(w => w.owner === me.id || w.guest === me.id).map(w => {
+    const mine = w.owner === me.id;
+    const grants = [];
+    if (teamMember(w,me.id)) for (const g of w.grants) {
+      const resource = teamResource(g);
+      if (!resource) continue;
+      const {pages,folder,pupil}=resource;
+      grants.push({key:g.key, removable:mine || g.by === me.id,
+        label:(pupil.type === 'group' ? 'Группа · ' : '') + pupil.name,
+        folder:folder?.name, pages:pages.map(p => ({id:p.id,title:p.title}))});
+    }
+    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants};
+  })};
+}
+function teamAdmin(req,res,u,me) {
+  const deny = () => {res.writeHead(403);res.end()};
+  if (!pilot(me)) return deny();
+  res.setHeader('Cache-Control','no-store');
+  const own = sid => index.students.find(s => s.id === sid && s.owner === me.id);
+  if (req.method === 'GET') {
+    const sid=u.searchParams.get('source');
+    if (!sid) return json(res,teamState(me));
+    if (!own(sid)) return deny();
+    const {pages,folders} = room(sid).s;
+    return json(res,{pages:pages.map(({id,title})=>({id,title})),folders:folders||[]});
+  }
+  if (req.method !== 'POST') return deny();
+  body(req,res,4096,j=>{
+    if (!j || auth(req)?.id !== me.id || !pilot(me)) return deny();
+    const next = JSON.parse(JSON.stringify(spaces));
+    const w=next.find(x=>x.id===j.space), name=String(j.name||'').trim().slice(0,80);
+    const mine=w?.owner===me.id;
+    const error=error=>json(res,{error});
+    if (j.t==='create') {
+      if (!name || next.length>=50) return error('Укажите название. Максимум 50 команд.');
+      next.push({id:teamKey(),owner:me.id,name,grants:[],accepted:false});
+    } else if (!w) return deny();
+    else if (j.t==='invite' && mine && !w.guest) {
+      w.guest=me.id==='owner'?colleagueId:'owner';
+    } else if (j.t==='accept' && w.guest===me.id) w.accepted=true;
+    else if (j.t==='revoke' && (mine || w.guest===me.id)) {
+      delete w.guest; w.accepted=false;
+      w.grants=w.grants.filter(g=>g.by===w.owner);
+    } else if (!teamMember(w,me.id)) return deny();
+    else if (j.t==='remove') {
+      const g=w.grants.find(g=>g.key===j.key);
+      if (!g || (!mine && g.by!==me.id)) return deny();
+      w.grants=w.grants.filter(x=>x!==g);
+    } else if (['share','new'].includes(j.t)) {
+      if (!own(j.sid) || (!mine && j.t!=='new')) return deny();
+      if (w.grants.length>=200) return error('В команде уже 200 ресурсов.');
+      const r=room(j.sid), g={key:teamKey(),by:me.id,sid:j.sid};
+      if (j.t==='new') {
+        if (!name) return error('Укажите название доски.');
+        const op={t:'addPage',id:'p'+teamKey(),title:name,c:1};
+        if (!apply(r.s,op)) return error('Не удалось создать доску. Проверьте лимит листов.');
+        save(r); bcast(r,op); g.page=op.id;
+      } else if (j.folder && r.s.folders?.some(f=>f.id===j.folder)) g.folder=j.folder;
+      else if (r.s.pages.some(p=>p.id===j.page)) g.page=j.page;
+      else return deny();
+      if (w.grants.some(x=>x.sid===g.sid && x.page===g.page && x.folder===g.folder))
+        return error('Уже добавлено.');
+      w.grants.push(g);
+    } else return deny();
+    writeAtomic(teamFile,JSON.stringify(next)); spaces=next;
+    for (const stream of teamStreams) stream.check();
+    json(res,teamState(me));
+  },true);
+}
+function teamBoard(req,res,key,page,action) {
+  const deny=()=>{res.writeHead(403);res.end()};
+  const access=()=>teamPage(req,key,page);
+  const a=access();
+  if (!a) return deny();
+  const {r,pg,t}=a;
+  if (action==='events' && req.method==='GET') {
+    res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no'});
+    const send=o=>res.write(JSON.stringify(o)+'\n');
+    const close=()=>{clearInterval(timer);teamStreams.delete(stream);r.teamStreams.delete(stream)};
+    const stream={page,send,check(){
+      if (access()?.r===r) return true;
+      close();send({t:'revoked'});res.end();return false;
+    }};
+    const timer=setInterval(()=>{if(stream.check())res.write('\n')},15000);
+    (r.teamStreams ||= new Set()).add(stream);teamStreams.add(stream);
+    res.on('close',close);
+    send({t:'init',call:[],nt:1,name:pg.title,s:{pages:[{...pg,f:undefined}],folders:[],
+      strokes:{[page]:r.s.strokes[page]||{}},images:{[page]:r.s.images[page]||{}}}});
+    return;
+  }
+  if (action!=='op' || req.method!=='POST') return deny();
+  body(req,res,1.2e6,op=>{
+    if (access()?.r!==r || op?.page!==page || !(teamSignals.has(op.t)||teamEdits.has(op.t))) return deny();
+    if (op.t==='cursor') op.label=t.name||t.login;
+    const id=req.headers['x-board-change'];
+    const track=teamEdits.has(op.t)&&/^[a-f0-9]{32}$/.test(id||'');
+    if (track && r.acceptedChanges.has(id)) {res.writeHead(204,{'X-Board-Change-Replayed':'1'});return res.end()}
+    if (!apply(r.s,op)) {res.writeHead(400);return res.end()}
+    if (track) {
+      r.acceptedChanges.add(id);
+      if (r.acceptedChanges.size>2048) r.acceptedChanges.delete(r.acceptedChanges.values().next().value);
+    }
+    if (teamEdits.has(op.t)) save(r);
+    bcast(r,op);res.writeHead(204);res.end();
+  },true);
+}
+
 function admin(req, res, u) {
   const me = auth(req);
   if (!me) { res.writeHead(ADMIN || teachersOnly().length ? 401 : 503); return res.end(); }
+  if (u.pathname === '/api/admin/team') return teamAdmin(req,res,u,me);
   const mine = () => index.students.filter(s => s.owner === me.id);
   const isOwner = me.id === 'owner';
   statSeen(me.id); tSeen[me.id] = Date.now(); // кабинет открыт — раз в минуту он сам обращается к серверу
-  if (req.method === 'GET' && u.pathname === '/api/admin/me') return json(res, who(me));
+  if (req.method === 'GET' && u.pathname === '/api/admin/me') return json(res, pilot(me) ? {...who(me),teams:true} : who(me));
   if(req.method==='GET'&&u.pathname==='/api/admin/call-reports'){
     if(!isOwner){res.writeHead(403);return res.end()}
     res.setHeader('Cache-Control','private, no-store');return json(res,reportView(u.searchParams.get('day')))
@@ -3070,6 +3231,15 @@ const lessons=require('./lessons')({dir:DIR,auth,sign,student:lessonStudent,find
  groups:groupsOf,members:membersOf,rooms,body,json});
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
+  if (colleagueId) {
+    if (u.pathname==='/team/closed') {
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      return res.end('<!doctype html><meta name="viewport" content="width=device-width"><title>Доступ закрыт</title><main style="font:18px system-ui;margin:10vh auto;max-width:34em;padding:1em"><h2>Доступ к доске закрыт.</h2><a href="/t">Вернуться в кабинет</a></main>');
+    }
+    const shared = /^\/api\/team\/([0-9a-f]{32})\/([\w-]{1,40})\/(events|op)$/.exec(u.pathname);
+    if (shared) return teamBoard(req,res,...shared.slice(1));
+    if (/^\/team\/[0-9a-f]{32}\/[\w-]{1,40}$/.test(u.pathname)) return PAGE('board.html')(req,res);
+  }
   if(u.pathname.startsWith('/lesson/'))return lessons.route(req,res,u);
   if(u.pathname==='/lesson-ui.js')return sendFile(req,res,path.join(__dirname,'lesson-ui.js'),'application/javascript');
   if (u.pathname.startsWith('/api/admin/')) return admin(req, res, u);

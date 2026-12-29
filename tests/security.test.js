@@ -148,3 +148,41 @@ test('older homework reviews keep the question and its picture without worked an
   assert.deepEqual(Object.keys(s.strokes[page]),[id(1),id(2)]);
   assert.deepEqual(Object.keys(s.images[page]),[id(3)]);
 });
+
+test('team pilot needs an explicit account match, invite acceptance and a live page grant', async t => {
+  const fs = require('node:fs'), path = require('node:path');
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'team-acl-'));
+  t.after(()=>fs.rmSync(data,{recursive:true,force:true}));
+  const put=(id,v)=>fs.writeFileSync(path.join(data,id+'.json'),JSON.stringify(v));
+  put('_teachers',{teachers:[{id:'peer01',login:'peer-test',name:'Test'},{id:'other01',login:'other',name:'Test'}]});
+  put('_index',{students:[{id:sid,owner:'owner',name:'Sample'}]});
+  put(sid,{pages:[{id:'p1',title:'Shared'},{id:'p2',title:'Private'}],strokes:{},images:{}});
+  const owner={'x-admin':'test-only-password'}, url='/api/admin/team';
+  for (const config of [null,{id:'other01',login:'peer-test'},{id:'peer01',login:'other'}]) {
+    if (config) put('_team-pilot',config);
+    const off=fixture(t,{data});
+    assert.equal((await off.request(url,undefined,owner)).status,403);
+  }
+  put('_team-pilot',{id:'peer01',login:'peer-test'});
+  const app=fixture(t,{data});
+  const headers=id=>({'x-token':vm.runInContext('makeToken(byId("'+id+'"))',app.context)});
+  const peer=headers('peer01'), other=headers('other01');
+  const post=async(body,h=owner)=>app.request(url,body,h);
+  const state=res=>JSON.parse(res.body).spaces[0];
+  const space=state(await post({t:'create',name:'Team'})).id;
+  await post({t:'invite',space});
+  const grant=state(await post({t:'share',space,sid,page:'p1'})).grants[0];
+  const edit=(h,page='p1')=>app.request('/api/team/'+grant.key+'/'+page+'/op',stroke(page),h);
+  assert.equal((await edit(peer)).status,403);
+  const accepted=await post({t:'accept',space},peer);
+  assert.equal(accepted.body.includes(sid),false);
+  assert.equal(accepted.body.includes('Private'),false);
+  assert.equal((await edit(other)).status,403);
+  assert.equal((await edit(peer,'p2')).status,403);
+  assert.equal((await edit(peer)).status,204);
+  assert.ok(app.state().strokes.p1.s1);
+  assert.equal((await post({t:'remove',space,key:grant.key},peer)).status,403);
+  await post({t:'remove',space,key:grant.key});
+  assert.equal((await edit(peer)).status,403);
+  assert.ok(app.state().strokes.p1.s1);
+});

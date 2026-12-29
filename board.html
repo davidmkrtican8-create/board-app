@@ -410,6 +410,7 @@ body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  #main #bar .toolStrip{display:flex}
 }
 body.cabside.sharedBar #main #bar .toolStrip{display:flex}
+body.teamBoard :is(#callb,#hwt,#hwb,#cp,#cpb,#add,#addInfinite,#addf,#refob,#boardAccess,.renameSheet,#contb,[data-fm="clr"]){display:none!important}
 </style>
 <script defer src="/references.js"></script>
 </head>
@@ -533,7 +534,8 @@ body.cabside.sharedBar #main #bar .toolStrip{display:flex}
 const cv=document.getElementById('cv'),rg=document.getElementById('ovl'),wrap=document.getElementById('wrap');
 const motionLayer=document.createElement('div');motionLayer.id='board-motion';motionLayer.setAttribute('aria-hidden','true');wrap.insertBefore(motionLayer,rg);
 let ctx=cv.getContext('2d');const rctx=rg.getContext('2d'),mctx=document.createElement('canvas').getContext('2d');
-const room=location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
+const teamBase=location.pathname.startsWith('/team/')?'/api'+location.pathname:'';
+const room=teamBase?location.pathname.slice(6).replace('/','_'):location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
 var lesson;const isTeacher=window.self!==window.top;
 if(isTeacher)document.body.classList.add('tabletLesson');
 let initDone=false;
@@ -589,11 +591,11 @@ function boardHeaders(){
 }
 const postOp=(op,b,changeId)=>{const h=boardHeaders();
  if(changeId)h['X-Board-Change']=changeId;
- return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
+ return fetch(teamBase?teamBase+'/op':'/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
 // Правки храним в IndexedDB до ответа сервера. Курсоры, звонок и черновые штрихи в очередь не попадают.
 const EPH=['live','cursor','laser','view','rtc','away','snow','au','calc','timer'],outQ=[];
 const outId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-const outTabKey='board-outbox:'+(isTeacher?'teacher':'student/'+ME)+':'+room;
+const outTabKey='board-outbox:'+(teamBase?'team/'+(boardHeaders()['X-Token']||'').split('.')[0]:isTeacher?'teacher':'student/'+ME)+':'+room;
 // Граница восстановления — доска, роль и участник группы. Каждая вкладка
 // пишет в свой раздел, а после закрытия его можно забрать без sessionStorage.
 const outPrefix=outTabKey+':',outScope=outPrefix+Date.now()+'-'+outId();
@@ -711,6 +713,7 @@ $('save-dismiss').onclick=()=>{
  void outWrite(store=>{for(const scope of scopes)store.delete([scope,0])});
 };
 const send=op=>{op.from=me;
+ if(teamBase&&!['stroke','strokeset','image','imgset','erase','cursor','laser','live'].includes(op.t))return;
  if(accessLocked&&!['rtc','au','away','cursor','calc'].includes(op.t))return;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
@@ -2127,7 +2130,7 @@ async function requestPage(id){
 }
 async function beginSheets(){
  const id=linkedPage()||lastPlace.page;
- if(id&&!outQ.length)firstCopy=await Promise.race([sheetCopy(id),new Promise(resolve=>setTimeout(resolve,35))]);
+ if(!teamBase&&id&&!outQ.length)firstCopy=await Promise.race([sheetCopy(id),new Promise(resolve=>setTimeout(resolve,35))]);
  connectES()
 }
 
@@ -2226,8 +2229,69 @@ function onOp(o,received){
 }
 // поток событий доски. Если за 7 с лист не пришёл (некоторые сети/фильтры задерживают сжатый поток) — переподключаемся без сжатия и запоминаем это на устройстве
 let esBad=0,es=null,esHi=false,noGz=(()=>{try{return Date.now()-(+localStorage.getItem('sseNoGz2')||0)<864e5}catch(e){return false}})(); // без сжатия — только сутки, потом снова пробуем сжатый поток
+// A team tab receives a single page. Authenticate the stream with a header,
+// never put the teacher token or a student's private room URL in a link.
+function teamConnect(){
+ const controller=new AbortController();
+ es={close:()=>controller.abort()};
+ const signal=controller.signal;
+ const revoked=()=>{
+  controller.abort();
+  document.body.style.visibility='hidden';
+  location.replace('/team/closed');
+ };
+ (async()=>{
+  try{
+   const r=await fetch(teamBase+'/events',{headers:boardHeaders(),signal,cache:'no-store'});
+   if([401,403,404].includes(r.status))return revoked();
+   if(!r.ok)throw Error();
+   const reader=r.body.getReader(),decoder=new TextDecoder();
+   let data='';
+   for(;;){
+    const chunk=await reader.read();if(chunk.done)break;
+    data+=decoder.decode(chunk.value,{stream:true});
+    const lines=data.split('\n');data=lines.pop();
+    for(const line of lines){
+     if(signal.aborted)return;
+     if(!line)continue;
+     const o=JSON.parse(line);
+     if(o.t==='revoked')return revoked();
+     if(o.t==='refresh')return connectES();
+     onOp(o,hmVisibleMs());
+     if(o.t==='init'){$('st').textContent='Команда';document.body.style.visibility=''}
+    }
+   }
+  }catch(e){if(signal.aborted)return}
+  if(!signal.aborted){
+   $('st').textContent='Переподключение…';
+   setTimeout(()=>{if(!signal.aborted)connectES()},1800);
+  }
+ })();
+}
+if(teamBase){
+ document.body.classList.add('teamBoard');
+ $('title').readOnly=true;
+ const token=boardHeaders()['X-Token'];
+ addEventListener('storage',e=>{if(e.key==='tok'||!e.key)location.reload()});
+ addEventListener('pageshow',e=>{if(e.persisted||token!==boardHeaders()['X-Token'])location.reload()});
+ // Free HTTP/1 connections when several tabs are parked in the background.
+ let pause;
+ function parkTeam(){
+  if(!document.hidden)return;
+  if(outQ.length||!es){pause=setTimeout(parkTeam,3000);return}
+  document.body.style.visibility='hidden';
+  es.close();es=null;
+ }
+ if(document.hidden)pause=setTimeout(parkTeam,12000);
+ document.addEventListener('visibilitychange',()=>{
+  clearTimeout(pause);
+  if(document.hidden)pause=setTimeout(parkTeam,12000);
+  else if(es===null)connectES();
+ });
+}
 function connectES(){
  if(es)try{es.close()}catch(e){}
+ if(teamBase)return teamConnect();
  const desired=linkedPage()||lastPlace.page||'';
  if(!initDone)HMV.start=hmVisibleMs();
  const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
@@ -2251,9 +2315,9 @@ const bcDb=()=>new Promise((ok,bad)=>{try{const r=indexedDB.open('uchidoska',1);
 const bcKey=()=>room+'|'+(ME||'');
 function bcPut(v){bcDb().then(db=>{const tx=db.transaction('boards','readwrite');tx.objectStore('boards').put(v,bcKey());tx.oncomplete=()=>db.close()}).catch(()=>{})}
 let bcT=0;
-function bcSave(o){if(o.firstSheet){setTimeout(bcNow,200);return} // o — init с сервера; дальше копию обновляем, когда уходим со страницы
+function bcSave(o){if(teamBase)return;if(o.firstSheet){setTimeout(bcNow,200);return} // o — init с сервера; дальше копию обновляем, когда уходим со страницы
  bcPut({t:Date.now(),name:o.name||'',group:o.group||'',s:JSON.stringify(o.s,(k,v)=>k[0]==='_'?undefined:v)})}
-function bcNow(){
+function bcNow(){if(teamBase)return;
  if(!initDone||!page)return;
  try{
   // Быстрый предпросмотр не должен повторно сериализовать историю на выходе.
@@ -2262,7 +2326,7 @@ function bcNow(){
  }catch{}
 }
 addEventListener('pagehide',bcNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')bcNow()});
-(async()=>{try{const db=await bcDb();const v=await new Promise(ok=>{const r=db.transaction('boards').objectStore('boards').get(bcKey());r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});db.close();
+(async()=>{if(teamBase)return;try{const db=await bcDb();const v=await new Promise(ok=>{const r=db.transaction('boards').objectStore('boards').get(bcKey());r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});db.close();
  await outReady;
  if(v?.only&&v.only!==(linkedPage()||lastPlace.page))return;
  if(v&&!initDone&&Date.now()-v.t<30*864e5){const st=JSON.parse(v.s);if(st&&Array.isArray(st.pages)&&st.pages.length)onOp({t:'init',cached:1,name:v.name,group:v.group,s:st})}}catch(e){}})();
@@ -7153,7 +7217,7 @@ $('slabels').onclick=async()=>{
 $('add').onclick=()=>createPage(false);
 $('addInfinite').onclick=()=>createPage(true);
 function createPage(infinite){
- if(!initDone||viewOnly)return;
+ if(teamBase||!initDone||viewOnly)return;
  if(pages.length>=200){note('Уже создано 200 досок','',3000,'pages');return}
  const id='p'+newId(),d=new Date().toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});let t=d,n=2;while(pages.some(p=>p.title===t))t=d+' ('+(n++)+')';
  const pg={id,title:t,c:1};
@@ -7375,7 +7439,7 @@ function openCab(url){
  $('cabf').src=url;o.hidden=false;
 }
 function closeCab(){const o=$('cabov');if(o&&!o.hidden){o.hidden=true;$('cabf').src='about:blank'}}
-if(!isTeacher){
+if(!isTeacher&&!teamBase){
  const nav=$('boardNav');
  let confirmed=null;
  function groupsUI(j){
@@ -7552,7 +7616,7 @@ $('bgs').onchange=()=>{
  const op={t:'pagePaper',id:page,ruling:$('bgs').value};
  applyPaper(op);send(op);redraw();
 };
-async function refreshAccess(){
+async function refreshAccess(){if(teamBase)return;
  const version=++accessVersion;
  try{
   const res=await fetch('/api/'+room+'/access',{headers:boardHeaders(),cache:'no-store'});
@@ -7752,7 +7816,7 @@ const onFs=()=>{document.body.classList.toggle('focus',!!fsEl());$('fsb').innerH
 document.addEventListener('fullscreenchange',onFs);document.addEventListener('webkitfullscreenchange',onFs);
 if(isTeacher||!(de.requestFullscreen||de.webkitRequestFullscreen))$('fsb').hidden=true; // iPhone не умеет — там «На экран Домой»
 // приложение «на главный экран» (полноэкранный режим на телефоне)
-const mf=document.createElement('link');mf.rel='manifest';mf.href='/b/'+room+'/manifest.webmanifest';document.head.appendChild(mf);
+const mf=document.createElement('link');mf.rel='manifest';mf.href='/b/'+room+'/manifest.webmanifest';if(!teamBase)document.head.appendChild(mf);
 new ResizeObserver(resize).observe(wrap);
 updTools();applyTheme();setCursor();resize();
 })();
