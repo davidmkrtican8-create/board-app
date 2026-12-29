@@ -2834,7 +2834,7 @@ function teamState(me) {
       // Only relate resources already shared in this space. Room IDs stay private.
       if (!shared.has(pupil.id)) shared.set(pupil.id,{pupil,keys:[]});
       shared.get(pupil.id).keys.push(g.key);
-      grants.push({key:g.key, removable:mine || g.by === me.id,
+      grants.push({key:g.key, bucket:shared.get(pupil.id).keys[0], source:g.by===me.id?pupil.id:undefined, removable:mine || g.by === me.id,
         label:(pupil.type === 'group' ? 'Группа · ' : '') + pupil.name,
         folder:folder?.name, partial:!!folder && pages.length<resource.r.s.pages.filter(p=>p.f===g.folder).length, pages:pages.map(p => ({id:p.id,title:p.title}))});
     }
