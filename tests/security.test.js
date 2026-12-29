@@ -201,3 +201,33 @@ test('team pilot needs an explicit account match, invite acceptance and a live p
   assert.equal((await edit(peer)).status,403);
   assert.ok(app.state().strokes.p1.s1);
 });
+
+test('team batch grants are atomic, reject stale selection and support folder exceptions',async t=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'team-selection-'));
+  t.after(()=>fs.rmSync(data,{recursive:true,force:true}));
+  const put=(id,v)=>fs.writeFileSync(path.join(data,id+'.json'),JSON.stringify(v));
+  put('_teachers',{teachers:[{id:'peer01',login:'peer-test'}]});
+  put('_team-pilot',{id:'peer01',login:'peer-test'});
+  put('_index',{students:[{id:sid,owner:'owner'},{id:'other01',owner:'peer01'}]});
+  put(sid,{pages:[{id:'p1',f:'f1'},{id:'p2',f:'f1'},{id:'p3',f:'f2'}],
+    folders:[{id:'f1',name:'A'},{id:'f2',name:'B'}],strokes:{},images:{}});
+  const app=fixture(t,{data}),admin={'x-admin':'test-only-password'},url='/api/admin/team';
+  const post=body=>app.request(url,body,admin);
+  const state=res=>JSON.parse(res.body).spaces[0];
+  const space=state(await post({t:'create',name:'Space'})).id;
+  const revision=async()=>JSON.parse((await app.request(url+'?space='+space+'&source='+sid,undefined,admin)).body).revision;
+  const change={sid,revision:await revision(),folders:['f1','f2'],pages:['p1','p3']};
+  const save=(...changes)=>post({t:'selection',space,changes});
+  assert.equal((await save(change,{...change,sid:'other01'})).status,403);
+  assert.equal(state(await app.request(url,undefined,admin)).grants.length,0);
+  const first=state(await save(change)).grants;
+  assert.deepEqual(first.map(g=>g.pages.map(p=>p.id)),[['p1'],['p3']]);
+  assert.ok(JSON.parse((await save(change)).body).error);
+  app.state().pages.push({id:'p4',f:'f1'});
+  const live=state(await app.request(url,undefined,admin)).grants;
+  assert.deepEqual(live[0].pages.map(p=>p.id),['p1','p4']);
+  const updated=state(await save({...change,revision:await revision(),pages:['p2','p3']})).grants;
+  assert.equal(updated[0].key,first[0].key);
+  assert.deepEqual(updated[0].pages.map(p=>p.id),['p2']);
+});

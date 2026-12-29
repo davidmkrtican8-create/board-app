@@ -1290,29 +1290,88 @@ async function openTeams(code){
    login.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();invite()}};
    content.append(row(login,btn('Пригласить по логину',invite,true),btn('Создать ссылку',()=>action('createLink'))));
   }
-  const source=select('Ученик или группа'), item=select('Папка или доска'), title=field('Название новой доски');
+  const source=select('Ученик или группа'), title=field('Название новой доски');
   source.append(option('','Ученик или группа…'),...students.map(s=>option(s.id,(s.type==='group'?'Группа · ':'')+s.name)));
-  const tools=el('div');
+  const tools=el('div'),choices=el('div'),summary=info('');
+  const selected=new Map();
+  const apply=btn('Предоставить доступ',()=>{
+   const changes=[...selected.values()].filter(x=>x.dirty).map(x=>({
+    sid:x.sid,revision:x.revision,pages:x.pages.filter(p=>p.checked).map(p=>p.id),
+    folders:x.folders.filter(f=>f.checked).map(f=>f.id)
+   }));
+   if(changes.length)action('selection',{changes});
+  },true);
+  function update(){
+   let count=0,folders=0,removed=0;
+   const names=[];
+   for(const x of selected.values()){
+    const n=x.pages.filter(p=>p.checked).length;
+    const groups=x.folders.filter(f=>f.checked).length;
+    x.dirty=[...x.pages,...x.folders].some(p=>p.checked!==p.was);
+    if(!x.dirty)continue;
+    names.push(x.name+' · '+n);
+    count+=n;folders+=groups;removed+=x.pages.filter(p=>p.was&&!p.checked).length;
+   }
+   apply.disabled=!names.length;
+   apply.textContent=(removed||!count?'Сохранить доступ':'Предоставить доступ')+' ('+count+')';
+   summary.textContent=names.length?'Изменения — '+names.join(', ')+'. Папок — '+folders+'. Закрыть досок — '+removed+'.':'';
+  }
+  function show(x){
+   choices.replaceChildren();
+   const list=el('div',{style:'max-height:30vh;overflow:auto;display:grid;gap:7px;padding:4px'});
+   const controls=[];
+   function sync(){
+    for(const {item,input,children} of controls){
+     input.checked=item.checked;
+     input.indeterminate=!!children && item.checked && children.some(p=>!p.checked);
+    }
+    update();
+   }
+   function check(item,label,children){
+    const input=el('input',{type:'checkbox',style:'width:18px;height:18px;flex:none;margin:0'});
+    input.onchange=()=>{
+     item.checked=input.checked;
+     if(children)for(const p of children)p.checked=input.checked;
+     sync();
+    };
+    controls.push({item,input,children});
+    list.append(el('label',{style:'display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;cursor:pointer;'+
+     (children?'font-weight:600':item.f?'padding-left:25px':'')},input,label));
+   }
+   const all=value=>{for(const p of [...x.pages,...x.folders])p.checked=value;sync()};
+   choices.append(row(btn('Выбрать всё',()=>all(true)),btn('Снять всё',()=>all(false))),
+    info('Выбор для текущего ученика или группы. Галочка папки открывает и будущие доски. Для исключения снимите галочку у доски.'),list);
+   for(const f of x.folders){
+    const children=x.pages.filter(p=>p.f===f.id);
+    check(f,'Папка · '+f.name,children);
+    for(const p of children)check(p,p.title||'Доска');
+   }
+   for(const p of x.pages)if(!x.folders.some(f=>f.id===p.f))check(p,p.title||'Доска');
+   sync();
+  }
   content.append(row(source),tools);
+  if(w.mine)content.append(info('Отметьте доски и переключайтесь между учениками. Выбор сохранится до применения.'),choices,summary,row(apply));
+  update();
   source.onchange=async()=>{
-   const sid=source.value;tools.replaceChildren();if(!sid)return;
-   tools.append(row(title,btn('Создать общую доску',()=>action('new',{sid,name:title.value}),true)));
+   const sid=source.value;tools.replaceChildren();choices.replaceChildren();if(!sid)return;
+   tools.append(row(title,btn('Создать общую доску',()=>{
+    if(!apply.disabled&&!confirm('Создать доску и сбросить неприменённый выбор?'))return;
+    action('new',{sid,name:title.value});
+   },true)));
    if(!w.mine)return;
+   if(selected.has(sid))return show(selected.get(sid));
    try{
-    const list=await request('?source='+encodeURIComponent(sid));
-    if(v!==version||sid!==source.value)return;
-    const entries=[...list.folders.map(f=>({folder:f.id,label:'Папка · '+f.name})),...list.pages.map(p=>({page:p.id,label:p.title}))];
-    item.replaceChildren(...entries.map((x,i)=>option(String(i),x.label)));
-    tools.append(row(item,btn('Предоставить доступ',()=>{
-     const x=entries[item.selectedIndex];if(!x)return;
-     if(!x.folder||confirm('Открыть все нынешние и будущие доски этой папки?'))action('share',{sid,page:x.page,folder:x.folder})
-    })));
+    const x=await request('?space='+w.id+'&source='+encodeURIComponent(sid));
+    if(v!==version||sid!==source.value||selected.has(sid))return;
+    x.sid=sid;x.name=source.selectedOptions[0].textContent;
+    for(const p of [...x.pages,...x.folders])p.was=p.checked;
+    selected.set(sid,x);show(x);
    }catch(e){status.textContent=e.message}
   };
   content.append(info('Доски открываются в отдельных вкладках. Коллега увидит имя ученика или группы и только выбранные материалы.'));
   for(const g of w.grants){
    const block=el('section',{className:'teamGroup'}),cards=el('div',{className:'teamCards'});
-   const bar=row(el('strong',{textContent:g.label+(g.folder?' / '+g.folder+' · вся папка':'')}));
+   const bar=row(el('strong',{textContent:g.label+(g.folder?' / '+g.folder+(g.partial?' · с исключениями':' · вся папка'):'')}));
    if(g.removable)bar.append(btn('Убрать из команды',()=>action('remove',{key:g.key})));
    for(const p of g.pages)cards.append(el('a',{href:'/team/'+g.key+'/'+encodeURIComponent(p.id),target:'_blank',rel:'noopener',textContent:(p.title||'Доска')+' ↗'}));
    if(!g.pages.length)cards.append(info('Здесь пока нет досок'));

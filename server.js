@@ -2807,7 +2807,7 @@ function teamResource(g) {
   if (!r) return;
   const folder = g.folder && r.s.folders?.find(f => f.id === g.folder);
   if (g.folder && !folder) return;
-  const pages = r.s.pages.filter(p => folder ? p.f === g.folder : p.id === g.page);
+  const pages = r.s.pages.filter(p => folder ? p.f === g.folder && !g.except?.includes(p.id) : p.id === g.page);
   return {r,pages,folder,pupil};
 }
 function teamPage(req,key,page) {
@@ -2833,11 +2833,19 @@ function teamState(me) {
       const {pages,folder,pupil}=resource;
       grants.push({key:g.key, removable:mine || g.by === me.id,
         label:(pupil.type === 'group' ? 'Группа · ' : '') + pupil.name,
-        folder:folder?.name, pages:pages.map(p => ({id:p.id,title:p.title}))});
+        folder:folder?.name, partial:!!folder && pages.length<resource.r.s.pages.filter(p=>p.f===g.folder).length, pages:pages.map(p => ({id:p.id,title:p.title}))});
     }
     const link=mine && w.link?.expires>Date.now() ? {code:w.link.code,expires:w.link.expires} : undefined;
     return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants,link};
   })};
+}
+function teamSelection(w,sid) {
+  const {pages,folders=[]}=room(sid).s;
+  const grants=w.grants.filter(g=>g.by===w.owner && g.sid===sid);
+  const items=pages.map(({id,title,f})=>({id,title,f,
+    checked:grants.some(g=>g.page===id || (g.folder && g.folder===f && !g.except?.includes(id)))}));
+  const groups=folders.map(({id,name})=>({id,name,checked:grants.some(g=>g.folder===id)}));
+  return {pages:items,folders:groups,revision:h256(JSON.stringify([items,groups,grants]))};
 }
 function teamAdmin(req,res,u,me) {
   const deny = () => {res.writeHead(403);res.end()};
@@ -2848,11 +2856,16 @@ function teamAdmin(req,res,u,me) {
     const sid=u.searchParams.get('source');
     if (!sid) return json(res,teamState(me));
     if (!own(sid)) return deny();
+    if (u.searchParams.has('space')) {
+      const w=spaces.find(x=>x.owner===me.id && x.id===u.searchParams.get('space'));
+      if (!w) return deny();
+      return json(res,teamSelection(w,sid));
+    }
     const {pages,folders} = room(sid).s;
     return json(res,{pages:pages.map(({id,title})=>({id,title})),folders:folders||[]});
   }
   if (req.method !== 'POST') return deny();
-  body(req,res,4096,j=>{
+  body(req,res,256000,j=>{
     if (!j || auth(req)?.id !== me.id || !pilot(me)) return deny();
     const next = JSON.parse(JSON.stringify(spaces));
     const viaLink=j.t==='previewLink'||j.t==='joinLink';
@@ -2885,6 +2898,32 @@ function teamAdmin(req,res,u,me) {
       delete w.guest; w.accepted=false;
       w.grants=w.grants.filter(g=>g.by===w.owner);
     } else if (!teamMember(w,me.id)) return deny();
+    else if (j.t==='selection' && mine) {
+      if (!Array.isArray(j.changes) || !j.changes.length || j.changes.length>200) return deny();
+      const seen=new Set();
+      for (const change of j.changes) {
+        const sid=change?.sid;
+        if (!own(sid) || seen.has(sid)) return deny();
+        seen.add(sid);
+        const current=teamSelection(w,sid);
+        if (change.revision!==current.revision) return error('Список досок или доступ изменился. Обновите команду и повторите выбор.');
+        for (const type of ['folders','pages']) {
+          if (!Array.isArray(change[type]) || change[type].length>current[type].length ||
+              !change[type].every(id=>current[type].some(x=>x.id===id))) return deny();
+        }
+        const folders=new Set(change.folders), pages=new Set(change.pages);
+        const old=w.grants.filter(g=>g.sid===sid && g.by===me.id);
+        w.grants=w.grants.filter(g=>!old.includes(g));
+        const add=(type,id,extra={})=>w.grants.push({key:old.find(g=>g[type]===id)?.key||teamKey(),
+          by:me.id,sid,[type]:id,...extra});
+        for (const folder of folders) {
+          const except=current.pages.filter(p=>p.f===folder && !pages.has(p.id)).map(p=>p.id);
+          add('folder',folder,{except});
+        }
+        for (const p of current.pages) if (pages.has(p.id) && !folders.has(p.f)) add('page',p.id);
+      }
+      if(w.grants.length>200)return error('В команде помещается до 200 папок и отдельных досок. Объедините доски в папки.');
+    }
     else if (j.t==='remove') {
       const g=w.grants.find(g=>g.key===j.key);
       if (!g || (!mine && g.by!==me.id)) return deny();
