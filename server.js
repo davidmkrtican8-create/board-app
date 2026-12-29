@@ -1013,8 +1013,9 @@ function hwReviewBoard(sid, h, j) {
   const r = room(sid);
   if (!r || h.st !== 'checked' || j.reviewVersion !== (h.reviewVersion || 0))
     return { error: 'Откройте результаты проверки заново.' };
-  const id = () => 'r' + crypto.randomBytes(9).toString('hex');
-  const page = j.page === '' ? id() : j.page, target = r.s.pages.find(p => p.id === page);
+  let material = false;
+  const id = () => (material ? 'task_' : 'solution_') + crypto.randomBytes(9).toString('hex');
+  const page = j.page === '' ? 'r' + crypto.randomBytes(9).toString('hex') : j.page, target = r.s.pages.find(p => p.id === page);
   if (j.page !== '' && (!target || page === h.board)) return { error: 'Выберите другую доску.' };
   const tasks = h.tasks.filter(t => j.task ? t.id === j.task :
     (h.max?.[t.id] ? (h.pts?.[t.id] || 0) < h.max[t.id] : (h.marks[t.id] ?? h.auto[t.id]) === 0));
@@ -1079,10 +1080,12 @@ function hwReviewBoard(sid, h, j) {
   }
   try {
     for (const t of tasks) {
+      material = true;
       fit(160);
       text('Задача ' + (h.tasks.indexOf(t) + 1) + (t.num ? ' · №' + t.num : ''), '#6542ba');
       if (t.text) text(t.text);
       if (t.img) picture(t.img, t.w || 1000, t.h || 600);
+      material = false;
       text('Ответ ученика: ' + (h.answers[t.id] || (t.ans ? 'не указан' : 'развёрнутое решение')));
       handwriting(regions.get(t.id));
       if (t.ans) text('Правильный ответ: ' + t.ans, '#187042');
@@ -2248,6 +2251,7 @@ function hwStudent(req, res, sid) { // /api/<id>/hw — открывается �
     const H = hwOf(sid);
     const h = H.list.find(x => x.id === j.id);
     if (!h) return json(res, { error: 'Домашка не найдена' });
+    if (j.t === 'board' && boardLocked(req, s)) return json(res, { error: 'Доска доступна только для просмотра' });
     if (j.t === 'board') { h.board = hwBoard(sid, h); hwSave(sid); return out(H); }
     if (h.st !== 'new') return json(res, { error: 'Домашка уже сдана' });
     if (j.t === 'answers') {
@@ -2439,6 +2443,7 @@ function trStudent(req, res, sid) { // /api/<id>/trn
   }
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
   body(req, res, 2000, j => {
+    if (j.t === 'board' && boardLocked(req, s)) return json(res, { error: 'Доска доступна только для просмотра' });
     if (j.t === 'board') return json(res, trPutOnBoard(s, j));
     const pool = trPool(s);
     if (j.t === 'next') { // задача по номеру (незаконченная возвращается та же — пропустить нельзя)
@@ -2947,11 +2952,23 @@ function admin(req, res, u) {
       const g = own(j.id); if (!g || g.type !== 'group') return json(res, { error: 'Группа не найдена' });
       if (nm) g.name = nm;
       if (Array.isArray(j.members)) g.members = [...new Set(j.members.map(String).filter(m => own(m) && !isGroup(m)))];
+      if (g.lockedPupils) g.lockedPupils = g.lockedPupils.filter(id => g.members.includes(id));
       saveIndex();
+      if (rooms[g.id]) bcast(rooms[g.id], { t: 'accessChanged' });
     } else if (j.t === 'order' && Array.isArray(j.ids)) { // порядок учеников и групп в списке (перетаскивание)
       const pos = new Map(j.ids.slice(0, 400).map((id, i) => [String(id), i]));
       const my = index.students.filter(s => s.owner === me.id).map((s, i) => [s, pos.has(s.id) ? pos.get(s.id) : 1e6 + i]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
       let k = 0; index.students = index.students.map(s => s.owner === me.id ? my[k++] : s); saveIndex();
+    } else if (j.t === 'boardAccess') {
+      const s = own(j.id);
+      if (!s || typeof j.locked !== 'boolean' || !(s.type === 'group' ? membersOf(s.id) : [s.id]).includes(j.student))
+        return json(res, { error: 'Ученик не найден' });
+      const ids = new Set(s.lockedPupils || []);
+      if (j.locked) ids.add(j.student); else ids.delete(j.student);
+      s.lockedPupils = [...ids];
+      saveIndex();
+      if (rooms[s.id]) bcast(rooms[s.id], { t: 'accessChanged' });
+      return json(res, { ok: true });
     } else if (j.t === 'copyBoard') { // копия доски другому своему ученику (или группе): новая доска в его списке
       const a = own(String(j.from || '')), b = own(String(j.to || ''));
       if (!a || !b) return json(res, { error: 'Ученик не найден' });
@@ -2960,6 +2977,26 @@ function admin(req, res, u) {
       if (rb.s.pages.length >= 200) return json(res, { error: 'У ученика уже 200 досок' });
       const nid = 'p' + crypto.randomBytes(5).toString('hex'), title = String(pg.title || 'Доска').slice(0, 80);
       const st = JSON.parse(JSON.stringify(ra.s.strokes[pg.id] || {})), im = JSON.parse(JSON.stringify(ra.s.images[pg.id] || {}));
+      if (j.imagesOnly === true) {
+        // Old homework reviews used the same r... IDs for prompts and solutions.
+        // Follow their generated headings and answer markers in vertical order.
+        const legacy = id => /^r[a-f0-9]{18}$/.test(id);
+        const prompts = new Set();
+        const blocks = [...Object.keys(st).filter(id => legacy(id) && st[id].k === 'text'),
+          ...Object.keys(im).filter(legacy)];
+        const top = id => st[id]?.pts[1] ?? im[id].y;
+        let question = false;
+        for (const id of blocks.sort((a,b) => top(a)-top(b))) {
+          const label = st[id]?.s || '';
+          if (/^Задача [0-9]+/.test(label) && st[id]?.c === '#6542ba') question = true;
+          if (/^(Ответ ученика:|Правильный ответ|Решение ученика|Решение из сборника)/.test(label)) question = false;
+          if (question) prompts.add(id);
+        }
+        for (const id of Object.keys(st)) {
+          if (st[id].k !== 'text' || !(prompts.has(id) || /^(h[a-f0-9]{8}t|tr[a-f0-9]{20}label|task_[a-f0-9]{18})$/.test(id))) delete st[id];
+        }
+        for (const id of Object.keys(im)) if (/^(tc|tg|solution_|sticker_)/.test(id) || (legacy(id) && !prompts.has(id))) delete im[id];
+      }
       rb.s.pages.push(Object.assign({ id: nid, title }, pg.paper ? { paper: pg.paper } : {}, pg.ruling ? { ruling: pg.ruling } : {}, pg.infinite ? { c: 1, infinite: true } : pg.c ? { c: 1 } : {})); rb.s.strokes[nid] = st; rb.s.images[nid] = im; save(rb);
       bcast(rb, { t: 'addPage', id: nid, title, c: pg.c ? 1 : 0, infinite: pg.infinite, paper: pg.paper, ruling: pg.ruling }); bcast(rb, { t: 'pageData', id: nid, strokes: st, images: im }); // открытая у ученика доска получит копию сразу
       return json(res, { ok: true, page: nid, name: b.name });
@@ -3013,6 +3050,16 @@ function admin(req, res, u) {
   res.writeHead(404); res.end();
 }
 
+// The room URL and the client-provided teacher flag are not credentials.
+function boardLocked(req, s) {
+  if (!s) return true;
+  if (!s.lockedPupils?.length || auth(req)?.id === s.owner) return false;
+  if (s.type !== 'group') return s.lockedPupils.includes(s.id);
+  const members = membersOf(s.id);
+  if (!s.lockedPupils.some(id => members.includes(id))) return false;
+  const pupil = groupStudent(req, s.id, req.headers['x-group-tag']);
+  return !pupil || s.lockedPupils.includes(pupil.id);
+}
 function lessonStudent(req){
  const m=/(?:^|;\s*)ud_student=([a-z0-9]{4,32})\.(\d+)\.([\w-]+)(?:;|$)/.exec(req.headers.cookie||'');
  if(!m||+m[2]<=Date.now())return null;
@@ -3160,11 +3207,20 @@ http.createServer((req, res) => {
     rememberStudent(req, res, index.students.find(x => x.id === sp[1]));
     return PAGE('student.html')(req, res);
   }
-  const m = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/(events|op|sheet)$/);
+  const m = u.pathname.match(/^\/api\/([a-z0-9]{4,32})\/(events|op|sheet|access)$/);
   if (m) {
     const begin=Date.now();
     const r = room(m[1]);
     if (!r) { res.writeHead(404); return res.end(); }
+    if (m[2] === 'access' && req.method === 'GET') {
+      const s = index.students.find(x => x.id === r.id);
+      if (!s || auth(req)?.id !== s.owner) return json(res, { locked: boardLocked(req, s) });
+      const group = s.type === 'group';
+      const pupils = (group ? membersOf(s.id) : [s.id]).map(id => ({
+        id, name: nameOf(id), locked: !!s.lockedPupils?.includes(id)
+      }));
+      return json(res, { group, pupils });
+    }
     if (m[2] === 'sheet' && req.method === 'POST') return body(req,res,512,j=>sheetRequest(r,j,res),true);
     if (m[2] === 'events' && req.method === 'GET') {
       // поток событий сжимаем: доска с картинками при открытии приходит в 3–5 раз быстрее, каждое сообщение уходит сразу (flush)
@@ -3203,6 +3259,9 @@ http.createServer((req, res) => {
       return;
     }
     if (m[2] === 'op' && req.method === 'POST') return body(req, res, 1.2e6, op => {
+      if (!['rtc','au','away','cursor','calc'].includes(op?.t) && boardLocked(req, index.students.find(x => x.id === r.id))) {
+        res.writeHead(403, { 'X-Board-Locked': '1' }); return res.end();
+      }
       if (op && ['delPage', 'clear', 'folder', 'delFolder', 'pageFolder', 'pageCont', 'pagePaper'].includes(op.t)) { // удалить или очистить доску, разложить по папкам может только её репетитор, не ученик
         const me = auth(req), st = index.students.find(x => x.id === m[1]);
         if (!me || !st || (st.owner !== me.id && me.id !== 'owner')) { res.writeHead(403); return res.end(); }

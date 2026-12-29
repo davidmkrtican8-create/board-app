@@ -88,3 +88,63 @@ test('proxied SVG and raster images receive a sandbox without script or origin p
     assert.equal(Buffer.compare(response.body, bytes), 0);
   }
 });
+
+test('board lock is enforced per verified group member, with live calls and teacher writes preserved', async t => {
+  const app = fixture(t);
+  const admin = { 'x-admin': 'test-only-password' };
+  const group = 'team01';
+  vm.runInContext("index.students.push({id:'other01',owner:'owner',name:'B'},{id:'team01',type:'group',owner:'owner',name:'G',members:['abcd1234','other01']})",app.context);
+  const lock = (id, locked) => app.request('/api/admin/op',{t:'boardAccess',id,student:sid,locked},admin);
+  const op = (body, headers) => app.request('/api/team01/op',body,headers);
+  const enter = async id => {
+    const {headers} = await app.request('/b/'+id);
+    return {cookie:headers['Set-Cookie'].split(';')[0],'x-group-tag':new URL(headers.Location,'http://localhost').searchParams.get('u')};
+  };
+  const a=await enter(sid), b=await enter('other01');
+  await lock(group,true);
+  for (const h of [a,{}, {...a,'x-group-tag':b['x-group-tag']}]) {
+    assert.equal((await op(stroke(),h)).status,403);
+    assert.equal((await op({t:'addPage',id:'extra'},h)).status,403);
+  }
+  assert.equal((await op(stroke(),b)).status,204);
+  assert.equal((await op(stroke(),admin)).status,204);
+  assert.equal((await op({t:'rtc',kind:'hello',from:'client01'},a)).status,204);
+  await lock(group,false);
+  assert.equal((await op(stroke(),a)).status,204);
+  await lock(sid,true);
+  assert.equal((await app.post(stroke())).status,403);
+  await lock(sid,false);
+  assert.equal((await app.post(stroke())).status,204);
+});
+
+test('materials copy keeps image geometry and task text in both rooms, full copy keeps ink', async t => {
+  const app=fixture(t), s=app.state();
+  vm.runInContext("index.students.push({id:'other01',owner:'owner',name:'B'})",app.context);
+  s.images.p1={photo:{x:33,y:240,w:700,h:100,src:png},solution_123:{src:png}};
+  s.strokes.p1={pen:stroke().stroke,h12345678t:{k:'text',s:'Question'},text:{k:'text',s:'Answer'}};
+  const source=()=>JSON.stringify([s.images.p1,s.strokes.p1]), before=source();
+  for(const to of [sid,'other01']) for(const imagesOnly of [true,false]){
+    const res=await app.request('/api/admin/op',{t:'copyBoard',from:sid,page:'p1',to,imagesOnly},{'x-admin':'test-only-password'});
+    const {page}=JSON.parse(res.body), dest=app.context.testApi.room(to).s;
+    assert.notEqual(page,'p1');
+    assert.equal(JSON.stringify(dest.images[page].photo),JSON.stringify(s.images.p1.photo));
+    assert.deepEqual(Object.keys(dest.strokes[page]),imagesOnly?['h12345678t']:Object.keys(s.strokes.p1));
+    assert.equal(!!dest.images[page].solution_123,!imagesOnly);
+    assert.equal(source(),before);
+  }
+});
+
+test('older homework reviews keep the question and its picture without worked answers', async t => {
+  const app=fixture(t), s=app.state();
+  const id=n=>'r'+String(n).padStart(18,'0');
+  s.strokes.p1={
+    [id(1)]:{k:'text',s:'Задача 1',pts:[60,50],c:'#6542ba'},
+    [id(2)]:{k:'text',s:'Question',pts:[60,100]},
+    [id(4)]:{k:'text',s:'Ответ ученика: 7',pts:[60,400]}
+  };
+  s.images.p1={[id(3)]:{y:200,src:png},[id(5)]:{y:500,src:png}};
+  const res=await app.request('/api/admin/op',{t:'copyBoard',from:sid,page:'p1',to:sid,imagesOnly:true},{'x-admin':'test-only-password'});
+  const {page}=JSON.parse(res.body);
+  assert.deepEqual(Object.keys(s.strokes[page]),[id(1),id(2)]);
+  assert.deepEqual(Object.keys(s.images[page]),[id(3)]);
+});

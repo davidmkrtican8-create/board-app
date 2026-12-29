@@ -112,6 +112,7 @@ body.focus #main{padding:4px;gap:4px}
 #ecopy{position:absolute;z-index:3;background:var(--panel);color:var(--tx);border-color:var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.2)}#ecopy[hidden]{display:none}
 #edel{position:absolute;z-index:3;background:#d32f2f;color:#fff;border-color:#d32f2f;box-shadow:0 2px 10px rgba(0,0,0,.3)}
 #newt{left:50%;bottom:14px;transform:translateX(-50%)}
+body.boardLocked :is(.tg,#add,#addInfinite,#shp,#stkp,#ersp,#lzp,#edone,#ntp,#tbx){display:none!important}
 #vbadge{left:12px;bottom:12px}
 #addInfinite{white-space:nowrap}
 #zfit{right:26px;bottom:12px}
@@ -351,7 +352,7 @@ body.tbl #tbx.ts4 .ib,body.tbr #tbx.ts4 .ib{width:26px;height:26px}body.tbl #tbx
 /* One row for the top toolbar. Measure the board, not the browser:
    the book panel and the sheet list each take a share of the window. */
 body.cabside:not(.tbl,.tbr,.tbb) #main{padding-block:3px;gap:3px}
-body.cabside.sharedBar #main #bar{padding:0 326px 0 116px;min-height:42px;flex-wrap:nowrap}
+body.cabside.sharedBar #main #bar{padding:0 var(--shared-tools-right,326px) 0 116px;min-height:42px;flex-wrap:nowrap}
 body.cabside.sharedBar #main #bar .tg{min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
 body.cabside.sharedBar #main #bar .tg>:not(.toolStrip){flex:none}
 body.cabside.sharedBar #main #bar .rg{flex:none;flex-wrap:nowrap}
@@ -413,7 +414,7 @@ body.cabside.sharedBar #main #bar .toolStrip{display:flex}
 <script defer src="/references.js"></script>
 </head>
 <body>
-<div id="side"><div id="who"></div><div id="boardNav" hidden></div><div id="pl"></div><button id="add">+ Доска</button><button id="addInfinite" title="Создать новую доску без краёв во всех направлениях">∞ Бесконечная доска</button><button id="addf" hidden title="Папка для досок: например, по темам или по месяцам">+ Папка</button><button id="cpb" hidden title="Скопировать эту доску другому ученику или группе — со всеми задачами и записями">⧉ Копировать доску</button><button id="cp">Копировать ссылку</button><button id="hwb" hidden>🎓 Личный кабинет<span class="hwn" hidden></span></button></div>
+<div id="side"><div id="who"></div><div id="boardNav" hidden></div><div id="pl"></div><button id="add">+ Доска</button><button id="addInfinite" title="Создать новую доску без краёв во всех направлениях">∞ Бесконечная доска</button><button id="addf" hidden title="Папка для досок: например, по темам или по месяцам">+ Папка</button><button id="boardAccess" hidden></button><button id="cpb" hidden title="Скопировать со всеми записями или только материалы">⧉ Копировать доску</button><button id="cp">Копировать ссылку</button><button id="hwb" hidden>🎓 Личный кабинет<span class="hwn" hidden></span></button></div>
 <div id="main">
  <div id="bar">
   <button id="hp" class="ib" title="Список досок">◧</button>
@@ -579,7 +580,14 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-const postOp=(op,b,changeId)=>{const h={};if(['delPage','clear','folder','delFolder','pageFolder','pageCont','pagePaper'].includes(op.t)||op.t==='calc'&&op.k!=='req'){try{h['X-Token']=localStorage.getItem('tok')||''}catch(e){}} // удалять и очищать доски сервер разрешает только репетитору
+let accessLocked=false,accessVersion=0;
+function boardHeaders(){
+ const h={};
+ if(ME)h['X-Group-Tag']=ME;
+ try{const tok=localStorage.getItem('tok');if(tok)h['X-Token']=tok}catch{}
+ return h;
+}
+const postOp=(op,b,changeId)=>{const h=boardHeaders();
  if(changeId)h['X-Board-Change']=changeId;
  return fetch('/api/'+room+'/op',{method:'POST',headers:h,body:b,signal:changeId?AbortSignal.timeout?.(15000):undefined})};
 // Правки храним в IndexedDB до ответа сервера. Курсоры, звонок и черновые штрихи в очередь не попадают.
@@ -703,6 +711,7 @@ $('save-dismiss').onclick=()=>{
  void outWrite(store=>{for(const scope of scopes)store.delete([scope,0])});
 };
 const send=op=>{op.from=me;
+ if(accessLocked&&!['rtc','au','away','cursor','calc'].includes(op.t))return;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
   if(q.scope===outScope&&q.o.t===op.t&&q.o.id===op.id&&q.o.page===op.page){q.o=op;q.b=JSON.stringify(op);void savePending(q);return Promise.resolve()}}
@@ -721,7 +730,9 @@ async function flushQ(){
   // или прокси с кодом 200 не должен уничтожить локальную копию.
   if(r.redirected||r.ok&&r.status!==204)throw Error('Нет подтверждения записи');
   if(!r.ok){outRejected++;outReason=r.status}
-  if(r.ok||q.o.t!=='stroke'){
+  const denied=r.headers.get('X-Board-Locked')==='1';
+  if(denied)void refreshAccess();
+  if(r.ok||denied||q.o.t!=='stroke'){
    await outWrite(store=>{
     store.delete([q.scope,q.seq]);
     if(!r.ok){
@@ -2140,6 +2151,8 @@ function focusTrainerTask(id){
 // ---------- сообщения от сервера ----------
 const imgGone=ids=>{if(isTeacher&&ids&&ids.length)try{parent.postMessage({t:'imgGone',ids:ids.map(String)},location.origin)}catch(e){}}; // кабинет убирает из черновика домашки аналоги стёртых задач
 function onOp(o,received){
+ if(o.t==='accessChanged'||o.t==='init'&&!o.cached)void refreshAccess();
+ if(o.t==='accessChanged')return;
  if(o.t==='pageData')sheetDone(o.id,true);
  if(sheetSession?.missing.has(o.page)&&SNAP_OPS.includes(o.t)){
   snapDirty[o.page]=Date.now();return
@@ -2780,7 +2793,7 @@ function eraseAt(x,y){
 function imgAt(x,y){const ims=images[page]||{};let f=null;
  for(const id in ims){const g=ims[id];if(x>=g.x&&x<=g.x+g.w&&y>=g.y&&y<=g.y+g.h&&(!f||(g.z||0)>=(ims[f].z||0)))f=id}return f}
 const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr){r.pr=o.pr;if(o.inkV===2)r.inkV=2}if(o.a)r.a=o.a;if(o.ink3)r.ink3=o.ink3;if(o.cuts)r.cuts=o.cuts;return r};
-function addObj(o,placed=false){ // добавить свой объект на доску (штрих, текст, оси)
+function addObj(o,placed=false){if(accessLocked)return; // добавить свой объект на доску (штрих, текст, оси)
  (strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});
  if(placed)finishPlacement();else redraw();
 }
@@ -2853,7 +2866,7 @@ function openText(x,y,id){
   if(done)return;done=true;tbox=null;
   const v=ta.value.replace(/\s+$/,''),txt=v?formatted(v):'';ta.remove();mirror.remove();
   lvEnd(!!v); // написанное придёт готовым текстом и само заменит черновик; пустое — черновик убираем
-  if(!v){unhide();return}
+  if(!v||accessLocked){unhide();return}
   if(ex){delete ex._hide;const eb=edSnap([id],[]);ex.s=txt;inval(ex);send({t:'stroke',page:page,stroke:clean(ex)});edDone(eb);redraw();return} // правку текста тоже можно отменить
   addObj({id:newId(),k:'text',pts:[x,y],c:color,w:size,s:txt});
  };
@@ -3884,33 +3897,37 @@ async function buildPDF(all,only){ // only — одна доска по id, бе
  const ids=only?[only]:all?pages.map(p=>p.id):[page];
  for(const id of ids)if(!await needSheet(id))throw Error('Лист ещё загружается');
  if(!only)$('st').textContent='Готовлю PDF…';
- const keepCtx=ctx,keepDark=dark,jpegs=[];
- try{
-  dark=false;
-  for(const pid of ids){
-   const sk=strokes[pid]||{},im=images[pid]||{};
-   await Promise.all(Object.keys(im).map(id=>{const e=getImg(id,im[id].src);return e.complete?1:new Promise(r=>{e.addEventListener('load',r,{once:true});e.addEventListener('error',r,{once:true})})}));
-   let b=0;for(const id in sk)if(sk[id].k!=='ers')b=Math.max(b,mY(sk[id]));for(const id in im)b=Math.max(b,im[id].y+im[id].h);
-   // Бесконечная доска — один обзор в PDF, без пустых листов между записями.
-   const inf=isInfinite(pid),bounds=inf&&contentBounds(pid);
-   const scale=bounds?Math.max(1,bounds.w/PW,bounds.h/PH):1;
-   const cn=isCont(pid),step=cn?PH:PS,n=inf?1:Math.max(1,cn?Math.ceil(b/PH):Math.floor(b/PS)+1),sc=1240/PW/scale; // сплошной лист — режем на страницы А4 подряд
-   for(let k=0;k<n;k++){
-    const c=document.createElement('canvas');c.width=1240;c.height=1754;ctx=c.getContext('2d');
-    const w=PW*scale,h=PH*scale,x0=bounds?bounds.cx-w/2:0,y0=bounds?bounds.cy-h/2:k*step;
-    const transform=[sc,0,0,sc,-x0*sc,-y0*sc];
-    ctx.setTransform(...transform);
-    ctx.fillStyle=paperColor(pid);ctx.fillRect(x0,y0,w,h);
-    sheetGrid(inf?0:y0,sc,{xa:x0,xb:x0+w,ya:y0,yb:y0+h},pid);if(!inf)sheetNum(y0,sc,true);
-    ctx.save();ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();
-    const L=exportInk(sk,Object.keys(sk),1240,1754,transform,im);
+ const sheetsPDF=[];
+ for(const pid of ids){
+  const sk=strokes[pid]||{},im=images[pid]||{};
+  await Promise.all(Object.keys(im).map(async id=>{
+   const e=getImg(id,im[id].src);
+   if(!e.complete)await new Promise(r=>{e.addEventListener('load',r,{once:true});e.addEventListener('error',r,{once:true})});
+   if(!e.naturalWidth)throw Error('Не удалось загрузить изображение для PDF');
+  }));
+  const b=contentBounds(pid),inf=isInfinite(pid)&&b;
+  const left=b?b.cx-b.w/2:0,top=b?b.cy-b.h/2:0;
+  const x0=inf?left:Math.min(0,left),y0=inf?top:Math.min(0,top);
+  const w=inf?b.w:Math.max(PW,left+(b?.w||0))-x0,h=inf?b.h:Math.max(PH,top+(b?.h||0))-y0;
+  const sc=Math.min(1240/PW,Math.sqrt(120e6/w/h),300000/Math.max(w,h));
+  const width=Math.ceil(w*sc),height=Math.ceil(h*sc),tiles=[];
+  const keepCtx=ctx,keepDark=dark,c=document.createElement('canvas'),keys=Object.keys(sk);
+  try{
+   dark=false;
+   // Neighbouring tiles share 8 pixels on the same board grid.
+   for(let y=0;y<height;y+=1728)for(let x=0;x<width;x+=1536){
+    c.width=Math.min(1544,width-x);c.height=Math.min(1736,height-y);ctx=c.getContext('2d');
+    const tf=[sc,0,0,sc,-x0*sc-x,-y0*sc-y];
+    ctx.fillStyle=paperColor(pid);ctx.fillRect(0,0,c.width,c.height);ctx.setTransform(...tf);
+    sheetGrid(0,sc,{xa:x0+x/sc,xb:x0+(x+c.width)/sc,ya:y0+y/sc,yb:y0+(y+c.height)/sc},pid);
+    const L=exportInk(sk,keys,c.width,c.height,tf,im);
     ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(L,0,0);
-    ctx.restore();
-    jpegs.push(c.toDataURL('image/jpeg',.88));
+    tiles.push({x,y,width:c.width,height:c.height,jpeg:c.toDataURL('image/jpeg',.94)});
    }
-  }
- }finally{ctx=keepCtx;dark=keepDark}
- const blob=window.makeBoardPDF(jpegs);
+  }finally{ctx=keepCtx;dark=keepDark;c.width=0;inkC=null}
+  sheetsPDF.push({width,height,tiles});
+ }
+ const blob=window.makeBoardPDF(sheetsPDF);
  const title=(pages.find(p=>p.id===(only||page))||{}).title||'доска';
  const fname=((myName?myName+' — ':'')+(all?'все доски':title)).replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
  if(!only)$('st').textContent='';redraw();
@@ -5487,7 +5504,7 @@ function stkText(t,col,h){ // надпись-плашка
  const c=document.createElement('canvas'),g=c.getContext('2d'),f=h*.5,F='700 '+f+'px '+FONT;g.font=F;const w=Math.ceil(g.measureText(t).width+h*.8);c.width=w+8;c.height=h+8;
  g.font=F;g.fillStyle=col;g.beginPath();if(g.roundRect)g.roundRect(4,4,w,h,h*.32);else g.rect(4,4,w,h);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(t,4+w/2,4+h/2+f*.04);return c}
 function stkEmoji(e){const c=document.createElement('canvas');c.width=c.height=240;const g=c.getContext('2d');g.font='200px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(e,120,132);return c}
-function stkPut(c,w){if(viewOnly||!page){note('Сейчас доска только для просмотра','',2500,'stk');return}if(imgFull())return;$('stkp').hidden=true;placeImage(c,false,0,null,Math.min(w/view.s,PW*.2),null,true)}
+function stkPut(c,w){if(viewOnly||!page){note('Сейчас доска только для просмотра','',2500,'stk');return}if(imgFull())return;$('stkp').hidden=true;placeImage(c,false,0,'sticker_'+newId(),Math.min(w/view.s,PW*.2),null,true)}
 let stickerRequest=0;
 const stickerPoster=src=>typeof src==='string'&&/^\/img\/[a-f0-9]{32}\.(png|jpg|webp)$/.test(src);
 function loadTelegramStickers(remove){
@@ -5523,7 +5540,7 @@ addEventListener('message',e=>{
   if(anim){const play=document.createElement('span');play.className='telegram-play';play.textContent='▶';play.setAttribute('aria-hidden','true');put.append(play)}
   put.onclick=()=>{
    if(viewOnly||!page||imgFull())return;
-   $('stkp').hidden=true;placeImage(null,false,0,null,Math.min(130/view.s,PW*.25),null,true,null,{...item,anim});
+   $('stkp').hidden=true;placeImage(null,false,0,'sticker_'+newId(),Math.min(130/view.s,PW*.25),null,true,null,{...item,anim});
   };
   del.className='telegram-remove';del.textContent='×';del.title=del.ariaLabel='Убрать из подборки';
   del.onclick=async()=>{if(await modal('Убрать из подборки? На досках файл сохранится.',{ok:'Убрать'}))loadTelegramStickers(item.id)};
@@ -7164,6 +7181,7 @@ function finishPlacement(){
  setTool('pen')
 }
 function setTool(v){
+ if(accessLocked)return;
  if(sectionPen&&!sectionTool(v)&&finishSectionInk(v))return;
  if(buildMode){buildMode=null;editStroke=null}
  if(sectionTool(v)&&sectionBox(selectedSolid())){secMode=false;editStroke=null}
@@ -7534,8 +7552,58 @@ $('bgs').onchange=()=>{
  const op={t:'pagePaper',id:page,ruling:$('bgs').value};
  applyPaper(op);send(op);redraw();
 };
-function setView(v){viewOnly=v;$('vbadge').hidden=!v;closeText();editImg=null;editStroke=null;setCursor();redraw()}
-$('vbadge').onclick=()=>setView(false);
+async function refreshAccess(){
+ const version=++accessVersion;
+ try{
+  const res=await fetch('/api/'+room+'/access',{headers:boardHeaders(),cache:'no-store'});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  if(version!==accessVersion)return;
+  const locked=!!data.locked;
+  if(locked!==accessLocked){
+   accessLocked=viewOnly=locked;
+   document.body.classList.toggle('boardLocked',locked);
+   $('title').readOnly=locked;
+   $('vbadge').hidden=!locked;$('vbadge').disabled=locked;
+   $('vbadge').textContent='Только просмотр';
+   if(locked){
+    clearTimeout(holdT);cur=null;curPid=null;msel=null;cropM=null;sectionPen=null;
+    closeText();editImg=null;editStroke=null;
+   }
+   renderPages();setCursor();redraw();
+  }
+  const button=$('boardAccess');
+  button.hidden=!data.pupils;
+  if(!data.pupils)return;
+  const label=p=>p.locked?'Вернуть доступ к доске':'Ограничить доступ к доске';
+  async function toggle(p,b){
+   b.disabled=true;
+   try{
+    const r=await fetch('/api/admin/op',{method:'POST',headers:{...boardHeaders(),'Content-Type':'application/json'},
+     body:JSON.stringify({t:'boardAccess',id:room,student:p.id,locked:!p.locked})});
+    if(!r.ok||!(await r.json()).ok)throw Error();
+    p.locked=!p.locked;b.textContent=label(p);
+    await refreshAccess();
+   }catch{alert('Не удалось изменить доступ. Попробуйте ещё раз.')}
+   finally{b.disabled=false}
+  }
+  if(!data.group){
+   const p=data.pupils[0];button.textContent=label(p);button.onclick=()=>toggle(p,button);return;
+  }
+  button.textContent=data.pupils.some(p=>p.locked)?'Доступ к доске · ограничен':'Ограничить доступ к доске';
+  button.onclick=()=>{
+   const body=document.createElement('div');
+   body.style.cssText='max-height:55vh;overflow:auto;display:grid;gap:10px';
+   body.textContent='При ограничении вход по общей ссылке даёт только просмотр. Для редактирования нужна личная ссылка ученика.';
+   for(const p of data.pupils){
+    const row=document.createElement('div'),b=document.createElement('button');
+    row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px';
+    b.textContent=label(p);b.onclick=()=>toggle(p,b);row.append(p.name,b);body.append(row);
+   }
+   modal('Доступ участников группы',{body,ok:'Готово',no:'Закрыть'});
+  };
+ }catch{setTimeout(()=>{if(version===accessVersion)void refreshAccess()},4000)}
+}
 // защита от случайных выделений и меню на телефоне
 document.addEventListener('selectstart',e=>{const t=e.target&&e.target.nodeType===1?e.target:(e.target&&e.target.parentElement);if(!t||!/^(INPUT|TEXTAREA)$/.test(t.tagName))e.preventDefault()});
 document.addEventListener('contextmenu',e=>{if(e.target===cv||e.target===rg)e.preventDefault()});

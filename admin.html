@@ -413,7 +413,8 @@ function render(){if(window.sortDrag)return;const l=$('list');l.innerHTML='';
  if(groups.length){const h=document.createElement('div');h.className='lh';h.textContent='Группы';l.appendChild(h)}
  groups.forEach(g=>{if((g.members||[]).includes(cur))gOpen.add(g.id);row(g);
   if(gOpen.has(g.id))(g.members||[]).map(id=>students.find(x=>x.id===id)).filter(Boolean).forEach(s=>row(s,true))});
- if(window.hwOnPick)window.hwOnPick()}
+ if(window.hwOnPick)window.hwOnPick();
+ window.trainerOnPick?.(cur)}
 function syncLessonRecords(){
  const frame=$('fr');
  $('lessonRecords').hidden=!cur||frame?.dataset.libraryRoom!==cur
@@ -1088,16 +1089,19 @@ window.addEventListener('message',e=>{
  const fr=document.getElementById('fr');if(!fr||e.source!==fr.contentWindow||!cur)return;
  const from=cur,page=String(e.data.page||''),title=String(e.data.title||'Доска');
  const d=dlg('Копировать доску «'+title+'»');
- d.b.append(el('p',{className:'mut',style:'margin:0',textContent:'Кому? У выбранного ученика появится новая доска с теми же задачами и записями. Эта доска останется как есть.'}));
+ const mode=el('select',{ariaLabel:'Что копировать'},
+  el('option',{value:'all',textContent:'Копировать со всеми записями'}),
+  el('option',{value:'materials',textContent:'Копировать без записей'}));
+ d.b.append(mode,el('p',{className:'mut',style:'margin:0',textContent:'Без записей останутся изображения и задания. Выберите, где создать новую доску. Исходная доска не изменится.'}));
  const q=el('input',{placeholder:'Найти ученика…',autocomplete:'off'}),box=el('div',{style:'display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto'});d.b.append(q,box);
  const draw=()=>{box.innerHTML='';const f=q.value.trim().toLowerCase();
-  students.filter(s=>s.id!==from&&(!f||s.name.toLowerCase().includes(f))).forEach(s=>{
+  students.filter(s=>!f||s.name.toLowerCase().includes(f)).sort((a,b)=>Number(b.id===from)-Number(a.id===from)).forEach(s=>{
    const b=el('button',{style:'text-align:left;display:flex;gap:8px;align-items:center;padding:8px 10px',onclick:async()=>{
     box.querySelectorAll('button').forEach(x=>x.disabled=true);b.textContent='Копирую…';
-    const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'copyBoard',from,page,to:s.id})}).catch(()=>null),j=r&&r.ok?await r.json().catch(()=>null):null;
+    const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({t:'copyBoard',from,page,to:s.id,imagesOnly:mode.value==='materials'})}).catch(()=>null),j=r&&r.ok?await r.json().catch(()=>null):null;
     if(!j||j.error){alert((j&&j.error)||'Не получилось скопировать');d.close();return}
     d.close();alert('Доска «'+title+'» скопирована: '+(s.type==='group'?'группа ':'')+s.name);}});
-   b.append(el('span',{style:'width:10px;height:10px;border-radius:3px;flex:none;background:'+(s.color||'#888')}),el('span',{textContent:(s.type==='group'?'👥 ':'')+s.name}));box.append(b)});
+   b.append(el('span',{style:'width:10px;height:10px;border-radius:3px;flex:none;background:'+(s.color||'#888')}),el('span',{textContent:(s.type==='group'?'👥 ':'')+s.name+(s.id===from?' · текущий кабинет':'')}));box.append(b)});
   if(!box.children.length)box.append(el('p',{className:'mut',textContent:'Никого не нашлось'}))};
  q.oninput=draw;draw();setTimeout(()=>q.focus(),50);
  d.b.append(el('div',{className:'row',style:'border:0'},el('button',{textContent:'Отмена',onclick:d.close})));
@@ -2283,12 +2287,17 @@ function syncBoardBar(){
   document.body.classList.contains('admfocus')&&$('tasks').hidden&&f.clientWidth>=1400);
  document.body.classList.toggle('sharedBar',share);
  b?.classList.toggle('sharedBar',share);
+ if(b){
+  const inset=share&&$('trn').classList.contains('keep')?Math.max(326,Math.ceil(f.getBoundingClientRect().right-$('tk').getBoundingClientRect().left)+8):326;
+  b.style.setProperty('--shared-tools-right',inset+'px')
+ }
 }
 let observedBoard,barFrame=0;
 function queueBoardBar(){
  if(!barFrame)barFrame=requestAnimationFrame(()=>{barFrame=0;syncBoardBar()})
 }
 const boardSize=new ResizeObserver(queueBoardBar),boardMode=new MutationObserver(queueBoardBar);
+boardSize.observe($('trn'));boardSize.observe($('hwk'));
 onFr(f=>{
  boardSize.observe(f);
  f.addEventListener('load',()=>{sideMsg();queueBoardBar()});
@@ -3386,16 +3395,27 @@ $('ttrn').onclick=async()=>{
   catch(e){st.textContent='Не получилось: '+(e.message||e)}
   delete d.o.dataset.busy;stop.hidden=true;loadL()}};
 const lastPreview=new Map();
-function together(d,body,sid,S,draw){
+const trainerButton=$('trn'),trainerLabel=trainerButton.textContent,trainerTitle=trainerButton.title;
+let trainerReturn=null;
+function setTrainerReturn(value){
+ trainerReturn=value;
+ trainerButton.classList.toggle('keep',!!value);
+ trainerButton.textContent=value?'← Вернуться к тренажёру':trainerLabel;
+ trainerButton.title=value?'Продолжить задачу №'+value.number:trainerTitle;
+}
+window.trainerOnPick=sid=>{if(trainerReturn&&trainerReturn.sid!==sid)setTrainerReturn(null)};
+function together(d,body,sid,S,draw,resume){
  if(!S.nums.length)return;
  const box=el('section',{style:'padding:12px;border:1px solid var(--bd);border-radius:12px;margin:10px 0'});
  const status=el('div',{className:'mut',role:'status'});
  box.append(el('b',{textContent:'Решать вместе'}));
  const task=S.lesson;
  const confirmChange=id=>!task||task.boardToken.startsWith(id+'.')||confirm('Заменить текущую задачу урока? Уже учтённые попытки сохранятся.');
- function answerForm(item){
+ const answers=new WeakMap();
+ function answerForm(item,im){
   const ans=el('input',{placeholder:'Ответ ученика',style:'width:145px;max-width:100%',autocomplete:'off',maxLength:40});
-  ans.setAttribute('aria-label','Ответ ученика');
+  answers.set(im,ans);ans.setAttribute('aria-label','Ответ ученика');
+  if(resume&&item.lesson===resume.lesson&&item.tries===resume.tries)ans.value=resume.answer;
   const check=el('button',{className:'pri',textContent:'Проверить ответ'});
   const hint=el('div',{className:'mut',role:'status'});
   const row=el('div',{style:'display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0'},
@@ -3420,7 +3440,7 @@ function together(d,body,sid,S,draw){
  }
  if(task){
   const im=el('img',{src:task.img,alt:'Задача №'+task.number,style:'width:100%;max-height:230px;object-fit:contain;background:white'});
-  box.append(el('div',{textContent:'№'+task.number+(task.tries?' · Осталась одна попытка':'')}),im,answerForm(task),
+  box.append(el('div',{textContent:'№'+task.number+(task.tries?' · Осталась одна попытка':'')}),im,answerForm(task,im),
    el('button',{textContent:'На доску',onclick:()=>openTask(task.boardToken.split('.')[0],im)}))
  }
  const numbers=el('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'});
@@ -3435,6 +3455,8 @@ function together(d,body,sid,S,draw){
    const result=await post({t:'together',sid,task:id,replace:task?.lesson,w:im.naturalWidth,h:im.naturalHeight});
    if(!result||result.error){status.textContent=result?.error||'Не удалось открыть задачу';return}
    if(window.hwCtx.cur()!==sid)return;
+   const answer=answers.get(im).value;
+   setTrainerReturn({sid,lesson:result.task.lesson,number:result.task.number,tries:result.task.tries,answer});
    d.close();
    $('fr').contentWindow.postMessage({t:'go',url:'/b/'+sid+'?task='+result.image+'#p='+result.page},location.origin)
   }catch(e){status.textContent='Не удалось загрузить условие.'}finally{delete d.o.dataset.busy}
@@ -3456,7 +3478,7 @@ function together(d,body,sid,S,draw){
   const im=el('img',{src:x.img,alt:'Условие задачи №'+x.number,style:'display:block;width:100%;margin:8px 0;background:white'});
   const add=el('button',{className:'pri',textContent:'На доску',disabled:true,onclick:()=>openTask(x.id,im)});
   const again=el('button',{textContent:'Другая задача',hidden:x.total<2,onclick:()=>show(n)});
-  preview.append(im,answerForm(x),el('div',{className:'row'},add,again));
+  preview.append(im,answerForm(x,im),el('div',{className:'row'},add,again));
   try{await im.decode();add.disabled=false}catch(e){if(request===seq)status.textContent='Не удалось открыть условие'}
  }
  for(const x of S.nums)numbers.append(el('button',{value:String(x.n),textContent:'№'+x.n,title:x.top||'Задание №'+x.n,onclick:()=>show(x.n)}));
@@ -3468,13 +3490,22 @@ $('trn').onclick=async()=>{
  if(C.isGroup(sid)){alert('Тренажёр включается отдельно каждому ученику группы — выберите ученика под группой.');return}
  const d=dlg('🎯 Тренажёр · '+C.students().find(x=>x.id===sid).name);const body=el('div');d.b.append(body);
  const draw=async()=>{
+  const resume=trainerReturn?.sid===sid?trainerReturn:null;
   const r=await api('/api/admin/trn?sid='+sid);if(!r.ok){body.textContent='Не получилось загрузить';return}
   const j=await r.json(),S=j.st;body.innerHTML='';
   const on=el('input',{type:'checkbox',checked:S.on,style:'width:auto'}),ex=el('select',null,el('option',{value:'ege',textContent:'ЕГЭ'}),el('option',{value:'oge',textContent:'ОГЭ'}));ex.value=S.exam;
   const save=async()=>{await post({t:'student',sid,on:on.checked,exam:ex.value});draw()};on.onchange=save;ex.onchange=save;
   body.append(el('div',{className:'row'},el('label',{style:'display:flex;gap:8px;align-items:center;cursor:pointer'},on,el('b',{textContent:'Тренажёр включён'})),el('span',{className:'mut',textContent:'экзамен:'}),ex),
    el('div',{className:'mut',style:'padding:6px 0',textContent:'Ученик выбирает номер и решает случайные задачи из сборников этого экзамена. Цель — '+S.goal+' верных подряд. Ответов и решений ученик не видит. Неверно — вторая попытка; снова неверно — задача уходит в «Работу над ошибками», и чтобы её закрыть, нужно решить аналог.'}));
-  if(S.on)together(d,body,sid,S,draw);
+  if(S.on)together(d,body,sid,S,draw,resume);
+  if(resume&&d.o.isConnected&&resume===trainerReturn){
+   setTrainerReturn(null);
+   if(S.on&&S.lesson?.lesson===resume.lesson){
+    const section=body.querySelector('section');
+    section?.scrollIntoView({block:'start'});
+    section?.querySelector('input')?.focus({preventScroll:true})
+   }else body.prepend(el('p',{role:'status',textContent:'Задача №'+resume.number+' уже завершена или заменена. Показан актуальный прогресс.'}))
+  }
   if(!S.nums.length)body.append(el('div',{className:'mut',textContent:'Для '+EX[S.exam]+' в тренажёре ещё нет задач.'}));
   else{const t=el('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px'});
    S.nums.forEach(x=>t.append(el('div',{style:'border:1px solid var(--bd);border-radius:10px;padding:7px 9px;font-size:13px'+(x.done?';border-color:#2f7d4f':'')},
