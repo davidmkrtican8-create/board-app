@@ -3470,7 +3470,7 @@ http.createServer((req, res) => {
       }
 
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
-      cl.write('data: ' + JSON.stringify({ t: 'init', s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
+      cl.write('data: ' + JSON.stringify({ t: 'init', s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], adaptiveVoice: index.students.some(s => s.id === r.id && s.owner === 'owner') || undefined, nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       cl.cid = cid; r.clients.add(cl); lessons.join(r,cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const ping = setInterval(() => cl.write(': ping\n\n'), 20000);

@@ -2171,7 +2171,7 @@ function onOp(o,received){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   reapplyQ();
   openPage(resumePage());return}
- if(o.t==='init'){if(!startSheets(o))return;const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){call.adaptiveVoice=o.adaptiveVoice===true;if(!startSheets(o))return;const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();
  const target=first?(o.firstSheet?.id||resumePage()):pages.some(p=>p.id===page)?page:resumePage();
  if(first)delete views[target];initDone=true;void flushQ();
@@ -4906,7 +4906,7 @@ async function sampleCallAudio(id,p){
   if(call.peers.get(id)!==p||p.pc.connectionState!=='connected')return;
   const a=[...stats.values()].find(r=>r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='audio');
   try{call.sampleQuality?.(id,p,stats,a)}catch{}
-  if(!a){p.bursts=0;p.q=null;return}
+  if(!a){p.bursts=0;p.q=null;p.voiceHit=0;return}
   const now=Date.now(), c={id:a.id,rx:a.packetsReceived||0,lost:a.packetsLost||0,sm:a.totalSamplesReceived||0,cs:a.concealedSamples||0},o=p.q;
   c.at=now;c.events=a.concealmentEvents;
   p.q=c;
@@ -4927,7 +4927,29 @@ async function sampleCallAudio(id,p){
   const burst=dt>=1000&&dt<=3500&&rx>0&&sm>8000&&cs/sm>.20&&
    events>0&&dt*(cs/sm)/events>=80&&call.st?.[id]?.mic!==false;
   p.bursts=burst?(p.bursts||0)+1:0;
-  if(p.bursts===2){
+  // Два отдельных длинных провала одного входящего потока за 15 с.
+  // Не меняем параметры WebRTC и не ждём резерв перед воспроизведением.
+  let repeated=false;
+  if(call.adaptiveVoice){
+   const status=call.st?.[id];
+   c.silent=a.silentConcealedSamples;
+   const hz=stats.get(a.codecId)?.clockRate;
+   const silent=c.silent==null&&o?.silent==null?0:c.silent-o?.silent;
+   const reliable=dt>=1000&&dt<=3500&&rx>0&&sm>8000&&cs<=sm&&c.cs>=o.cs&&
+    silent>=0&&silent<=cs&&status?.mic===true&&!(status.on>o.at)&&
+    hz>0&&events>=0;
+   if(!reliable||now-p.voiceHit>15000)p.voiceHit=0;
+   if(reliable&&events>0&&(cs-silent)*1000/hz>=Math.max(300,80*events)){
+    // Даже при доле ниже 15% это не стабильный интервал для возврата.
+    p.goodSince=0;
+    if(!AU.on.has(id)&&!(now<p.voiceRetryAt)){
+     repeated=!!p.voiceHit;
+     p.voiceHit=repeated?0:now;
+    }
+   }
+   if(AU.on.has(id)||p.bursts===2)p.voiceHit=0;
+  }
+  if(p.bursts===2||repeated){
    if(!AU.on.has(id))auStart(id,false,true);
    else if(!AU.receiveOnly.has(id))send({t:'au',k:'on',to:id})
   }
@@ -5066,6 +5088,10 @@ function auStop(id,remote,resumed=false){
   fallbackSince.delete(id);
  }
  const peer=call.peers.get(id);if(peer)peer.sentReady=false;
+ if(peer&&call.adaptiveVoice){
+  peer.voiceHit=0;
+  peer.voiceRetryAt=Date.now()+20000; // только для нового критерия, аварийное восстановление всегда доступно
+ }
  auClear(AU.play[id]);
  delete AU.play[id];delete AU.rx[id];delete AU.ready[id];auVol(id);
  call.quality?.(id,resumed?'resumed':'ended');
