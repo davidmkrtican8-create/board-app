@@ -199,7 +199,28 @@ body.nosidebar #side{display:none}
 .nv #bar #fs,.nv #bar #fsb,.nv #bar #th,.nv #bar #hs{width:36px;color:var(--mut)}
 .nv #tasks{border-left:0;box-shadow:-1px 0 0 var(--bd)}
 .nv .dlg>div{border:0;border-radius:18px;box-shadow:0 20px 60px rgba(30,20,60,.25)}
-#teamOpen{margin:6px 12px;color:var(--ac);font-weight:600}
+#teamTools:not([hidden]),#teamStage>header,.teamLink{display:flex;align-items:center;gap:4px}
+#teamTools button{color:var(--ac);font-weight:600}
+#teamToggle{flex:1}
+#teamToggle[aria-expanded=true],.teamLink:has([aria-current]){background:#9173db28}
+#side.teamBrowsing :is(#list,#tday,#mebar,.foot,.top){display:none}
+#teamNav{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;font-size:14px}
+#teamNav summary{cursor:pointer;padding:9px 3px;font-weight:600}
+#teamNav details details{padding-left:9px;border-left:1px solid var(--bd)}
+#teamNav a{color:inherit;text-decoration:none;padding:8px;min-width:0}
+#teamNav a:first-child{flex:1}
+#teamNav a:last-child{color:var(--ac);font-size:17px}
+#teamNav .teamLink{border-radius:10px;margin-left:6px}
+#teamNav .teamLink:hover,#teamNav summary:hover{background:#9173db17}
+#teamNav a[aria-current]{font-weight:650;color:var(--ac)}
+#teamNav>button{margin:12px 0;width:100%;font-size:13px;color:var(--mut)}
+#teamNav details details summary{color:var(--ac)}
+#teamPop{padding:5px 10px;font-size:19px;color:var(--ac);text-decoration:none}
+#teamStage:not([hidden]){display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
+#teamStage>header{padding:7px 10px;gap:10px;border-bottom:1px solid var(--bd)}
+#teamCaption{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#teamStage iframe{border:0;width:100%;flex:1;min-height:0}
+#app.teamViewing #main{display:none}
 .dlg .teamsPanel{width:min(720px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
 .teamsPanel .teamRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
 .teamsPanel .teamRow :is(input,select,strong,p){flex:1 1 190px;min-width:0;margin:0;overflow-wrap:anywhere}
@@ -267,7 +288,8 @@ body.nosidebar #side{display:none}
 <div id="app" hidden>
  <div id="side">
   <div class="top"><b>Ученики</b><button id="addS">+ Ученик</button><button id="addG" title="Группа: общие доски для нескольких учеников, у каждого свой кабинет">+ Группа</button></div>
-  <button id="teamOpen" hidden>Команды ↗</button>
+  <div id="teamTools" hidden><button id="teamToggle" aria-expanded="false" aria-controls="teamNav">Команды ▸</button><button id="teamOpen" title="Управление командами и доступом" aria-label="Управление командами">⚙</button></div>
+  <nav id="teamNav" hidden aria-label="Доски команд"></nav>
   <div id="tday" hidden></div>
   <div id="list"></div>
   <div id="mebar" style="font-size:12px;color:var(--mut)"><span id="whoami"></span> <button id="myname" style="font-size:12px;padding:2px 8px" title="Как вас зовут: имя видно в кабинете и статистике">✏️ Имя</button> <button id="mysubj" style="font-size:12px;padding:2px 8px" title="Какие предметы вы ведёте: у физики и химии калькулятор у учеников есть всегда">📚 Предметы</button> <button id="myring" style="font-size:12px;padding:2px 8px" title="Какой звук слышно, пока ждёте ученика в звонке и когда вы звоните ему" hidden>🔔 Звонок</button></div>
@@ -277,6 +299,7 @@ body.nosidebar #side{display:none}
    let o0=false;try{o0=localStorage.getItem('footOpen')==='1'}catch(e){}set(o0);fm.onclick=()=>set(!sd.classList.contains('fopen'))}
   if(document.documentElement.classList.contains('nv'))document.querySelectorAll('#side .foot button:not(#fmore),#myname,#mysubj,#myring').forEach(b=>b.childNodes.forEach(n=>{if(n.nodeType===3)n.nodeValue=n.nodeValue.replace(/^[\s\p{Extended_Pictographic}\uFE0F\u200D]+/u,'')}));</script></div>
  </div>
+ <section id="teamStage" hidden><header><button id="teamBack" title="Закрыть доску и вернуться в кабинет" aria-label="Закрыть доску">×</button><strong id="teamCaption"></strong><a id="teamPop" target="_blank" rel="noopener" title="Открыть в новой вкладке">↗</a></header></section>
  <div id="main">
   <div id="bar"><button id="hs" title="Скрыть или показать список учеников">◧</button><b id="nm">Выберите ученика</b><button id="tk" class="keep">Задачи</button><button id="hwk" class="keep" title="Домашние задания ученика"><span id="hwLabel">📚 Домашка</span><span id="hwkn"></span></button><button id="lessonRecords" hidden>Записи уроков</button><button id="trn" hidden title="Тренажёр ученика: включить, посмотреть прогресс и ошибки">🎯 Тренажёр</button><button id="tgs" title="Отправить конспект урока ученику и родителям в Telegram">📨 Конспект</button><button id="lnk">Ссылка ученика</button><button id="mem" hidden title="Кто занимается в этой группе">👥 Участники</button><button id="ren">Переименовать</button><button id="del">Удалить</button><button id="fs" class="keep" title="Фокус: убрать панели">⛶</button><button id="fsb" class="keep" title="Во весь экран (Esc — выйти)">⤢</button><button id="th" class="keep" title="Светлая / тёмная тема">◐</button></div>
   <div id="work">
@@ -378,7 +401,7 @@ async function load(){
  const r=await api('/api/admin/me');
  if(r.status===503)return showLogin('На сервере не задан пароль владельца (ADMIN_KEY).',true);
  if(r.status===401){const had=!!tok;tok='';localStorage.removeItem('tok');return showLogin(had?'Вход устарел или пароль сменили. Войдите снова.':'',had)}
- me=await r.json();$('teamOpen').hidden=!me.teams;localStorage.setItem('tlogin',me.login);
+ me=await r.json();closeTeamNav();$('teamTools').hidden=!me.teams;localStorage.setItem('tlogin',me.login);
  students=await (await api('/api/admin/students')).json();
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=false;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
@@ -444,7 +467,7 @@ $('lessonRecords').onclick=()=>{
 addEventListener('message',e=>{
  if(e.origin===location.origin&&e.source===$('fr')?.contentWindow&&e.data?.t==='lesson-library')syncLessonRecords()
 });
-function pick(id,hash){$('practiceKey')?.remove();$('practiceToggle')?.remove();cur=id;$('lessonRecords').hidden=true;try{window.tkRecolor&&window.tkRecolor()}catch(e){}if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
+function pick(id,hash){if(!$('teamNav').hidden)closeTeamNav();$('practiceKey')?.remove();$('practiceToggle')?.remove();cur=id;$('lessonRecords').hidden=true;try{window.tkRecolor&&window.tkRecolor()}catch(e){}if(me)localStorage.setItem('last:'+me.login,id);const s=students.filter(x=>x.id===id)[0];
  if(!s){cur=null;$('nm').textContent='Выберите ученика';$('fr').src='about:blank';render();return}
  $('nm').textContent=(s.type==='group'?'👥 ':'')+s.name;render();$('mem').hidden=s.type!=='group';$('lnk').hidden=s.type==='group';
  const f=$('fr'),prev=f.getAttribute('src')||'',pk=document.getElementById('frpark'),sidOf=u=>(u||'').split(/[/#?]/)[2];
@@ -1257,7 +1280,7 @@ async function openTeams(code){
   if(d.b.inert)return;
   d.b.inert=true;status.textContent='Обновляю…';
   try{
-   state=await request('',op);
+   state=await request('',op);if(!$('teamNav').hidden)renderTeamNav(state);
    const id=op?.t==='create'?state.spaces.at(-1).id:op?.t==='joinLink'?op.space:pickSpace.value;
    pickSpace.replaceChildren(...state.spaces.map(w=>option(w.id,w.name+(!w.mine&&!w.accepted?' · приглашение':''))));
    if(state.spaces.some(w=>w.id===id))pickSpace.value=id;
@@ -1419,6 +1442,111 @@ async function openTeams(code){
    row(btn('Принять приглашение',()=>refresh({t:'joinLink',space:preview.space,code}),true),btn('Закрыть',d.close)));
  }catch(e){status.textContent=e.message;content.append(btn('Закрыть',d.close))}
 }
+let teamRevision=0;
+function closeTeamNav(){
+ teamRevision++;
+ $('teamNav').hidden=true;$('teamNav').replaceChildren();
+ $('side').classList.remove('teamBrowsing');
+ $('teamToggle').textContent='Команды ▸';$('teamToggle').setAttribute('aria-expanded','false');
+ closeTeamStage()
+}
+function closeTeamStage(){
+ $('app').classList.remove('teamViewing');$('teamStage').hidden=true;
+ $('teamStage').querySelector('iframe')?.remove();
+ $('teamCaption').textContent='';$('teamPop').removeAttribute('href')
+}
+function highlightTeam(){
+ for(const a of $('teamNav').querySelectorAll('a:first-child')){
+  if(a.href===$('teamPop').href)a.setAttribute('aria-current','page');
+  else a.removeAttribute('aria-current')
+ }
+}
+function renderTeamNav(state){
+ if(!me?.teams||$('teamNav').hidden)return;
+ teamRevision++;
+ const nav=$('teamNav'),opened=new Set([...nav.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+ const scroll=nav.scrollTop;
+ nav.replaceChildren();
+ const reload=el('button',{textContent:'Обновить список',onclick:loadTeamNav});
+ function branch(parent,key,title,open=false){
+  const d=el('details',{open:open||opened.has(key)},el('summary',{textContent:title}));
+  d.dataset.key=key;parent.append(d);return d
+ }
+ for(const w of state.spaces){
+  if(!w.mine&&!w.accepted){nav.append(el('button',{textContent:'Приглашение · '+w.name,onclick:()=>openTeams()}));continue}
+  const tree=branch(nav,w.id,w.name,state.spaces.length===1),seen=new Set(),map=new Map(w.grants.map(g=>[g.key,g]));
+  function boards(parent,keys,common=false){
+   const pages=[];
+   for(const k of keys){
+    seen.add(k);
+    const g=map.get(k);
+    for(const p of g.pages)pages.push({g,p})
+   }
+   if(!pages.length)return;
+   const name=common?'Общая доска':pages[0].g.label;
+   function link(host,{g,p},label){
+    const href='/team/'+g.key+'/'+encodeURIComponent(p.id),caption=g.label+' · '+(p.title||'Доска');
+    const a=el('a',{href,textContent:label,title:caption});
+    a.onclick=e=>{
+     if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button)return;
+     e.preventDefault();
+     if(!me?.teams||$('teamPop').getAttribute('href')===href)return;
+     const stage=$('teamStage');
+     stage.querySelector('iframe')?.remove();
+     $('teamCaption').textContent=caption;$('teamPop').href=href;
+     $('app').classList.add('teamViewing');stage.hidden=false;
+     const frame=el('iframe',{src:href,title:caption,allow:'clipboard-write'});
+     frame.onload=()=>{
+      if(frame.isConnected&&frame.contentWindow.location.pathname==='/team/closed'){
+       closeTeamStage();loadTeamNav()
+      }
+     };
+     stage.append(frame);
+     highlightTeam()
+    };
+    host.append(el('div',{className:'teamLink'},a,el('a',{href,target:'_blank',rel:'noopener',textContent:'↗',ariaLabel:caption+' в новой вкладке'})))
+   }
+   link(parent,pages[0],name);
+   if(pages.length>1){
+    const more=branch(parent,keys[0]+'-pages','Все доски ('+pages.length+')');
+    for(const entry of pages)link(more,entry,(entry.g.folder?entry.g.folder+' / ':'')+(entry.p.title||'Доска'))
+   }
+  }
+  for(const group of w.groups||[]){
+   const d=branch(tree,group.keys[0],map.get(group.keys[0]).label.replace(/^Группа · /,''));
+   boards(d,group.keys,true);
+   for(const child of group.children)boards(d,child);
+   if(!group.children.length)d.append(el('p',{className:'mut',textContent:'Нет открытых личных досок'}))
+  }
+  for(const g of w.grants)if(!seen.has(g.key))boards(tree,[g.key]);
+  if(!w.grants.length)tree.append(el('p',{textContent:'Откройте настройки ⚙, чтобы добавить доски.'}))
+ }
+ if(!state.spaces.length)nav.append(el('button',{textContent:'Создать команду',onclick:()=>openTeams()}));
+ nav.append(reload);highlightTeam();nav.scrollTop=scroll;
+ if(!$('teamStage').hidden&&!nav.querySelector('[aria-current]'))closeTeamStage()
+}
+async function loadTeamNav(){
+ if(!me?.teams)return;
+ const revision=++teamRevision;
+ try{
+  const r=await api('/api/admin/team');
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  if(revision===teamRevision)renderTeamNav(data)
+ }catch{
+  if(revision===teamRevision){
+   closeTeamStage();$('teamNav').replaceChildren(el('button',{textContent:'Не удалось загрузить. Повторить',onclick:loadTeamNav}))
+  }
+ }
+}
+$('teamToggle').onclick=()=>{
+ if(!me?.teams)return;
+ if(!$('teamNav').hidden)return closeTeamNav();
+ $('side').classList.add('teamBrowsing');$('teamNav').hidden=false;
+ $('teamToggle').textContent='← Ученики';$('teamToggle').setAttribute('aria-expanded','true');
+ $('teamNav').textContent='Загрузка…';loadTeamNav()
+};
+$('teamBack').onclick=closeTeamNav;
 $('teamOpen').onclick=()=>openTeams();
 function dlg(title){const o=document.createElement('div');o.className='dlg';const b=document.createElement('div');
  const h=document.createElement('h2');h.textContent=title;b.appendChild(h);o.appendChild(b);

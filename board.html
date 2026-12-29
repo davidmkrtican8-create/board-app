@@ -415,6 +415,7 @@ body:not(.compact,.focus,.cabside,.tbl,.tbr,.tbb) #main{
  #main #bar .toolStrip{display:flex}
 }
 body.cabside.sharedBar #main #bar .toolStrip{display:flex}
+body.teamInline :is(#side,#hp){display:none!important}
 body.teamBoard :is(#callb,#hwt,#hwb,#cp,#cpb,#add,#addInfinite,#addf,#refob,#boardAccess,.renameSheet,#contb,[data-fm="clr"]){display:none!important}
 </style>
 <script defer src="/references.js"></script>
@@ -541,7 +542,7 @@ const motionLayer=document.createElement('div');motionLayer.id='board-motion';mo
 let ctx=cv.getContext('2d');const rctx=rg.getContext('2d'),mctx=document.createElement('canvas').getContext('2d');
 const teamBase=location.pathname.startsWith('/team/')?'/api'+location.pathname:'';
 const room=teamBase?location.pathname.slice(6).replace('/','_'):location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
-var lesson;const isTeacher=window.self!==window.top;
+var lesson;const isTeacher=!teamBase&&window.self!==window.top;
 if(isTeacher)document.body.classList.add('tabletLesson');
 let initDone=false;
 const tag=new URLSearchParams(location.search).get('u');
@@ -2279,6 +2280,7 @@ function teamConnect(){
 }
 if(teamBase){
  document.body.classList.add('teamBoard');
+ if(window.self!==window.top)document.body.classList.add('teamInline');
  $('title').readOnly=true;
  const token=boardHeaders()['X-Token'];
  addEventListener('storage',e=>{if(e.key==='tok'||!e.key)location.reload()});
