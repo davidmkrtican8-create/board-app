@@ -2835,7 +2835,8 @@ function teamState(me) {
         label:(pupil.type === 'group' ? 'Группа · ' : '') + pupil.name,
         folder:folder?.name, pages:pages.map(p => ({id:p.id,title:p.title}))});
     }
-    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants};
+    const link=mine && w.link?.expires>Date.now() ? {code:w.link.code,expires:w.link.expires} : undefined;
+    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants,link};
   })};
 }
 function teamAdmin(req,res,u,me) {
@@ -2854,15 +2855,31 @@ function teamAdmin(req,res,u,me) {
   body(req,res,4096,j=>{
     if (!j || auth(req)?.id !== me.id || !pilot(me)) return deny();
     const next = JSON.parse(JSON.stringify(spaces));
-    const w=next.find(x=>x.id===j.space), name=String(j.name||'').trim().slice(0,80);
+    const viaLink=j.t==='previewLink'||j.t==='joinLink';
+    const target=me.id==='owner'?colleagueId:'owner';
+    const w=viaLink ? next.find(x=>x.owner===target && !x.guest && x.link?.guest===me.id &&
+      x.link.expires>Date.now() && x.link.code===j.code) : next.find(x=>x.id===j.space);
+    const name=String(j.name||'').trim().slice(0,80);
     const mine=w?.owner===me.id;
     const error=error=>json(res,{error});
     if (j.t==='create') {
       if (!name || next.length>=50) return error('Укажите название. Максимум 50 команд.');
       next.push({id:teamKey(),owner:me.id,name,grants:[],accepted:false});
+    } else if (viaLink) {
+      if (!w) return error('Ссылка недействительна, уже использована или предназначена для другого аккаунта.');
+      if (j.t==='previewLink') return json(res,{space:w.id,name:w.name,from:byId(target).login});
+      w.guest=me.id;w.accepted=true;delete w.link;
     } else if (!w) return deny();
-    else if (j.t==='invite' && mine && !w.guest) {
-      w.guest=me.id==='owner'?colleagueId:'owner';
+    else if (j.t==='deleteTeam' && mine) {
+      next.splice(next.indexOf(w),1);
+    } else if (j.t==='createLink' && mine && !w.guest) {
+      w.link={code:teamKey(),guest:target,expires:Date.now()+7*86400000};
+    } else if (j.t==='cancelLink' && mine) {
+      delete w.link;
+    } else if (j.t==='invite' && mine && !w.guest) {
+      const login=String(j.login||'').trim().toLowerCase();
+      if (!login || byLogin(login)?.id!==target) return error('Проверьте логин. Пока доступны только два тестовых кабинета.');
+      w.guest=target;delete w.link;
     } else if (j.t==='accept' && w.guest===me.id) w.accepted=true;
     else if (j.t==='revoke' && (mine || w.guest===me.id)) {
       delete w.guest; w.accepted=false;

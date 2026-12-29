@@ -376,11 +376,12 @@ async function load(){
  $('login').hidden=true;$('app').hidden=false;$('tch').hidden=me.role!=='owner';$('stt').hidden=me.role!=='owner';$('eml').hidden=false;$('mdl').hidden=me.role!=='owner';$('trn').hidden=$('ttrn').hidden=false;$('whoami').textContent='Вы вошли как '+me.name+' ('+me.login+')';render();
  const last=localStorage.getItem('last:'+me.login);
  if(!cur&&students.length)pick(students.some(s=>s.id===last)?last:students[0].id);
+ const teamCode=handleTeamInvite();
  const account=me;
- if(!account.subj?.length&&!account.subjPromptDismissed)setTimeout(()=>{
+ if(!teamCode&&!account.subj?.length&&!account.subjPromptDismissed)setTimeout(()=>{
   if(me===account&&!account.subj?.length&&!account.subjPromptDismissed&&!$('app').hidden)subjDlg(true);
  },600);
- chanAsk();$('myring').hidden=me.role!=='owner'; // звук звонка — пока только у владельца
+ if(!teamCode)chanAsk();$('myring').hidden=me.role!=='owner'; // звук звонка — пока только у владельца
  $('one').hidden=!(me.role==='owner'||me.login==='marik52'); // перенос из OneNote/PDF — пока владелец и Марат (marik52)
 $('sch').hidden=false;schLoad(); // расписание — у всех репетиторов (у каждого своё, только свои ученики)
 }
@@ -1219,7 +1220,16 @@ $('rf').onchange=async()=>{const f=$('rf').files[0];$('rf').value='';if(!f)retur
  try{const data=JSON.parse(await f.text());if(await op({t:'restore',data:data})){cur=null;pick(students.length?students[0].id:null)}}catch(e){alert('Файл не подходит')}};
 
 // ---------- окна: смена пароля и панель владельца ----------
-async function openTeams(){
+function handleTeamInvite(){
+ const code=/^#team-invite=([a-f0-9]{32})$/.exec(location.hash)?.[1];
+ if(!code||!tok||!me||$('app').hidden)return;
+ history.replaceState(null,'',location.pathname+location.search);
+ if(me.teams)openTeams(code);
+ else alert('Этот аккаунт не участвует в тестировании команд.');
+ return code;
+}
+window.addEventListener('hashchange',handleTeamInvite);
+async function openTeams(code){
  const d=dlg('Команды');
  d.b.classList.add('teamsPanel');
  const head=el('div'), content=el('div'), status=el('div',{role:'status',className:'mut'});
@@ -1241,7 +1251,7 @@ async function openTeams(){
   d.b.inert=true;status.textContent='Обновляю…';
   try{
    state=await request('',op);
-   const id=op?.t==='create'?state.spaces.at(-1).id:pickSpace.value;
+   const id=op?.t==='create'?state.spaces.at(-1).id:op?.t==='joinLink'?op.space:pickSpace.value;
    pickSpace.replaceChildren(...state.spaces.map(w=>option(w.id,w.name+(!w.mine&&!w.accepted?' · приглашение':''))));
    if(state.spaces.some(w=>w.id===id))pickSpace.value=id;
    if(op?.t==='create')name.value='';
@@ -1264,8 +1274,22 @@ async function openTeams(){
   if(!w.mine&&!w.accepted){
    content.append(row(info(state.peer+' приглашает вас в команду «'+w.name+'»'),btn('Принять',()=>action('accept'),true),revoke));return
   }
-  content.append(w.invited?row(info(state.peer+(w.accepted?' · в команде':' · приглашение отправлено')),revoke):
-   row(info('В команде только вы'),btn('Пригласить · '+state.peer,()=>action('invite'),true)));
+  if(w.invited)content.append(row(info(state.peer+(w.accepted?' · в команде':' · приглашение отправлено')),revoke));
+  else if(w.link){
+   const url=location.origin+'/t#team-invite='+w.link.code;
+   const box=el('input',{readOnly:true,value:url,ariaLabel:'Ссылка-приглашение',onclick:()=>box.select()});
+   content.append(info('Одноразовая ссылка для '+state.peer+' до '+new Date(w.link.expires).toLocaleString('ru-RU')),
+    row(box,btn('Скопировать ссылку',async()=>{
+     try{await navigator.clipboard.writeText(url);status.textContent='Ссылка скопирована'}
+     catch{box.select();status.textContent='Скопируйте выделенную ссылку вручную'}
+    },true),btn('Отменить ссылку',()=>action('cancelLink'))));
+  }else{
+   const login=field('Логин преподавателя');
+   login.autocomplete='off';
+   const invite=()=>action('invite',{login:login.value.trim()});
+   login.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();invite()}};
+   content.append(row(login,btn('Пригласить по логину',invite,true),btn('Создать ссылку',()=>action('createLink'))));
+  }
   const source=select('Ученик или группа'), item=select('Папка или доска'), title=field('Название новой доски');
   source.append(option('','Ученик или группа…'),...students.map(s=>option(s.id,(s.type==='group'?'Группа · ':'')+s.name)));
   const tools=el('div');
@@ -1294,10 +1318,21 @@ async function openTeams(){
    if(!g.pages.length)cards.append(info('Здесь пока нет досок'));
    block.append(bar,cards);content.append(block)
   }
+  if(w.mine){
+   const remove=btn('Удалить команду',()=>{
+    if(confirm('Удалить команду «'+w.name+'»? Приглашения и совместный доступ будут отменены. Исходные доски и записи сохранятся.'))action('deleteTeam')
+   });
+   remove.style.color='var(--red,#dc4444)';content.prepend(row(remove))
+  }
  }
- await refresh();
+ if(!code)return refresh();
+ try{
+  const preview=await request('',{t:'previewLink',code});
+  content.append(el('p',{textContent:preview.from+' приглашает вас в команду «'+preview.name+'».'}),
+   row(btn('Принять приглашение',()=>refresh({t:'joinLink',space:preview.space,code}),true),btn('Закрыть',d.close)));
+ }catch(e){status.textContent=e.message;content.append(btn('Закрыть',d.close))}
 }
-$('teamOpen').onclick=openTeams;
+$('teamOpen').onclick=()=>openTeams();
 function dlg(title){const o=document.createElement('div');o.className='dlg';const b=document.createElement('div');
  const h=document.createElement('h2');h.textContent=title;b.appendChild(h);o.appendChild(b);
  o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});document.body.appendChild(o);return{o,b,close:()=>o.remove()}}
