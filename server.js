@@ -2819,24 +2819,37 @@ function teamPage(req,key,page) {
     if (!g || !teamMember(w,g.by)) continue;
     const resource = teamResource(g);
     const pg = resource?.pages.find(p => p.id === page);
-    if (pg) return {r:resource.r,pg,t};
+    if (pg) return {r:resource.r,pg,t,pupilName:resource.pupil.name};
   }
 }
 function teamState(me) {
   const peer = byId(me.id === 'owner' ? colleagueId : 'owner');
   return {peer:peer.name || peer.login, spaces:spaces.filter(w => w.owner === me.id || w.guest === me.id).map(w => {
     const mine = w.owner === me.id;
-    const grants = [];
+    const grants = [], shared = new Map();
     if (teamMember(w,me.id)) for (const g of w.grants) {
       const resource = teamResource(g);
       if (!resource) continue;
       const {pages,folder,pupil}=resource;
+      // Only relate resources already shared in this space. Room IDs stay private.
+      if (!shared.has(pupil.id)) shared.set(pupil.id,{pupil,keys:[]});
+      shared.get(pupil.id).keys.push(g.key);
       grants.push({key:g.key, removable:mine || g.by === me.id,
         label:(pupil.type === 'group' ? 'Группа · ' : '') + pupil.name,
         folder:folder?.name, partial:!!folder && pages.length<resource.r.s.pages.filter(p=>p.f===g.folder).length, pages:pages.map(p => ({id:p.id,title:p.title}))});
     }
+    const groups=[];
+    for (const {pupil,keys} of shared.values()) {
+      if (pupil.type!=='group') continue;
+      const children=[];
+      for (const id of new Set(pupil.members || [])) {
+        const child=shared.get(id);
+        if (child && child.pupil.owner===pupil.owner && child.pupil.type!=='group') children.push(child.keys);
+      }
+      groups.push({keys,children});
+    }
     const link=mine && w.link?.expires>Date.now() ? {code:w.link.code,expires:w.link.expires} : undefined;
-    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants,link};
+    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants,groups,link};
   })};
 }
 function teamSelection(w,sid) {
@@ -2966,7 +2979,7 @@ function teamBoard(req,res,key,page,action) {
     const timer=setInterval(()=>{if(stream.check())res.write('\n')},15000);
     (r.teamStreams ||= new Set()).add(stream);teamStreams.add(stream);
     res.on('close',close);
-    send({t:'init',call:[],nt:1,name:pg.title,s:{pages:[{...pg,f:undefined}],folders:[],
+    send({t:'init',call:[],nt:1,name:a.pupilName+' · '+(pg.title||'Доска'),s:{pages:[{...pg,f:undefined}],folders:[],
       strokes:{[page]:r.s.strokes[page]||{}},images:{[page]:r.s.images[page]||{}}}});
     return;
   }

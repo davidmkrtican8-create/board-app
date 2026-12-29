@@ -206,6 +206,13 @@ body.nosidebar #side{display:none}
 .teamsPanel .teamGroup{border-top:1px solid var(--line,#8885);padding-block:6px}
 .teamsPanel .teamCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .teamsPanel .teamCards a{border:1px solid #9777e977;background:#9173db16;border-radius:12px;padding:15px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.teamsPanel .teamTree{border:1px solid var(--line,#8885);border-radius:14px;padding:0 12px 12px;margin:14px 0}
+.teamsPanel .teamTree summary{cursor:pointer;padding:12px 0;font-weight:650;overflow-wrap:anywhere}
+.teamsPanel .teamTree .teamChild{margin-left:10px;padding-left:14px;border-left:2px solid #9777e977}
+.teamsPanel .teamChild a{color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.teamsPanel .teamChild .teamName{font-weight:650;flex:1}
+.teamsPanel .teamChild .teamTab{padding:6px 10px;border:1px solid #9777e977;border-radius:9px}
+.teamsPanel .teamChild a:hover{text-decoration:underline}
 .teamsPanel .teamCards a:hover{background:#9173db40}
 </style>
 <script defer src="/references.js"></script>
@@ -1368,15 +1375,36 @@ async function openTeams(code){
     selected.set(sid,x);show(x);
    }catch(e){status.textContent=e.message}
   };
-  content.append(info('Доски открываются в отдельных вкладках. Коллега увидит имя ученика или группы и только выбранные материалы.'));
-  for(const g of w.grants){
+  content.append(info('Стрелка раскрывает учеников группы. Видны только отдельно предоставленные доски. Нажмите на имя для перехода или ↗ для новой вкладки.'));
+  const grants=new Map(w.grants.map(g=>[g.key,g])),nested=new Set();
+  const url=(g,p)=>'/team/'+g.key+'/'+encodeURIComponent(p.id);
+  function grantBlock(g,inside=false){
    const block=el('section',{className:'teamGroup'}),cards=el('div',{className:'teamCards'});
-   const bar=row(el('strong',{textContent:g.label+(g.folder?' / '+g.folder+(g.partial?' · с исключениями':' · вся папка'):'')}));
+   const bar=row(el('strong',{textContent:(inside?'':g.label)+(g.folder?(inside?'':' / ')+g.folder+(g.partial?' · с исключениями':' · вся папка'):'')}));
    if(g.removable)bar.append(btn('Убрать из команды',()=>action('remove',{key:g.key})));
-   for(const p of g.pages)cards.append(el('a',{href:'/team/'+g.key+'/'+encodeURIComponent(p.id),target:'_blank',rel:'noopener',textContent:(p.title||'Доска')+' ↗'}));
+   if(bar.children.length>1||bar.textContent)block.append(bar);
+   for(const p of g.pages)cards.append(el('a',{href:url(g,p),target:'_blank',rel:'noopener',textContent:(p.title||'Доска')+' ↗'}));
    if(!g.pages.length)cards.append(info('Здесь пока нет досок'));
-   block.append(bar,cards);content.append(block)
+   block.append(cards);return block
   }
+  for(const {keys,children} of w.groups||[]){
+   const tree=el('section',{className:'teamTree'}),list=el('details');
+   const kids=children.filter(ids=>ids.some(k=>grants.get(k).pages.length));
+   list.append(el('summary',{textContent:grants.get(keys[0]).label+' · Ученики ('+kids.length+')'}));
+   if(!kids.length)list.append(info('Личные доски пока не предоставлены. Добавьте их отдельно через выбор ученика.'));
+   for(const ids of kids){
+    const g=grants.get(ids.find(k=>grants.get(k).pages.length)),href=url(g,g.pages[0]);
+    const child=el('div',{className:'teamChild'},row(
+     el('a',{href,className:'teamName',textContent:g.label,title:g.pages[0].title||'Доска'}),
+     el('a',{href,className:'teamTab',target:'_blank',rel:'noopener',title:'Открыть в новой вкладке',ariaLabel:g.label+' в новой вкладке',textContent:'↗'})));
+    for(const k of ids){nested.add(k);child.append(grantBlock(grants.get(k),true))}
+    list.append(child)
+   }
+   tree.append(list,el('strong',{textContent:'Общие доски'}));
+   for(const k of keys){nested.add(k);tree.append(grantBlock(grants.get(k),true))}
+   content.append(tree)
+  }
+  for(const g of w.grants)if(!nested.has(g.key))content.append(grantBlock(g));
   if(w.mine){
    const remove=btn('Удалить команду',()=>{
     if(confirm('Удалить команду «'+w.name+'»? Приглашения и совместный доступ будут отменены. Исходные доски и записи сохранятся.'))action('deleteTeam')

@@ -115,7 +115,12 @@ body.focus #main{padding:4px;gap:4px}
 body.boardLocked :is(.tg,#add,#addInfinite,#shp,#stkp,#ersp,#lzp,#edone,#ntp,#tbx){display:none!important}
 #vbadge{left:12px;bottom:12px}
 #addInfinite{white-space:nowrap}
-#zfit{right:26px;bottom:12px}
+#zfit{right:26px;bottom:56px}
+#boardScale{position:absolute;z-index:4;right:26px;bottom:12px;background:var(--panel);border:1px solid var(--bd);border-radius:12px;box-shadow:0 2px 9px #0002;display:flex;padding:2px;touch-action:manipulation}
+#boardScale button{background:transparent;border:0;border-radius:9px;min-width:32px;height:32px;padding:0 5px;font:500 20px system-ui}
+#boardScale button:hover{background:#9777e92b}
+#boardScale #scalePct{font:600 13px system-ui;font-variant-numeric:tabular-nums;min-width:54px}
+@media(pointer:coarse){#boardScale button{height:38px;min-width:38px}#zfit{bottom:62px}}
 /* ползунок справа: листать длинную доску вверх-вниз */
 #vsb{position:absolute;right:3px;top:8px;bottom:8px;width:16px;z-index:4;border-radius:8px;pointer-events:none;transition:background .15s} /* дорожка не ловит касания — случайный щелчок мимо ползунка не перекидывает доску */
 #vsb[hidden]{display:none}#vsb.on{background:rgba(127,127,127,.16)}
@@ -520,7 +525,7 @@ body.teamBoard :is(#callb,#hwt,#hwb,#cp,#cpb,#add,#addInfinite,#addf,#refob,#boa
   <button data-build="line" title="Соединить две поставленные точки">Отрезок</button>
   <button id="ssec" title="Сечение плоскостью через три точки на рёбрах">✂ Сечение</button>
   <button id="sreset" title="Вернуть исходный вид">↺ Вид</button>
- </div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><select id="callNr" aria-label="Шумоподавление моего микрофона" aria-describedby="nrstatus"></select><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать объекты без изменения размера (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
+ </div><button id="followb" hidden></button><div id="awayb"></div><canvas id="snowc" hidden></canvas><div id="callbox" hidden><div id="callhd"><span id="callst">Звонок</span><button id="callbig" title="Крупное видео / обычное (или двойной щелчок по видео)">⤢</button><button id="callmin" title="Свернуть/развернуть">–</button></div><div id="tiles"></div><div id="callctl"><select id="callNr" aria-label="Шумоподавление моего микрофона" aria-describedby="nrstatus"></select><button id="cmic" title="Микрофон: выключить / включить"></button><button id="ccam" title="Камера: включить / выключить"></button><button id="clay" title="Окошки в ряд или столбиком"></button><button id="cfix" title="Плохо слышно, помехи? Переподключить звук, не выходя из звонка">↻</button><button id="cdevices" title="Выбрать микрофон и динамики" aria-label="Устройства звука">⚙</button><button id="cend" title="Завершить звонок"></button></div><div class="crs se" data-c="se" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs sw" data-c="sw" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs ne" data-c="ne" title="Потяните, чтобы увеличить или уменьшить видео"></div><div class="crs nw" data-c="nw" title="Потяните, чтобы увеличить или уменьшить видео"></div></div><canvas id="cv"></canvas><canvas id="ovl"></canvas><button id="newt" hidden>↓ Новая задача</button><button id="erot" hidden title="Повернуть картинку на 90° по часовой стрелке">↻ Повернуть</button><button id="ecrop" class="eb2" hidden title="Обрезать картинку (или двойной щелчок по ней)">✂ Обрезать</button><button id="ernd" class="eb2" hidden title="Скруглить углы картинки">◠ Скруглить</button><div id="rndp" hidden><button data-r="0">▢ Без скругления</button><button data-r=".05">◜ Чуть</button><button data-r=".12">◜ Средне</button><button data-r=".25">◜ Сильно</button><button data-r="o">◯ Круг / овал</button></div><button id="ecopy" hidden title="Скопировать объекты без изменения размера (⌘C / Ctrl+C)">⧉ Копировать</button><button id="edel" hidden title="Удалить выделенное (клавиша Delete)">🗑 Удалить</button><button id="cardEdit" hidden>Цвет</button><button id="edone" hidden title="Закончить правку (или Enter)">✓ Готово</button><button id="vbadge" hidden>👁 Просмотр: нажмите, чтобы рисовать</button><div id="boardScale" role="group" aria-label="Масштаб доски"><button id="scaleDown" aria-label="Уменьшить доску">−</button><button id="scalePct" title="Сбросить масштаб доски до 100%">100%</button><button id="scaleUp" aria-label="Увеличить доску">+</button></div><button id="zfit" hidden>↺ Вернуть масштаб</button><div id="zhint" hidden>Страница приближена в браузере. Вернуть: Ctrl+0 (на Mac ⌘0)</div></div>
  <div id="save-status" hidden><span id="save-message" role="status"></span><button id="save-dismiss" type="button" hidden>Понятно</button></div>
 </div>
 <script src="/lesson-ui.js"></script>
@@ -821,7 +826,7 @@ const MIN_ZOOM=.1,MAX_ZOOM=8;
 const limitScale=s=>Math.max(fitS()*MIN_ZOOM,Math.min(fitS()*MAX_ZOOM,s));
 const defView=()=>({x:-PM,y:-PM,s:fitS()});
 const placeKey='board-place:'+(isTeacher?'teacher':'student/'+ME)+':'+room;
-const lastPlace=(()=>{try{const p=JSON.parse(localStorage.getItem(placeKey));if(p&&typeof p.pages==='object'&&p.pages&&!Array.isArray(p.pages))return p}catch(e){}
+const lastPlace=(()=>{try{const p=JSON.parse(sessionStorage.getItem(placeKey)||localStorage.getItem(placeKey));if(p&&typeof p.pages==='object'&&p.pages&&!Array.isArray(p.pages))return p}catch(e){}
  return {page:null,pages:{}}})();
 let placeTimer=0,placeDirty=false;
 function savedView(id){
@@ -837,7 +842,7 @@ function trackPlace(){
 }
 function savePlace(){
  clearTimeout(placeTimer);placeTimer=0;if(!placeDirty)return;
- try{localStorage.setItem(placeKey,JSON.stringify(lastPlace));placeDirty=false}catch(e){}
+ try{const snapshot=JSON.stringify(lastPlace);sessionStorage.setItem(placeKey,snapshot);localStorage.setItem(placeKey,snapshot);placeDirty=false}catch(e){}
 }
 function flushPlace(){
  if(page&&wrap.clientWidth){clampView();trackPlace()}
@@ -1563,8 +1568,12 @@ function syncVsb(){const b=$('vsb');if(!b)return;const vh=ch/view.s,tot=totH+2*P
  const up=()=>{drag=null;b.classList.remove('on')};t.addEventListener('pointerup',up);t.addEventListener('pointercancel',up);
  t.addEventListener('wheel',e=>{e.preventDefault();setY(view.y+e.deltaY*(e.deltaMode===1?16:1)/view.s)},{passive:false});
 })();
+function updateBoardScale(){
+ const label=Math.round(view.s/fitS()*100)+'%';
+ if($('scalePct').textContent!==label)$('scalePct').textContent=label
+}
 function clampView(){
- view.s=limitScale(view.s);
+ view.s=limitScale(view.s);updateBoardScale();
  if(isInfinite()){
   // Ограничиваем только некорректные координаты, при которых шаг сетки теряется.
   if(!Number.isFinite(view.x+view.y)||Math.max(Math.abs(view.x),Math.abs(view.y))>1e14)Object.assign(view,defView());
@@ -7579,6 +7588,9 @@ $('ernd').onclick=e=>{e.stopPropagation();const p=$('rndp'),b=$('ernd');p.hidden
 $('rndp').onclick=e=>{const q=e.target.closest('button');if(q)rndApply(q.dataset.r)};$('rndp').onpointerdown=e=>e.stopPropagation();
 $('edel').onclick=()=>{delSel()};
 $('ecopy').onclick=()=>{copySel()};
+$('scaleDown').onclick=$('zo').onclick;
+$('scaleUp').onclick=$('zi').onclick;
+$('scalePct').onclick=$('zstandard').onclick;
 $('zfit').onclick=()=>{fit()};
 if(window.visualViewport)window.visualViewport.addEventListener('resize',chkZoom);
 $('newt').onclick=()=>{if(!jump)return;view.y=jump.y-40;$('newt').hidden=true;jump=null;redraw()};
