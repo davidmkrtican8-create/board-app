@@ -112,7 +112,7 @@ window.lessonSpeed=v=>{
  select.onchange=()=>{v.preservesPitch=true;v.webkitPreservesPitch=true;v.playbackRate=Number(select.value)};
  label.append(select);v.after(label)
 };
-window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCallIce,motionNodes})=>{
+window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,boardRatio,routeSound,warn,loadCallIce,motionNodes})=>{
  const el=(tag,text,parent)=>{const a=document.createElement(tag);if(text)a.textContent=text;parent?.append(a);return a};
  const style=el('style',null,document.head);
  style.textContent=`
@@ -123,6 +123,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  .lesson-panel button:disabled{opacity:.55}
  .lesson-panel .stop,#lessonBar button.stop{background:#a51e39!important;color:white!important}
  #lessonBar{display:contents}
+ #lessonBar #lessonSound[aria-pressed=true]{background:var(--ac)!important;color:white}
  #lessonBar svg{pointer-events:none}
  #lessonBar button:first-child.stop{background:var(--ac)!important}
  #lessonNotice{position:fixed;z-index:10200;left:50%;bottom:14px;transform:translateX(-50%);max-width:min(420px,90vw);width:max-content}
@@ -141,7 +142,26 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  #lessonLibrary::backdrop{background:#140e2a66}`;
  const bar=el('span',null);bar.className='keep';document.getElementById('micb').before(bar);bar.id='lessonBar';bar.hidden=true;
  const share=el('button','Экран',bar),record=el('button','Запись',bar);
- share.className=record.className='keep tb ib';
+ const sound=el('button',null,bar);
+ sound.id='lessonSound';sound.hidden=true;
+ sound.title='Транслировать звук компьютера';sound.setAttribute('aria-label',sound.title);
+ share.className=record.className=sound.className='keep tb ib';
+ let displayAudio=null;
+ function syncSound(){
+  sound.hidden=!screen;
+  const on=!!displayAudio?.enabled;
+  if(sound.getAttribute('aria-pressed')===String(on))return;
+  sound.setAttribute('aria-pressed',String(on));
+  sound.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="'+(on?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m0-6-6 6')+'"/></svg>';
+ }
+ const noSound='Нет звука от выбранного источника. Начните показ заново в Chrome или Edge, выберите отдельную вкладку и отметьте «Передавать звук вкладки».';
+ sound.onclick=()=>{
+  if(!screen)return;
+  if(!displayAudio||displayAudio.readyState!=='live')return warn(noSound);
+  if(!displayAudio.enabled&&(screen.muted||displayAudio.muted))return warn('Источник приостановлен. Возобновите показ и включите звук снова.');
+  displayAudio.enabled=!displayAudio.enabled;
+  syncSound()
+ };
  function action(button,title,active,icon){
   button.title=title;button.setAttribute('aria-label',title);button.setAttribute('aria-pressed',String(active));button.classList.toggle('stop',active);
   const glyph=!active?icon:button===share?
@@ -256,6 +276,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   if(!track)return;
   if(track.readyState==='ended')return interrupted();
   if(track.muted){
+   if(displayAudio)displayAudio.enabled=false;
    ui();
    promptResume('Показ приостановлен · выбрать экран',()=>{stopShare();share.click()});
    return
@@ -308,17 +329,21 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
  function ui(){
   if(pilot||health)reportHealth();
   bar.hidden=!host||!call.on;if(isTeacher&&window.frameElement){window.frameElement.dataset.libraryRoom=host?room:'';parent.postMessage({t:'lesson-library'},location.origin)}
+  syncSound();
   action(share,screen?.muted?'Завершить приостановленный показ':screen?'Остановить показ':'Показать экран',!!screen&&!screen.muted,'<rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 15V7m-4 4 4-4 4 4"/>');
   action(record,session?'Остановить запись':job||asking?'Отменить запрос':'Записать урок',!!(session||job||asking),'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" stroke="none" fill="#ed4054"/>');
  }
  function closeLink(id){
   const p=links.get(id);if(!p)return;
   if(p.wake!=null)preview?.cancelVideoFrameCallback?.(p.wake);
+  p.unlock?.remove();
+  if(p.player){p.player.pause();p.player.srcObject=null;p.player.remove()}
   links.delete(id);p.filtered?.stop();if(p.videoTrack!==screen)p.videoTrack?.stop();p.pc.close();clearTimeout(p.timer)
  }
  function clearScreen(){
   clearTimeout(watchTimer);clearTimeout(disconnectTimer);disconnectTimer=null;resumeButton.hidden=true;
   watching=false;for(const id of links.keys())closeLink(id);
+  if(displayAudio){displayAudio.enabled=false;displayAudio.stop();displayAudio=null}
   screen?.stop();screen=null;if(preview)preview.srcObject=null;preview=null;
   video.srcObject=null;view.hidden=true;resize();ui()
  }
@@ -335,22 +360,35 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   if(screen)return stopShare();
   if(!supported())return warn('Этот браузер не поддерживает показ экрана. Просмотр доступен. Для показа откройте доску на компьютере.');
   share.disabled=true;
-  let track;
+  let track,ms;
   try{
    // В группе один захват кодируется заново для каждого зрителя.
    const group=call.peers.size>1;
-   const ms=await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:group?1920:2560},height:{ideal:group?1080:1440},frameRate:{ideal:60,max:60}},audio:false,selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
+   ms=await navigator.mediaDevices.getDisplayMedia({
+    video:{width:{ideal:group?1920:2560},height:{ideal:group?1080:1440},frameRate:{ideal:60,max:60}},
+    audio:{restrictOwnAudio:true,suppressLocalAudioPlayback:false},
+    systemAudio:navigator.mediaDevices.getSupportedConstraints?.().restrictOwnAudio?'include':'exclude',
+    windowAudio:'window',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'
+   });
    track=ms.getVideoTracks()[0];
-   if(!call.on||!host||window.frameElement?.id!=='fr'){track.stop();return}
+   const input=ms.getAudioTracks()[0];
+   // Не возвращаем участникам общий микс динамиков с их собственными голосами.
+   if(input&&(track.getSettings().displaySurface==='browser'||input.getSettings().restrictOwnAudio===true)){
+    input.enabled=false;displayAudio=input;
+    input.onended=()=>{if(displayAudio===input){displayAudio=null;syncSound();warn(noSound)}};
+    input.onmute=()=>{if(displayAudio===input&&input.enabled){input.enabled=false;syncSound();warn('Источник перестал передавать звук. Проверьте показ и включите звук снова.')}};
+   }else input?.stop();
+   if(!call.on||!host||window.frameElement?.id!=='fr'){ms.getTracks().forEach(t=>t.stop());displayAudio=null;return}
    if(track.getCaptureHandle?.()?.handle==='uchi-private')throw Error('Выберите отдельное окно с материалом, без кабинета.');
-   if((job||asking)&&!safeSource(track)){track.stop();return}
-   track.contentHint='detail';screen=track;preview=el('video');preview.muted=preview.playsInline=true;preview.srcObject=ms;
+   if((job||asking)&&!safeSource(track)){ms.getTracks().forEach(t=>t.stop());displayAudio=null;return}
+   track.contentHint='detail';screen=track;preview=el('video');preview.muted=preview.playsInline=true;preview.srcObject=new MediaStream([track]);
+   track.oncapturehandlechange=()=>{if(screen===track&&track.getCaptureHandle?.()?.handle==='uchi-private')stopShare()};
    track.onended=()=>{if(screen===track)interrupted()};
    track.onmute=track.onunmute=()=>{if(screen===track)checkSource()};
    checkSource();
    if(!call.on||track.readyState==='ended'||screen!==track)throw Error('Показ завершён');
-   await post('share');ui()
-  }catch(e){track?.stop();clearScreen();if(e.name!=='NotAllowedError'&&e.name!=='AbortError')warn(e.message)}
+   await post('share');ui();if(screen===track&&!displayAudio)warn(noSound)
+  }catch(e){ms?.getTracks().forEach(t=>t.stop());clearScreen();if(e.name!=='NotAllowedError'&&e.name!=='AbortError')warn(e.message)}
   finally{share.disabled=false}
  };
  function peer(id,round,ice){
@@ -385,6 +423,11 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   try{
   const tr=p.pc.addTransceiver(p.videoTrack,{direction:'sendonly',sendEncodings:[{maxBitrate:Math.min(8000000,Math.floor(12000000/links.size)),maxFramerate:30,priority:'very-low'}]});
   p.sender=tr.sender;
+  // Один общий трек без клонирования. enabled переключает всех зрителей без пересогласования.
+  if(displayAudio?.readyState==='live'){
+   try{p.pc.addTransceiver(displayAudio,{direction:'sendonly',sendEncodings:[{maxBitrate:64000}]})}
+   catch{warn('Не удалось передать звук показа одному из зрителей. Видео и микрофон продолжают работать.')}
+  }
   await p.pc.setLocalDescription(await p.pc.createOffer());
   await p.signal('offer',p.pc.localDescription)
   }catch(e){if(links.get(id)===p)closeLink(id);throw e}
@@ -395,13 +438,28 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   let p=links.get(id);
   if(kind==='offer'&&!host){
    p=peer(id,round,call.ice||await loadCallIce());
-   p.pc.ontrack=e=>{if(e.track.kind==='video'&&watching){
-    if(links.get(id)!==p)return;
+   p.pc.ontrack=e=>{
+    if(!watching||links.get(id)!==p)return;
+    if(e.track.kind==='audio'){
+     const a=p.player??=el('audio',null,view);
+     a.hidden=true;a.srcObject=new MediaStream([e.track]);
+     Promise.resolve(routeSound?.(a)).catch(()=>{}).then(()=>{
+      if(links.get(id)!==p)return;
+      a.play().catch(()=>{
+       if(links.get(id)!==p||p.unlock)return;
+       const button=p.unlock=el('button','Включить звук показа',view);
+       button.onclick=()=>a.play().then(()=>{button.remove();p.unlock=null})
+        .catch(()=>warn('Разрешите воспроизведение звука в браузере.'));
+      })
+     });
+     return
+    }
+    if(e.track.kind!=='video')return;
     if(view.hidden)resize();video.srcObject=new MediaStream([e.track]);view.hidden=false;layout();
     e.track.onended=e.track.onunmute=()=>{if(links.get(id)===p)recoverView()};
     e.track.onmute=()=>{if(links.get(id)===p&&!document.hidden)promptResume('Показ приостановлен · проверить связь',recoverView)};
     recoverView()
-   }};
+   };
    await p.pc.setRemoteDescription(data);await p.pc.setLocalDescription(await p.pc.createAnswer());await p.signal('answer',p.pc.localDescription)
   }else if(kind==='ice'){
    if(!p||p.round!==round||!p.pc.remoteDescription){
@@ -464,6 +522,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
   try{
    let rtt=0,loss=0,capacity=Infinity,cpu=false,limited=false,pathRtt=null,encoded;
    for(const v of (await p.pc.getStats()).values()){
+    if((v.kind||v.mediaType)==='audio')continue;
     if(v.type==='remote-inbound-rtp'&&v.timestamp!==p.lastReport){p.lastReport=v.timestamp;loss=Math.max(loss,v.fractionLost||0);rtt=Math.max(rtt,v.roundTripTime||0)}
     if(v.type==='outbound-rtp'){
      encoded=v.framesPerSecond;
@@ -641,6 +700,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    const wanted=new Map();
    const local=call.stream?.getAudioTracks()[0];
    if(local&&call.mic)wanted.set(me,local);
+   if(displayAudio?.enabled&&displayAudio.readyState==='live'&&!screen?.muted)wanted.set('display',displayAudio);
    for(const [peer,p] of call.peers){
     if(!allowed.includes(peer))continue; // Never mix an unconsented source, including a late invitation.
     const route=outputRoute(peer);
@@ -759,11 +819,20 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
     if(!pilot)audio();
     const show=screen?.readyState==='live'&&!screen.muted&&preview?.readyState>=2;
     if(show&&screen.getCaptureHandle?.()?.handle==='uchi-private'){stopShare();return}
-    const width=show?840:1920;
+    const face=call.cam&&document.querySelector('#tile-me video');
+    const vt=face&&face.srcObject?.getVideoTracks()[0];
+    const visible=!!(vt?.enabled&&!vt.muted&&vt.readyState==='live'&&face.readyState>=2&&face.videoWidth&&face.videoHeight);
+    // Сначала используем свободное поле. Если его нет, оставляем узкую полосу для камеры.
+    const margin=visible&&!show?Math.max(0,(1920-1080*(boardRatio?.()||16/9))/2):0;
+    const inset=visible&&!show?Math.min(200,2*Math.max(0,200-margin)):0;
+    const width=show?840:1920-Math.ceil(inset);
+    const changed=frame.face!==visible;
+    const faceFrames=visible?face.getVideoPlaybackQuality?.().totalVideoFrames:null;
+    const fresh=visible&&(faceFrames==null||faceFrames===0||faceFrames!==frame.faceFrames);
     const redraw=dirty||camera.width!==width||motionNodes.size;
     const count=show?preview.getVideoPlaybackQuality?.().totalVideoFrames:0;
-    if(!redraw&&count!=null&&count===frame.count&&now-frame.last<500)return;
-    if(pilot&&!redraw&&show&&count!=null){
+    if(!changed&&!fresh&&!redraw&&count!=null&&count===frame.count&&now-frame.last<500)return;
+    if(pilot&&!changed&&!fresh&&!redraw&&show&&count!=null){
      // Use source frame counters, avoiding GPU pixel readback or a second capture.
      if(count!==frame.seen){
       const dt=now-frame.changed;
@@ -772,13 +841,25 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
      }
      if(!frame.moving&&now-frame.last<95)return
     }
-    frame.last=now;frame.count=count;
+    frame.last=now;frame.count=count;frame.face=visible;frame.faceFrames=faceFrames;
     if(redraw)dirty=lessonFrame(ink,camera,width,1080);
     if(!pilot||redraw||!show)g.drawImage(board,0,0,width,1080,0,0,width,1080);
     if(show){
-     const w=preview.videoWidth,h=preview.videoHeight,k=Math.min(1080/w,1080/h);
+     const w=preview.videoWidth,h=preview.videoHeight;
+     const area=visible?936:1080;
+     const k=Math.min(1080/w,area/h);
      g.fillStyle='#15121f';g.fillRect(width,0,1080,1080);g.imageSmoothingQuality='high';
-     g.drawImage(preview,width+(1080-w*k)/2,(1080-h*k)/2,w*k,h*k)
+     g.drawImage(preview,width+(1080-w*k)/2,Math.min((1080-h*k)/2,area-h*k),w*k,h*k)
+    }else if(inset){
+     g.fillStyle='#15121f';g.fillRect(width,0,1920-width,1080)
+    }
+    if(visible){
+     const scale=Math.min(176/face.videoWidth,120/face.videoHeight);
+     const w=face.videoWidth*scale,h=face.videoHeight*scale,x=1904-w,y=1064-h;
+     g.save();g.beginPath();
+     if(g.roundRect)g.roundRect(x,y,w,h,12);else g.rect(x,y,w,h);
+     g.clip();g.drawImage(face,x,y,w,h);
+     g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.75)';g.stroke();g.restore()
     }
    }catch{fail()}
   }
@@ -873,7 +954,7 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,warn,loadCal
    }else if(x.type==='ask'){
     if(job===x.job&&!notice.hidden)return;
     job=x.job;
-    consent('Разрешить запись доски, голосов и демонстрируемого материала? До 7 дней. Просмотр доступен участникам занятия, включая отсутствующих.',[
+    consent('Разрешить запись доски, голосов, камеры преподавателя и демонстрации со звуком? До 7 дней. Просмотр доступен участникам занятия, включая отсутствующих.',[
      ['Согласен',async()=>{try{await post('yes',{job:x.job})}catch{if(job===x.job&&!restoring)warn('Не удалось передать согласие. Повторите попытку.')}}],
      ['Отказаться',()=>abort()]])
    }else if(x.type==='record'){

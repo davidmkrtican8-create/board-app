@@ -2308,7 +2308,7 @@ function connectES(){
  const quick=initDone||fullInit||outQ.length?'':'&quick=1&sheet='+encodeURIComponent(desired)+(firstCopy?.id===desired?'&known='+firstCopy.stamp:'');
  es=new EventSource('/api/'+room+'/events?c='+me+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
  es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,lessonFrame,
-  loadCallIce,motionNodes,warn:t=>note(t,'',5500,'lesson')});
+  loadCallIce,motionNodes,boardRatio:()=>cw/ch,routeSound:a=>setCallSink(a,S.speaker),warn:t=>note(t,'',5500,'lesson')});
 lesson?.event(JSON.parse(e.data))});
  es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
@@ -4460,7 +4460,7 @@ function callSpeakerTarget(context){
 async function selectCallSpeaker(id){
  const old=S.speaker;S.speaker=id;
  const contexts=[call.ac,AU.ctx].filter(Boolean);
- const targets=[...document.querySelectorAll('#tiles audio')];
+ const targets=[...document.querySelectorAll('#tiles audio,#lessonView audio')];
  for(const context of contexts){
   callSpeakerTarget(context);
   targets.push(callOutputs.get(context)?.player||context);
