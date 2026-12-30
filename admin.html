@@ -225,15 +225,9 @@ body.nosidebar #side{display:none}
 #teamNav .quickAdd{display:block;width:100%;margin:5px 0;color:var(--ac);padding:7px;font-size:13px}
 #teamNav .quickBox{display:grid;gap:7px;background:#9173db10;padding:8px;border-radius:10px}
 #teamNav .quickBox>*{width:100%;min-width:0;box-sizing:border-box;font-size:13px}
-#teamNav .quickBox label{display:flex;gap:5px;align-items:center;padding:5px 0}
-#teamNav .quickBox input[type=checkbox]{width:16px;height:16px;flex-shrink:0;accent-color:var(--ac)}
-#teamNav .quickBox .choices{max-height:210px;overflow:auto}
 #teamNav .quickBox small{color:var(--mut)}
 #teamNav .rosterPick{width:100%;margin:6px 0;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:inherit;font:inherit;font-size:13px}
-#teamNav .rosterNote{display:block;color:var(--mut);padding:5px 7px;font-size:12px}
-#teamNav .teamLink input{width:17px;height:17px;flex:none;accent-color:var(--ac);cursor:pointer}
 #teamNav .teamLink a:first-of-type{flex:1;overflow-wrap:anywhere}
-#teamNav .teamLink:has(input:not(:checked)) a{color:var(--mut)}
 #teamPop{padding:5px 10px;font-size:19px;color:var(--ac);text-decoration:none}
 #teamStage:not([hidden]){display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
 #teamStage>header{padding:7px 10px;gap:10px;border-bottom:1px solid var(--bd)}
@@ -249,12 +243,6 @@ body.nosidebar #side{display:none}
 .teamsPanel .teamFold{border-top:1px solid var(--bd);margin-top:5px}
 .teamsPanel .teamFold>summary{cursor:pointer;padding:12px 4px;font-weight:600;overflow-wrap:anywhere}
 .teamsPanel .teamFold[open]>summary{color:var(--ac)}
-.teamsPanel .teamRoster{padding:10px 12px;background:#9173db0e;border-radius:12px}
-.teamsPanel .teamRoster small{float:right;color:var(--mut)}
-.teamsPanel .memberBoards{max-height:clamp(125px,20vh,220px);overflow:auto}
-.teamsPanel .memberBoards label{display:flex;align-items:center;gap:8px;padding:7px;cursor:pointer;overflow-wrap:anywhere}
-.teamsPanel .memberBoards input{width:18px;height:18px;flex:none;accent-color:var(--ac)}
-.teamsPanel .shareFooter{position:sticky;bottom:-18px;margin:0;padding-bottom:12px;background:var(--panel);padding:6px;z-index:2;border-top:1px solid var(--bd)}
 .teamsPanel .teamRow[hidden]{display:none}
 .teamsPanel .teamGroup{border-top:1px solid var(--line,#8885);padding-block:6px}
 .teamsPanel .teamCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
@@ -1291,7 +1279,7 @@ function handleTeamInvite(){
  return code;
 }
 window.addEventListener('hashchange',handleTeamInvite);
-async function openTeams(code,spaceId,groupId){
+async function openTeams(code,spaceId){
  const d=dlg('Команды');
  d.b.classList.add('teamsPanel');
  const head=el('div'), content=el('div'), status=el('div',{role:'status',className:'mut'});
@@ -1320,7 +1308,6 @@ async function openTeams(code,spaceId,groupId){
    if(op?.t==='create')name.value='';
    createBox.hidden=!!state.spaces.length;create.hidden=!state.spaces.length;
    pickSpace.hidden=!state.spaces.length;status.textContent='';draw();
-   if(op?.t==='selection'){status.textContent='Доступ сохранён';d.b.scrollTop=0}
   }catch(e){status.textContent=e.message}finally{d.b.inert=false;head.hidden=false}
  }
  const createBox=row(name,btn('Создать команду',()=>refresh({t:'create',name:name.value}),true));
@@ -1397,120 +1384,12 @@ async function openTeams(code,spaceId,groupId){
     }catch(e){status.textContent=e.message;add.value=''}finally{d.b.inert=false}
    };
    content.append(row(add));
-   if(groupId){add.value=groupId;groupId=null;queueMicrotask(()=>{if(add.isConnected)add.onchange()})}
   }
-  const source=select(w.mine?'Доступ к папкам и доскам':'Ученик или группа'), title=field('Название новой доски');
-  source.append(option('','Ученик или группа…'),...students.slice().sort((a,b)=>Number(b.type==='group')-Number(a.type==='group')).map(s=>option(s.id,(s.type==='group'?'Группа · ':'')+s.name)));
-  const tools=el('div'),choices=el('div'),summary=info('');
-  const selected=new Map();
-  const apply=btn('Предоставить доступ',()=>{
-   const changes=[...selected.values()].filter(x=>x.dirty).map(x=>({
-    sid:x.sid,group:x.group,revision:x.revision,pages:x.pages.filter(p=>p.checked).map(p=>p.id),
-    folders:x.folders.filter(f=>f.checked).map(f=>f.id)
-   }));
-   if(changes.length)action('selection',{changes});
-  },true);
-  function update(){
-   let added=0,removed=0;
-   for(const x of selected.values()){
-    const items=[...x.pages,...x.folders];
-    x.dirty=items.some(p=>p.checked!==p.was);
-    added+=items.filter(p=>p.checked&&!p.was).length;
-    removed+=items.filter(p=>!p.checked&&p.was).length
-   }
-   apply.disabled=!added&&!removed;
-   apply.textContent='Сохранить доступ';
-   summary.textContent=[added?'Открыть: '+added:'',removed?'Закрыть: '+removed:''].filter(Boolean).join(' · ');
-   footer.hidden=apply.disabled
+  if(!w.mine){
+   const source=select('Ученик или группа'),title=field('Название новой доски');
+   source.append(option('','Ученик или группа…'),...students.map(s=>option(s.id,s.name)));
+   content.append(row(source,title,btn('Создать общую доску',()=>action('new',{sid:source.value,name:title.value}),true)))
   }
-  async function fetchSelection(id,label,group){
-   if(selected.has(id))return selected.get(id);
-   const item=await request('?space='+w.id+'&source='+encodeURIComponent(id));
-   if(selected.has(id))return selected.get(id);
-   Object.assign(item,{sid:id,name:label,group});
-   for(const p of [...item.pages,...item.folders])p.was=p.checked;
-   selected.set(id,item);return item
-  }
-  function roster(x){
-   const root=el('div',{className:'teamRoster'},el('strong',{textContent:'Ученики группы ('+x.roster.length+')'}));
-   for(const pupil of x.roster){
-    const d=fold(pupil.name),counter=el('small');
-    d.firstChild.append(counter);root.append(d);
-    let loaded=false;
-    d.ontoggle=async()=>{
-     if(!d.open||loaded)return;
-     loaded=true;counter.textContent='Загрузка…';
-     try{
-      const data=await fetchSelection(pupil.id,pupil.name,x.sid);
-      if(!d.isConnected)return;
-      const list=el('div',{className:'memberBoards'});
-      function count(){counter.textContent=data.pages.filter(p=>p.checked).length+' / '+data.pages.length;update()}
-      for(const page of data.pages){
-       const folder=data.folders.find(f=>f.id===page.f);
-       const input=el('input',{type:'checkbox',checked:page.checked,onchange:()=>{page.checked=input.checked;count()}});
-       list.append(el('label',{},input,(folder?folder.name+' / ':'')+(page.title||'Доска')))
-      }
-      if(!data.pages.length)list.textContent='Нет досок';
-      d.append(list);count()
-     }catch{loaded=false;counter.textContent='Откройте снова для повтора'}
-    }
-   }
-   return root
-  }
-  function show(x){
-   choices.replaceChildren();
-   const list=el('div',{style:'max-height:30vh;overflow:auto;display:grid;gap:7px;padding:4px'});
-   const controls=[];
-   function sync(){
-    for(const {item,input,children} of controls){
-     input.checked=item.checked;
-     input.indeterminate=!!children && item.checked && children.some(p=>!p.checked);
-    }
-    update();
-   }
-   function check(item,label,children){
-    const input=el('input',{type:'checkbox',style:'width:18px;height:18px;flex:none;margin:0'});
-    input.onchange=()=>{
-     item.checked=input.checked;
-     if(children)for(const p of children)p.checked=input.checked;
-     sync();
-    };
-    controls.push({item,input,children});
-    list.append(el('label',{style:'display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;cursor:pointer;'+
-     (children?'font-weight:600':item.f?'padding-left:25px':'')},input,label));
-   }
-   const all=value=>{for(const p of [...x.pages,...x.folders])p.checked=value;sync()};
-   const pageBox=fold(x.roster?'Общие доски':'Доски ученика',row(btn('Выбрать всё',()=>all(true)),btn('Снять всё',()=>all(false))),
-    info('Галочка у папки открывает и будущие доски в ней.'),list);
-   pageBox.open=!x.roster;
-   choices.append(pageBox);
-   if(x.roster)choices.append(roster(x));
-   for(const f of x.folders){
-    const children=x.pages.filter(p=>p.f===f.id);
-    check(f,'Папка · '+f.name,children);
-    for(const p of children)check(p,p.title||'Доска');
-   }
-   for(const p of x.pages)if(!x.folders.some(f=>f.id===p.f))check(p,p.title||'Доска');
-   sync();
-  }
-  const footer=row(summary,apply);footer.classList.add('shareFooter');
-  if(w.mine)extra.append(fold('Доступ к папкам и доскам',row(source),choices,footer,tools));
-  else content.append(row(source),tools);
-  update();
-  source.onchange=async()=>{
-   const sid=source.value;tools.replaceChildren();choices.replaceChildren();if(!sid)return;
-   tools.append(fold('Новая доска',row(title,btn('Создать общую доску',()=>{
-    if(!apply.disabled&&!confirm('Создать доску и сбросить неприменённый выбор?'))return;
-    action('new',{sid,name:title.value});
-   },true))));
-   if(!w.mine)return;
-   if(selected.has(sid))return show(selected.get(sid));
-   try{
-    const x=await fetchSelection(sid,source.selectedOptions[0].textContent);
-    if(v===version&&sid===source.value)show(x);
-   }catch(e){status.textContent=e.message}
-  };
-
   const shared=fold('Открытые доски ('+w.grants.reduce((n,g)=>n+g.pages.length,0)+')');
   shared.open=!w.mine;
   if(w.grants.length)extra.append(shared);
@@ -1530,7 +1409,7 @@ async function openTeams(code,spaceId,groupId){
    const tree=el('section',{className:'teamTree'}),list=el('details');
    const kids=children.filter(ids=>ids.some(k=>grants.get(k).pages.length));
    list.append(el('summary',{textContent:grants.get(keys[0]).label+' · Ученики ('+kids.length+')'}));
-   if(!kids.length)list.append(info('Личные доски пока не предоставлены. Добавьте их отдельно через выбор ученика.'));
+   if(!kids.length)list.append(info('В группе пока нет доступных личных досок.'));
    for(const ids of kids){
     const g=grants.get(ids.find(k=>grants.get(k).pages.length)),href=url(g,g.pages[0]);
     const child=el('div',{className:'teamChild'},row(
@@ -1615,29 +1494,6 @@ function teamQuickAdd(parent,w,common,sid){
    }});
    name.style.width='100%';name.style.boxSizing='border-box';
    fields.append(el('small',{textContent:common?'Доступна команде и участникам выбранной группы.':'Доступна команде и этому ученику.'}));
-   if(w.mine&&common&&!sid)fields.append(el('button',{className:'quickAdd',textContent:'Выбрать доски учеников',onclick:()=>openTeams(null,w.id,id)}));
-   if(w.mine&&!sid){
-    const list=el('div',{className:'choices',textContent:'Загрузка…'});
-    fields.append(list);
-    try{
-     const r=await api('/api/admin/team?space='+w.id+'&source='+encodeURIComponent(id));
-     if(!r.ok)throw Error();
-     const x=await r.json();if(!list.isConnected)return;
-     const add=el('button',{className:'quickAdd',textContent:'Добавить выбранные',disabled:true});
-     list.replaceChildren();
-     const selected=new Set();
-     for(const p of x.pages){
-      if(p.checked)continue;
-      const cb=el('input',{type:'checkbox',onchange:()=>{if(cb.checked)selected.add(p.id);else selected.delete(p.id);add.disabled=!selected.size}});
-      const folder=x.folders.find(f=>f.id===p.f);
-      list.append(el('label',{},cb,(folder?folder.name+' / ':'')+(p.title||'Доска')))
-     }
-     if(list.childElementCount){
-      add.onclick=()=>save({t:'selection',changes:[{sid:id,revision:x.revision,pages:x.pages.filter(p=>p.checked||selected.has(p.id)).map(p=>p.id),folders:x.folders.filter(f=>f.checked).map(f=>f.id)}]});
-      fields.append(add)
-     }
-    }catch{list.textContent='Не удалось загрузить доски.'}
-   }
    fields.append(name,create)
   };
   if(sid||choices.length===1){chooser.value=choices[0].id;chooser.onchange()}else chooser.focus()
@@ -1659,24 +1515,8 @@ function renderTeamNav(state,expandKey){
   const tree=branch(nav,w.id,w.name,state.spaces.length===1),seen=new Set(),map=new Map(w.grants.map(g=>[g.key,g]));
   tree.addEventListener('click',()=>{nav.dataset.current=w.id});
   const sidebar=w.sidebar||[];
-  const pending=new Map(),saveAccess=el('button',{className:'quickAdd pri',textContent:'Сохранить доступ'});
-  const notice=el('small',{className:'rosterNote',role:'status'});
-  const bar=el('div',{hidden:true,style:'position:sticky;bottom:0;background:var(--bg);padding:4px'},notice,saveAccess);
-  saveAccess.onclick=async()=>{
-   if(!pending.size||tree.inert)return;
-   tree.inert=true;notice.textContent='Сохранение…';
-   try{
-    const changes=[...pending].map(([sid,x])=>({sid,revision:x.revision,
-     pages:x.pages.filter(p=>p.checked).map(p=>p.id),folders:x.folders.filter(f=>f.checked).map(f=>f.id)}));
-    const res=await api('/api/admin/team',{method:'POST',body:JSON.stringify({space:w.id,t:'selection',changes})});
-    if(!res.ok)throw Error('Не удалось сохранить доступ');
-    const data=await res.json();if(data.error)throw Error(data.error);
-    if(tree.isConnected)renderTeamNav(data,w.id)
-   }catch(e){notice.textContent=e.message;tree.inert=false}
-  };
   const ownIds=new Set(sidebar.map(s=>s.id));
   async function pin(sid,value,control){
-   if(pending.size){control.value='';notice.textContent='Сначала сохраните выбор досок';bar.scrollIntoView({block:'nearest'});return}
    control.disabled=true;
    try{
     const r=await api('/api/admin/team',{method:'POST',body:JSON.stringify({t:'sidebar',space:w.id,sid,pin:value})});
@@ -1694,7 +1534,7 @@ function renderTeamNav(state,expandKey){
    }
 
    function link(host,{g,p},label){
-    const href=g.private?'/b/'+encodeURIComponent(g.source)+'#p='+encodeURIComponent(p.id):'/team/'+g.key+'/'+encodeURIComponent(p.id),caption=g.label+' · '+(p.title||'Доска');
+    const href='/team/'+g.key+'/'+encodeURIComponent(p.id),caption=g.label+' · '+(p.title||'Доска');
     const a=el('a',{href,textContent:label,title:caption});
     a.onclick=e=>{
      if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button)return;
@@ -1717,41 +1557,10 @@ function renderTeamNav(state,expandKey){
    }
    if(person){
     const section=branch(parent,w.id+'-person-'+person.id,person.name);
-    const count=el('small',{textContent:pages.length?'✓ '+pages.length:''});
-    section.firstChild.append(count);
-    const body=el('div');section.append(body);
-    let loaded=false;
-    const note=textContent=>el('small',{className:'rosterNote',textContent});
-    section.ontoggle=async()=>{
-     if(!section.open||loaded)return;
-     loaded=true;body.replaceChildren(note('Загрузка…'));
-     try{
-      const r=await api('/api/admin/team?space='+w.id+'&source='+encodeURIComponent(person.id));
-      if(!r.ok)throw Error();
-      const x=await r.json();if(!body.isConnected)return;
-      body.replaceChildren();
-      function update(){
-       count.textContent=x.pages.filter(p=>p.checked).length+' / '+x.pages.length;
-       if(x.pages.some(p=>p.was!==p.checked))pending.set(person.id,x);
-       else pending.delete(person.id);
-       bar.hidden=!pending.size;
-       notice.textContent='Изменено досок · '+[...pending.values()].reduce((n,item)=>n+item.pages.filter(p=>p.was!==p.checked).length,0)
-      }
-      for(const p of x.pages){
-       p.was=p.checked;
-       const item=pages.find(e=>e.p.id===p.id);
-       const folder=x.folders.find(f=>f.id===p.f);
-       const label=(folder?folder.name+' / ':'')+(p.title||'Доска');
-       link(body,item||{g:{private:true,source:person.id,label:person.name},p},label);
-       const cb=el('input',{type:'checkbox',checked:p.checked,ariaLabel:'Доступ коллеги · '+label,onchange:()=>{p.checked=cb.checked;update()}});
-       body.lastChild.prepend(cb)
-      }
-      if(!x.pages.length)body.append(note('Пока нет досок'));
-      update();highlightTeam()
-     }catch{loaded=false;body.replaceChildren(note('Закройте и раскройте для повтора'))}
-    };
+    section.firstChild.append(el('small',{textContent:String(pages.length)}));
+    for(const entry of pages)link(section,entry,(entry.g.folder?entry.g.folder+' / ':'')+(entry.p.title||'Доска'));
     teamQuickAdd(section,w,person.group,person.id);
-    if(person.pinned)section.append(el('button',{className:'quickAdd',textContent:'Открепить',title:'Открытые коллеге доски останутся в списке',onclick:e=>pin(person.id,false,e.currentTarget)}));
+    if(person.pinned)section.append(el('button',{className:'quickAdd',textContent:'Убрать из команды',onclick:e=>pin(person.id,false,e.currentTarget)}));
     return
    }
    const title=common?'Общие доски':map.get(keys[0]).label;
@@ -1775,7 +1584,6 @@ function renderTeamNav(state,expandKey){
    }
    picker.onchange=()=>{if(picker.value)pin(picker.value,true,picker)};
    if(picker.children.length>1)tree.append(picker);
-   tree.append(el('small',{className:'rosterNote',textContent:'Галочками отметьте доски для коллеги.'}));
    const common=branch(tree,w.id+'-common','Общие доски',true);common.className='teamCommon';
    const others=commonKeys.filter(k=>!ownIds.has(map.get(k).source));
    if(others.length)boards(common,others,true);
@@ -1792,7 +1600,7 @@ function renderTeamNav(state,expandKey){
    pupils.get(key).push(g.key)
   }
   for(const keys of pupils.values())boards(tree,keys);
-  if(w.mine)tree.append(bar);else teamQuickAdd(tree,w,false,null);
+  if(!w.mine)teamQuickAdd(tree,w,false,null);
  }
  if(!state.spaces.length)nav.append(el('button',{textContent:'Создать команду',onclick:()=>openTeams()}));
  nav.append(reload);highlightTeam();nav.scrollTop=scroll;
@@ -3956,7 +3764,7 @@ async function openOne(d,sid,id){
   }
   const r=el('div',{className:'r'});
   if(!t.ans&&!t.sol&&t.num)r.append(el('span',{className:'mut missingAnswer',textContent:'Ответ из сборника не сохранён'}));
-  if(t.img&&['sent','checked'].includes(h.st)){
+  if(t.img){
    const slot=el('div',{hidden:true,style:'max-width:100%;margin:4px 0'});
    answerSlots.set(t.id,slot);r.append(slot);
   }

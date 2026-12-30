@@ -46,7 +46,7 @@ test('review material survives draft and assignment and is absent from student h
  }
 });
 
-test('MathStart previews require a submitted assignment and teacher access, never enter public tasks',async t=>{
+test('MathStart previews require teacher access even before submission, never enter public tasks',async t=>{
  const app=fixture(t),auth={'x-admin':'test-only-password'},url='/api/admin/hw?s='+sid;
  const post=async data=>JSON.parse((await app.request(url,{s:sid,...data},auth)).body);
  const draft=await post({t:'draft',tasks:[{img:png,preview:png},{img:png}]});
@@ -54,7 +54,7 @@ test('MathStart previews require a submitted assignment and teacher access, neve
  const [h]=JSON.parse((await app.request(url,undefined,auth)).body);
  const review=url+'&review='+h.id;
  const read=async()=>JSON.parse((await app.request(review,undefined,auth)).body);
- assert.deepEqual(await read(),[]);
+ assert.deepEqual(await read(),[{task:h.tasks[1].id,src:png}]);
  const student='/api/'+sid+'/hw';
  await app.request(student,{t:'photo',id:h.id,src:png});
  await app.request(student,{t:'submit',id:h.id});

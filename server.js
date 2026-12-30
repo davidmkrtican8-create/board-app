@@ -2135,7 +2135,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
     if (u.searchParams.has('review')) {
       res.setHeader('Cache-Control','private, no-store');
       const h=hwOf(sid).list.find(x=>x.id===u.searchParams.get('review'));
-      if(!h||!['sent','checked'].includes(h.st))return json(res,[]);
+      if(!h)return json(res,[]);
       const result=[];
       for(const t of h.tasks){
         if(!HNAME.test(t.img))continue;
@@ -2839,26 +2839,42 @@ function teamResource(g) {
   if (!r) return;
   const folder = g.folder && r.s.folders?.find(f => f.id === g.folder);
   if (g.folder && !folder) return;
-  const pages = r.s.pages.filter(p => folder ? p.f === g.folder && !g.except?.includes(p.id) : p.id === g.page);
+  const pages = g.all ? r.s.pages : r.s.pages.filter(p => folder ? p.f === g.folder && !g.except?.includes(p.id) : p.id === g.page);
   return {r,pages,folder,pupil};
+}
+// Cache only the opaque identifier, never membership or page access.
+const teamRoomIds=new WeakMap();
+function teamRoomGrant(w,sid){
+  let keys=teamRoomIds.get(w);
+  if(!keys){keys=new Map();teamRoomIds.set(w,keys);}
+  if(!keys.has(sid))keys.set(sid,h256(sign('team-room:'+w.id+':'+sid)).slice(0,32));
+  return {by:w.owner,sid,all:true,key:keys.get(sid)};
 }
 function teamPage(req,key,page) {
   const t = auth(req);
   if (!pilot(t)) return;
   for (const w of spaces) {
     if (!teamMember(w,t.id)) continue;
-    const g = w.grants.find(g => g.key === key);
+    const g = w.grants.find(g => g.key === key) || teamGrants(w).find(g=>g.key===key);
     if (!g || !teamMember(w,g.by)) continue;
     const resource = teamResource(g);
     const pg = resource?.pages.find(p => p.id === page);
     if (pg) return {r:resource.r,pg,t,pupilName:resource.pupil.name};
   }
 }
-// Sidebar membership never grants access. Resolve current membership for the owner only.
-function teamSidebar(w) {
+// Only explicitly added sources and current members of added groups expand to all pages.
+// Historical individual page/folder shares never expand to unrelated pages.
+function teamGrants(w){
+  if(!w.pins?.length)return w.grants;
+  const ids=new Set(teamSidebar(w,true).map(s=>s.id));
+  const result=w.grants.filter(g=>g.by!==w.owner||!ids.has(g.sid));
+  for(const sid of ids)result.push(teamRoomGrant(w,sid));
+  return result;
+}
+function teamSidebar(w,autoOnly=false) {
   const own=new Map(index.students.filter(s=>s.owner===w.owner).map(s=>[s.id,s]));
   const pins=new Set(w.pins||[]);
-  const ids=new Set([...pins,...w.grants.filter(g=>g.by===w.owner).map(g=>g.sid)]);
+  const ids=new Set(pins);
   for(const id of ids){
     const group=own.get(id);
     if(group?.type==='group')for(const child of group.members||[]){
@@ -2866,6 +2882,7 @@ function teamSidebar(w) {
       if(pupil && pupil.type!=='group')ids.add(child);
     }
   }
+  if(!autoOnly)for(const g of w.grants)if(g.by===w.owner)ids.add(g.sid);
   return [...ids].filter(id=>own.has(id)).map(id=>{
     const s=own.get(id);
     return {id,name:s.name,group:s.type==='group',pinned:pins.has(id)};
@@ -2876,14 +2893,14 @@ function teamState(me) {
   return {peer:peer.name || peer.login, spaces:spaces.filter(w => w.owner === me.id || w.guest === me.id).map(w => {
     const mine = w.owner === me.id;
     const grants = [], shared = new Map();
-    if (teamMember(w,me.id)) for (const g of w.grants) {
+    if (teamMember(w,me.id)) for (const g of teamGrants(w)) {
       const resource = teamResource(g);
       if (!resource) continue;
       const {pages,folder,pupil}=resource;
       // Only relate resources already shared in this space. Room IDs stay private.
       if (!shared.has(pupil.id)) shared.set(pupil.id,{pupil,keys:[]});
       shared.get(pupil.id).keys.push(g.key);
-      grants.push({key:g.key, bucket:shared.get(pupil.id).keys[0], source:g.by===me.id?pupil.id:undefined, removable:mine || g.by === me.id,
+      grants.push({key:g.key, bucket:shared.get(pupil.id).keys[0], source:g.by===me.id?pupil.id:undefined, removable:!g.all && (mine || g.by === me.id),
         label:(pupil.type === 'group' ? 'Группа · ' : '') + pupil.name,
         folder:folder?.name, partial:!!folder && pages.length<resource.r.s.pages.filter(p=>p.f===g.folder).length, pages:pages.map(p => ({id:p.id,title:p.title}))});
     }
@@ -3007,7 +3024,8 @@ function teamAdmin(req,res,u,me) {
       w.grants=w.grants.filter(x=>x!==g);
     } else if (['share','new'].includes(j.t)) {
       if (!own(j.sid) || (!mine && j.t!=='new')) return deny();
-      if (w.grants.length>=200) return error('В команде уже 200 ресурсов.');
+      const covered=mine&&teamGrants(w).some(g=>g.all&&g.sid===j.sid);
+      if (!covered&&w.grants.length>=200) return error('В команде уже 200 ресурсов.');
       const r=room(j.sid), g={key:teamKey(),by:me.id,sid:j.sid};
       if (j.t==='new') {
         if (!name) return error('Укажите название доски.');
@@ -3019,7 +3037,7 @@ function teamAdmin(req,res,u,me) {
       else return deny();
       if (w.grants.some(x=>x.sid===g.sid && x.page===g.page && x.folder===g.folder))
         return error('Уже добавлено.');
-      w.grants.push(g);
+      if(!covered)w.grants.push(g);
     } else return deny();
     writeAtomic(teamFile,JSON.stringify(next)); spaces=next;
     for (const stream of teamStreams) stream.check();
