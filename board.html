@@ -189,6 +189,7 @@ body.boardLocked :is(.tg,#mmenu,#addf,#ntb,#hlp,#wdp,#palp,#tmrp,#fp,#phWrite,#p
 #ersp button:hover,#lzp button:hover{background:color-mix(in srgb,var(--ac) 8%,transparent)}#ersp button.on,#lzp button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}
 #ersp .dot{flex:none;width:26px;display:flex;justify-content:center;align-items:center}#ersp .dot i{display:block;border-radius:50%;border:1.5px solid var(--tx)}
 #wdp[hidden]{display:none}#wdp{position:absolute;z-index:10;background:var(--panel);border:1px solid var(--bd);border-radius:12px;padding:8px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:2px;min-width:170px}
+#wdp:has([data-pen-style]){max-height:calc(100% - 70px);overflow-y:auto}
 #wdp h4{margin:2px 6px 4px;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
 #wdp button{display:flex;align-items:center;gap:10px;border-color:transparent;background:transparent;padding:5px 8px}#wdp button:hover{background:color-mix(in srgb,var(--ac) 8%,transparent)}
 #wdp button.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}#wdp svg{flex:none}#wdp small{color:var(--mut);margin-left:auto;padding-left:8px}
@@ -593,7 +594,8 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-let accessLocked=false,accessVersion=0;
+let accessLocked=false,accessVersion=0,gelAllowed=false,gelSelected=false;
+const gelPreference='owner.gelPen.v1';
 function boardHeaders(){
  const h={};
  if(ME)h['X-Group-Tag']=ME;
@@ -1084,17 +1086,39 @@ function pressureValue(e,previous=.5){
 }
 // Causal smoothing: no lookahead, no change to coordinates used for recognition.
 function nextPressure(s,e){
- const last=s.pr[s.pr.length-1],raw=pressureValue(e,last);
+ const last=s.gel?s.gel.filtered:s.pr[s.pr.length-1],raw=pressureValue(e,last);
  const dt=Math.max(0,e.timeStamp-s.pressureTime);
  s.pressureTime=e.timeStamp;
  const gain=Number.isFinite(dt)?Math.min(.86,Math.max(.42,1-Math.exp(-dt/8))):.55;
+ if(s.gel){
+  const g=s.gel,i=s.pr.length-1,j=i*2;
+  // Возвращаем предыдущему кончику его рабочую толщину. Меняется только временный слой.
+  s.pr[i]=g.body;
+  g.length+=Math.hypot(s.pts[j+2]-s.pts[j],s.pts[j+3]-s.pts[j+1]);
+  g.active||=raw!==.5;
+  if(!g.active)return .5;
+  const a=raw<last?Math.max(.66,gain):gain*.8;
+  g.filtered=last+a*(raw-last);
+  const ramp=Math.min(1,g.length/(1.6*s.w));
+  g.body=gelWidth(g.filtered,.55+.45*ramp);
+  return gelWidth(g.filtered,.49)
+ }
  return Math.round((last+gain*(raw-last))*100)/100
+}
+// В существующем формате inkV=2 ширина равна w*(.4+1.2*pr).
+// Средний нажим оставляет выбранную ширину, сильный ограничен 1.32 w.
+function gelWidth(pressure,factor){
+ const d=pressure-.5;
+ const width=1+d*(d<0?1.12:.64);
+ return Math.round(100*Math.max(0,(width*factor-.4)/1.2))/100
 }
 // Same quadratic centreline as the fixed pen. Fill the swept area once per batch.
 // Every subpath winds clockwise, including at a reversal or self-intersection.
 function drawPressure(s,col,i0,noTail){
- const p=s.pts,n=p.length/2,pr=s.pr;
- if(!n||!pr||pr.length!==n)return false;
+ const p=s.pts,pr=s.pr;
+ if(!p.length||!pr||pr.length!==p.length/2)return false;
+ const n=p.length/2-(s.gel&&noTail?1:0);
+ if(noTail&&s.gel&&n<3)return true;
  const radius=i=>s.w*(.2+.6*pr[i]);
  const start=Math.max(1,i0);
  let x=p[0],y=p[1],r=radius(0);
@@ -1814,7 +1838,7 @@ function penPiece(s,i0,noTail){ // noTail — без прямого «хвост
 function penFast(){
  const n=cur.pts.length/2,s=view.s;if(n<=pf.n&&n>1)return drawOverlay();
  ctx.save();ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr);clipSheets(pf.vis);
- try{penPiece(cur,pf.n-1,true)}finally{ctx.restore()} // новые отрезки: кривая с точки pf.n-1 заменяет прямой «хвостик» прошлого кадра
+ try{penPiece(cur,pf.n-(cur.gel?2:1),true)}finally{ctx.restore()} // новые отрезки: кривая с точки pf.n-1 заменяет прямой «хвостик» прошлого кадра
  pf.n=n;lesson?.paint();drawOverlay();
 }
 // прямая с Shift: лист с уже написанным запоминаем картинкой один раз, дальше каждый кадр — эта картинка + одна прямая.
@@ -1894,7 +1918,7 @@ function redraw(lo){ // lo===true — изменились только черн
    drawCarry();
   }
   for(const k in live)if(live[k].page===page&&!ovLive(live[k]))drawStroke(live[k]);
-  if(cur&&cur.pts){if(pfOk())penPiece(cur,0,true);else drawStroke(cur)} // линия пером в процессе — без «хвостика», дальше её дорисовывает penFast
+  if(cur&&cur.pts){if(pfOk()&&(!cur.gel||!moving()))penPiece(cur,0,true);else drawStroke(cur)} // линия пером в процессе — без «хвостика», дальше её дорисовывает penFast
  });
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(L,0,0);ctx.restore();
  ctx.restore();
@@ -1938,6 +1962,14 @@ function redraw(lo){ // lo===true — изменились только черн
 // верхний слой: круглый курсор и курсоры других участников
 function drawOverlay(){
  const c=rctx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,rg.width,rg.height);
+ // Видимый кончик доходит до текущей точки, не запекая её в основной холст.
+ if(cur?.gel&&pf&&pfOk()&&pf.key===pfKey()&&!moving()){
+  const keep=ctx,s=view.s;ctx=c;c.save();
+  try{
+   c.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,-view.y*s*dpr);
+   clipSheets(pf.vis);drawPressure(cur,inkCol(cur.c),Math.max(0,pf.n-2),false)
+  }finally{c.restore();ctx=keep}
+ }
  const selected=(images[page]||{})[editImg];
  if(selected?.anim){
   const keep=ctx,s=view.s;ctx=c;c.save();c.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,-view.y*s*dpr);
@@ -3137,7 +3169,7 @@ cv.addEventListener('pointerdown',e=>{
   editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]],lp:[p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
- const variable=t==='pen'&&e.pointerType==='pen'&&S.smoothPressure!==false;
+ const variable=t==='pen'&&e.pointerType==='pen'&&(S.smoothPressure!==false||(gelAllowed&&gelSelected));
  cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,...(variable?{inkV:2,pressureTime:e.timeStamp,pr:[pressureValue(e)]}:{pr:null}),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='hl'?{id:newId(),k:'hl',pts:[p[0],p[1]],c:hlC(),w:hlW(),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='ers'?{id:newId(),k:'ers',s:'ink',pts:[p[0],p[1]],c:'#000000',w:ersW()}
@@ -3145,6 +3177,11 @@ cv.addEventListener('pointerdown',e=>{
     :t.startsWith('sh:')?{id:newId(),k:'shape',s:t.slice(3),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify(newSolid(t.slice(3))),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
+ if(variable&&gelAllowed&&gelSelected&&!e.shiftKey){
+  const raw=cur.pr[0],active=raw!==.5;
+  const body=active?gelWidth(raw,.55):.5;
+  cur.gel={filtered:raw,body,length:0,active};cur.pr[0]=body
+ }
  if(vertices){cur.vertices=vertices;if(vertex)cur.pts=[...vertex,...vertex]}
  if(curPen&&cur.k==='pen')holdA=null;
  if(probe)cur.inkProbe=probe;
@@ -3264,7 +3301,7 @@ cv.addEventListener('pointermove',e=>{
   if(!cur.sb){
    cur.sb=cur.pts.slice();cur.sbp=cur.pr?cur.pr.slice():null;
    // Neutral pressure at both ends gives exactly the selected width.
-   if(cur.inkV===2&&cur.sbp)cur.sbp[cur.sbp.length-1]=.5
+   if(cur.inkV===2&&cur.sbp){cur.sbp[cur.sbp.length-1]=.5;delete cur.gel}
   }
   if(cur.k==='pen'){clearTimeout(holdT);holdA=null;cur.sl=[e.clientX,e.clientY]}
   const n=cur.sb.length,x0=cur.sb[n-2],y0=cur.sb[n-1];let p=pos(e);
@@ -3284,7 +3321,7 @@ cv.addEventListener('pointermove',e=>{
   // Shift отпустили чуть раньше, чем перо: пока перо почти на месте, линию не трогаем — иначе в конце «крючок»
   if(cur.sb&&cur.sl&&Math.hypot(e.clientX-cur.sl[0],e.clientY-cur.sl[1])<18)return;
   cur.sb=null;
-  const min=(cur.sm?2:1.5)/view.s;
+  const min=(cur.gel?1:cur.sm?2:1.5)/view.s;
   evs.forEach(v=>{let p=pos(v);const n=cur.pts.length;
    if(cur.edgeTrace&&cur.edgeTrace.length<19000)cur.edgeTrace.push(p[0],p[1]);
    if(cur.sm){cur.ex+=(p[0]-cur.ex)*.4;cur.ey+=(p[1]-cur.ey)*.4;p=[r2(cur.ex),r2(cur.ey)]} // мышь шагает по пикселю — сглаживаем «лесенку»
@@ -3357,7 +3394,7 @@ function end(e){
   if(q.length>4&&D*view.s>30&&D>L*.94){let ya=y0,yb=y1;if(Math.abs(y1-y0)<D*.08)ya=yb=(y0+y1)/2;s.pts=[x0,ya,x1,yb].map(r2)}
  }
  else if(s.k==='pen'||s.k==='ers'){
-  const p=pos(e),n=s.pts.length;if(!s.sb&&(p[0]!==s.pts[n-2]||p[1]!==s.pts[n-1])){s.pts.push(p[0],p[1]);if(s.pr)s.pr.push(s.pr[s.pr.length-1])} // у прямой с Shift конец уже выровнен — точку отпускания не добавляем
+  const p=pos(e),n=s.pts.length;if((!s.gel||n===2)&&!s.sb&&(p[0]!==s.pts[n-2]||p[1]!==s.pts[n-1])){s.pts.push(p[0],p[1]);if(s.pr)s.pr.push(s.pr[s.pr.length-1])} // у прямой с Shift конец уже выровнен — точку отпускания не добавляем
   if(s.pr){const mn=Math.min(...s.pr),mx=Math.max(...s.pr);if((s.inkV===2?mn===.5&&mx===.5:mx-mn<.06)||s.pr.length!==s.pts.length/2)s.pr=null;else s.pr=s.pr.map(v=>Math.round(v*100)/100)}
  }
  else if(!s.snapped&&(Math.abs(s.pts[2]-s.pts[0])+Math.abs(s.pts[3]-s.pts[1]))*view.s<4){clearLive();redraw();return}
@@ -3370,7 +3407,7 @@ function end(e){
  const fk=page+'|'+view.x+'|'+view.y+'|'+view.s+'|'+cv.width+'|'+cv.height+'|'+dark+'|'+s.id;
  if(o.k==='pen'&&!s.snapped&&!s.nofast&&pf&&pf.key===fk&&canvasCurrent()&&!msel&&!liveMain()){
   const sc=view.s;ctx.save();ctx.setTransform(dpr*sc,0,0,dpr*sc,-view.x*sc*dpr,(OV-view.y*sc)*dpr);clipSheets(pf.vis);
-  try{penPiece(o.pts.length>=6?o:s,o.pts.length>=6?Math.max(0,pf.n-1):0,false)}finally{ctx.restore()}
+  try{penPiece(o.pts.length>=6?o:s,o.pts.length>=6?Math.max(0,pf.n-(s.gel?2:1)):0,false)}finally{ctx.restore()}
   if(rq&&!rqFull){cancelAnimationFrame(rq);rq=0} // ждал кадр быстрого пера — он больше не нужен
   pf=null;(strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});
   if(inkC)inkC.key=null; // готовые записи в памяти устарели — при следующей полной перерисовке соберём заново
@@ -7554,7 +7591,22 @@ const WDL=[[1,'Очень тонкое'],[2,'Тонкое'],[3,'Тоньше о�
 function showW(){$('wdb').title='Толщина пера: '+(lvl()+1)*10+'% ( [ — тоньше, ] — толще )'}
 function setWl(v){S.wl=Math.max(1,Math.min(10,v));saveS();showW();drawOverlay();if(isEr(tool())||['mv','hand','laser'].includes(tool()))setTool('pen')}
 $('wdb').onclick=()=>{const m=$('wdp');if(!m.hidden){m.hidden=true;return}
- m.innerHTML='<h4>Толщина пера</h4>';
+ m.innerHTML='';
+ if(gelAllowed){
+  const row=document.createElement('div');row.style.cssText='display:flex;gap:4px;margin-bottom:5px';
+  for(const [gel,name] of [[false,'Обычное'],[true,'Гелевое']]){
+   const b=document.createElement('button');b.textContent=name;b.dataset.penStyle=gel?'gel':'normal';
+   b.setAttribute('aria-pressed',String(gelSelected===gel));b.classList.toggle('on',gelSelected===gel);
+   b.title=gel?'Экспериментальное перо для стилуса с нажимом':'Обычное перо';
+   b.onclick=()=>{
+    gelSelected=gel;try{localStorage.setItem(gelPreference,gel?'1':'0')}catch{}
+    m.hidden=true;setTool('pen')
+   };
+   row.append(b)
+  }
+  m.append(row)
+ }
+ m.insertAdjacentHTML('beforeend','<h4>Толщина пера</h4>');
  WDL.forEach(([v,label])=>{const b=document.createElement('button');b.className=v===lvl()+1?'on':'';
   const w=1+PENW[v-1]*.65,sv='<svg width="56" height="22" viewBox="0 0 56 22"><path d="M4 15 C 18 3, 34 19, 52 7" fill="none" stroke="'+color+'" stroke-width="'+w+'" stroke-linecap="round"/></svg>';
   b.innerHTML=sv;const t=document.createElement('span');t.textContent=label;b.appendChild(t);
@@ -7787,6 +7839,8 @@ async function refreshAccess(){if(teamBase)return;
   if(!res.ok)throw Error();
   const data=await res.json();
   if(version!==accessVersion)return;
+  gelAllowed=isTeacher&&data.gelPen===true;
+  try{gelSelected=gelAllowed&&localStorage.getItem(gelPreference)==='1'}catch{gelSelected=false}
   const locked=!!data.locked;
   applyAccess(locked);
   const button=$('boardAccess');

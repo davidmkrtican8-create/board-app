@@ -37,8 +37,8 @@ test('Перо с распознаванием — удержание на то�
     p.on('pageerror', e => errors.push(e.message));
     await p.route('**/*', r => r.request().url().startsWith(baseURL + '/') ? r.continue() : r.abort());
     await p.addInitScript(()=>localStorage.setItem('bset',JSON.stringify({snap:true})));
-    const html=(await fs.readFile('board.html','utf8')).replace('function snapNow(){',
-      'let fired=0;window.readPen=()=>({fired,scale:view.s,list:Object.values(strokes[page]||{}).map(({id,k,c,pts})=>({id,k,c,pts}))});function snapNow(){fired++;');
+    const html=(await fs.readFile('board.html','utf8')).replace('function snapNow(circleOnly=false){',
+      'let fired=0;window.readPen=()=>({fired,scale:view.s,list:Object.values(strokes[page]||{}).map(({id,k,c,pts})=>({id,k,c,pts}))});function snapNow(circleOnly=false){fired++;');
     await p.route('**/b/sectest',r=>r.fulfill({contentType:'text/html',body:html}));
     await p.goto('/b/sectest');
     await p.waitForFunction(() => document.getElementById('st').textContent.includes('Онлайн'));

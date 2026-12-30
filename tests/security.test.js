@@ -268,3 +268,13 @@ test('team batch grants are atomic, reject stale selection and support folder ex
   assert.equal(updated[0].key,first[0].key);
   assert.deepEqual(updated[0].pages.map(p=>p.id),['p2']);
 });
+
+test('gel pen pilot is advertised only to the authenticated owner on their own board', async t => {
+  const app = fixture(t);
+  const admin = { 'x-admin': 'test-only-password' };
+  const access = async (id, headers) => JSON.parse((await app.request('/api/'+id+'/access', undefined, headers)).body);
+  assert.equal((await access(sid, admin)).gelPen, true);
+  assert.equal((await access(sid, {})).gelPen, undefined);
+  vm.runInContext("index.students.push({id:'trial02',owner:'teacher02',name:'Demo'})", app.context);
+  assert.equal((await access('trial02', admin)).gelPen, undefined);
+});

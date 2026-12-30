@@ -3540,7 +3540,7 @@ http.createServer((req, res) => {
       const pupils = (group ? membersOf(s.id) : [s.id]).map(id => ({
         id, name: nameOf(id), locked: !!s.lockedPupils?.includes(id)
       }));
-      return json(res, { group, pupils });
+      return json(res, { group, pupils, ...(s.owner === 'owner' ? { gelPen: true } : {}) });
     }
     if (m[2] === 'sheet' && req.method === 'POST') return body(req,res,512,j=>sheetRequest(r,j,res),true);
     if (m[2] === 'events' && req.method === 'GET') {
