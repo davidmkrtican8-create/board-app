@@ -102,6 +102,16 @@ test('board lock is enforced per verified group member, with live calls and teac
   };
   const a=await enter(sid), b=await enter('other01');
   await lock(group,true);
+  const unlock={t:'boardAccess',id:group,student:sid,locked:false};
+  await app.request('/api/admin/op',unlock,a);
+  await app.request('/api/admin/op',unlock,{...admin,...a});
+  for(const headers of [a,{...admin,...a}]) {
+    const access=await app.request('/api/'+group+'/access',undefined,headers);
+    assert.equal(access.status,200);
+    assert.deepEqual(JSON.parse(access.body),{locked:true});
+    for(const t of ['cursor','laser','live','erase','view','calc'])
+      assert.equal((await op({t,from:'client01',x:10,y:15,page:'p1',pts:[10,15]},headers)).status,403);
+  }
   for (const h of [a,{}, {...a,'x-group-tag':b['x-group-tag']}]) {
     assert.equal((await op(stroke(),h)).status,403);
     assert.equal((await op({t:'addPage',id:'extra'},h)).status,403);

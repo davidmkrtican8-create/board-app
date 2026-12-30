@@ -3273,7 +3273,7 @@ function admin(req, res, u) {
       let k = 0; index.students = index.students.map(s => s.owner === me.id ? my[k++] : s); saveIndex();
     } else if (j.t === 'boardAccess') {
       const s = own(j.id);
-      if (!s || typeof j.locked !== 'boolean' || !(s.type === 'group' ? membersOf(s.id) : [s.id]).includes(j.student))
+      if (req.headers['x-group-tag'] || !s || typeof j.locked !== 'boolean' || !(s.type === 'group' ? membersOf(s.id) : [s.id]).includes(j.student))
         return json(res, { error: 'Ученик не найден' });
       const ids = new Set(s.lockedPupils || []);
       if (j.locked) ids.add(j.student); else ids.delete(j.student);
@@ -3363,13 +3363,13 @@ function admin(req, res, u) {
 }
 
 // The room URL and the client-provided teacher flag are not credentials.
-function boardLocked(req, s) {
+function boardLocked(req, s, tag = req.headers['x-group-tag']) {
   if (!s) return true;
-  if (!s.lockedPupils?.length || auth(req)?.id === s.owner) return false;
+  if (!s.lockedPupils?.length || (!tag && auth(req)?.id === s.owner)) return false;
   if (s.type !== 'group') return s.lockedPupils.includes(s.id);
   const members = membersOf(s.id);
   if (!s.lockedPupils.some(id => members.includes(id))) return false;
-  const pupil = groupStudent(req, s.id, req.headers['x-group-tag']);
+  const pupil = groupStudent(req, s.id, tag);
   return !pupil || s.lockedPupils.includes(pupil.id);
 }
 function lessonStudent(req){
@@ -3535,7 +3535,7 @@ http.createServer((req, res) => {
     if (!r) { res.writeHead(404); return res.end(); }
     if (m[2] === 'access' && req.method === 'GET') {
       const s = index.students.find(x => x.id === r.id);
-      if (!s || auth(req)?.id !== s.owner) return json(res, { locked: boardLocked(req, s) });
+      if (!s || req.headers['x-group-tag'] || auth(req)?.id !== s.owner) return json(res, { locked: boardLocked(req, s) });
       const group = s.type === 'group';
       const pupils = (group ? membersOf(s.id) : [s.id]).map(id => ({
         id, name: nameOf(id), locked: !!s.lockedPupils?.includes(id)
@@ -3565,7 +3565,8 @@ http.createServer((req, res) => {
       }
 
       cl.write('event: hi\ndata: 1\n\n'); // сразу маленькое событие: браузер видит, что поток (и сжатие) работает, пока большая доска ещё качается
-      cl.write('data: ' + JSON.stringify({ t: 'init', s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], adaptiveVoice: true, nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
+      const locked = boardLocked(req, index.students.find(s => s.id === r.id), uid);
+      cl.write('data: ' + JSON.stringify({ t: 'init', locked, s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], adaptiveVoice: true, nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       cl.cid = cid; r.clients.add(cl); lessons.join(r,cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
       const heartbeat=u.searchParams.get('phone')==='1'?'event: pulse\ndata: 1\n\n':': ping\n\n';
@@ -3581,7 +3582,7 @@ http.createServer((req, res) => {
       return;
     }
     if (m[2] === 'op' && req.method === 'POST') return body(req, res, 1.2e6, op => {
-      if (!['rtc','au','away','cursor','calc'].includes(op?.t) && boardLocked(req, index.students.find(x => x.id === r.id))) {
+      if (!['rtc','au','away'].includes(op?.t) && boardLocked(req, index.students.find(x => x.id === r.id))) {
         res.writeHead(403, { 'X-Board-Locked': '1' }); return res.end();
       }
       if (op && ['delPage', 'clear', 'folder', 'delFolder', 'pageFolder', 'pageCont', 'pagePaper'].includes(op.t)) { // удалить или очистить доску, разложить по папкам может только её репетитор, не ученик

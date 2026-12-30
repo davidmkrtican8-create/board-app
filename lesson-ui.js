@@ -112,7 +112,7 @@ window.lessonSpeed=v=>{
  select.onchange=()=>{v.preservesPitch=true;v.webkitPreservesPitch=true;v.playbackRate=Number(select.value)};
  label.append(select);v.after(label)
 };
-window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,boardRatio,routeSound,warn,loadCallIce,motionNodes})=>{
+window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,lessonCursor,boardRatio,routeSound,warn,loadCallIce,motionNodes})=>{
  const el=(tag,text,parent)=>{const a=document.createElement(tag);if(text)a.textContent=text;parent?.append(a);return a};
  const style=el('style',null,document.head);
  style.textContent=`
@@ -829,10 +829,12 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,boardRatio,r
     const changed=frame.face!==visible;
     const faceFrames=visible?face.getVideoPlaybackQuality?.().totalVideoFrames:null;
     const fresh=visible&&(faceFrames==null||faceFrames===0||faceFrames!==frame.faceFrames);
+    const pointer=lessonCursor?.(),prev=frame.pointer;
+    const moved=pointer?.x!==prev?.x||pointer?.y!==prev?.y||pointer?.laser!==prev?.laser;
     const redraw=dirty||camera.width!==width||motionNodes.size;
     const count=show?preview.getVideoPlaybackQuality?.().totalVideoFrames:0;
-    if(!changed&&!fresh&&!redraw&&count!=null&&count===frame.count&&now-frame.last<500)return;
-    if(pilot&&!changed&&!fresh&&!redraw&&show&&count!=null){
+    if(!moved&&!changed&&!fresh&&!redraw&&count!=null&&count===frame.count&&now-frame.last<500)return;
+    if(!moved&&pilot&&!changed&&!fresh&&!redraw&&show&&count!=null){
      // Use source frame counters, avoiding GPU pixel readback or a second capture.
      if(count!==frame.seen){
       const dt=now-frame.changed;
@@ -843,7 +845,20 @@ window.lessonUI=({room,me,isTeacher,call,AU,outputRoute,lessonFrame,boardRatio,r
     }
     frame.last=now;frame.count=count;frame.face=visible;frame.faceFrames=faceFrames;
     if(redraw)dirty=lessonFrame(ink,camera,width,1080);
-    if(!pilot||redraw||!show)g.drawImage(board,0,0,width,1080,0,0,width,1080);
+    // Восстанавливаем чистую подложку даже при исчезновении курсора.
+    if(!pilot||redraw||!show||moved)g.drawImage(board,0,0,width,1080,0,0,width,1080);
+    frame.pointer=pointer;
+    if(pointer&&(!pilot||redraw||!show||moved)){
+     const {x,y,cw,ch,laser}=pointer,k=Math.min(width/cw,1080/ch);
+     g.save();g.beginPath();g.rect(0,0,width,1080);g.clip();
+     g.translate((width-cw*k)/2+x*k,(1080-ch*k)/2+y*k);
+     const radius=laser?10:8;
+     g.beginPath();g.arc(0,0,laser?radius:radius+1,0,Math.PI*2);
+     g.strokeStyle=laser?'white':'rgba(255,255,255,.95)';g.lineWidth=laser?5:3;g.stroke();
+     g.beginPath();g.arc(0,0,radius,0,Math.PI*2);
+     g.strokeStyle=laser?'#ed283b':'rgba(0,0,0,.8)';g.lineWidth=laser?3:2;g.stroke();
+     g.restore()
+    }
     if(show){
      const w=preview.videoWidth,h=preview.videoHeight;
      const area=visible?936:1080;

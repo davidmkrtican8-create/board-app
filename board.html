@@ -112,7 +112,7 @@ body.focus #main{padding:4px;gap:4px}
 #ecopy{position:absolute;z-index:3;background:var(--panel);color:var(--tx);border-color:var(--bd);box-shadow:0 2px 10px rgba(0,0,0,.2)}#ecopy[hidden]{display:none}
 #edel{position:absolute;z-index:3;background:#d32f2f;color:#fff;border-color:#d32f2f;box-shadow:0 2px 10px rgba(0,0,0,.3)}
 #newt{left:50%;bottom:14px;transform:translateX(-50%)}
-body.boardLocked :is(.tg,#add,#addInfinite,#shp,#stkp,#ersp,#lzp,#edone,#ntp,#tbx){display:none!important}
+body.boardLocked :is(.tg,#mmenu,#addf,#ntb,#hlp,#wdp,#palp,#tmrp,#fp,#phWrite,#phTray,#boardAccess,#cols,#undo,#redo,#tlaser,#add,#addInfinite,#shp,#stkp,#ersp,#lzp,#edone,#ntp,#tbx){display:none!important}
 #vbadge{left:12px;bottom:12px}
 #addInfinite{white-space:nowrap}
 #zfit{right:26px;bottom:56px}
@@ -544,8 +544,9 @@ const teamBase=location.pathname.startsWith('/team/')?'/api'+location.pathname:'
 const room=teamBase?location.pathname.slice(6).replace('/','_'):location.pathname.split('/')[2],me='c'+Math.random().toString(36).slice(2,10).padEnd(8,'0');
 var phone=null,lesson;const isTeacher=!teamBase&&window.self!==window.top;
 if(isTeacher)document.body.classList.add('tabletLesson');
+// Режим определяет ученическая ссылка, даже если на телефоне сохранён вход преподавателя.
 const studentPhone=!isTeacher&&!teamBase&&self===top&&navigator.maxTouchPoints>0&&
- !localStorage.getItem('tok')&&matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<600&&
+ Math.min(screen.width,screen.height)<600&&
  (/iPhone|iPod/.test(navigator.userAgent)||/Android/.test(navigator.userAgent)&&
   (navigator.userAgentData?.mobile??/Mobile/.test(navigator.userAgent)));
 let initDone=false;
@@ -596,7 +597,8 @@ let accessLocked=false,accessVersion=0;
 function boardHeaders(){
  const h={};
  if(ME)h['X-Group-Tag']=ME;
- try{const tok=localStorage.getItem('tok');if(tok)h['X-Token']=tok}catch{}
+ // Ученическая ссылка не наследует права открытого в соседней вкладке кабинета.
+ if(isTeacher||teamBase)try{const tok=localStorage.getItem('tok');if(tok)h['X-Token']=tok}catch{}
  return h;
 }
 const postOp=(op,b,changeId)=>{const h=boardHeaders();
@@ -724,7 +726,7 @@ $('save-dismiss').onclick=()=>{
 };
 const send=op=>{op.from=me;
  if(teamBase&&!['stroke','strokeset','image','imgset','erase','cursor','laser','live'].includes(op.t))return;
- if(accessLocked&&!['rtc','au','away','cursor','calc'].includes(op.t))return;
+ if(accessLocked&&!['rtc','au','away'].includes(op.t))return;
  if(EPH.includes(op.t))return postOp(op,JSON.stringify(op)).catch(()=>{if(!outQ.length)$('st').textContent='Нет связи с сервером'});
  if((op.t==='strokeset'||op.t==='imgset')&&outQ.length>1){const q=outQ[outQ.length-1]; // перенос того же объекта: в очереди держим только последнее положение
   if(q.scope===outScope&&q.o.t===op.t&&q.o.id===op.id&&q.o.page===op.page){q.o=op;q.b=JSON.stringify(op);void savePending(q);return Promise.resolve()}}
@@ -1672,6 +1674,12 @@ function sectionPaintOrder(ps,ids){
  return ids.slice(0,last+1).filter(id=>!ps[id].ink3).concat(bodies,ids.slice(last+1))
 }
 // Для записи берём только видимую часть доски, без запаса холста OV и элементов интерфейса.
+// Координаты над видимым холстом уже включают сдвиг и масштаб доски.
+function lessonCursor(){
+ const p=cur?.laser&&cur.touchPoint?{x:(cur.touchPoint[0]-view.x)*view.s,y:(cur.touchPoint[1]-view.y)*view.s}:ptr;
+ if(!isTeacher||!p||p.x<0||p.y<0||p.x>cw||p.y>ch||!cw||!ch)return null;
+ return {x:p.x,y:p.y,cw,ch,laser:!!cur?.laser||tool()==='laser'}
+}
 function lessonFrame(g,camera,w,h){
  const ps=strokes[page]||{},ims=images[page]||{},ids=Object.keys(ps);
  const drafts=Object.values(live).filter(sk=>sk.page===page&&sk.pts?.length&&!ps[sk.id]);
@@ -2196,6 +2204,7 @@ function onOp(o,received){
  const target=first?(o.firstSheet?.id||resumePage()):pages.some(p=>p.id===page)?page:resumePage();
  if(first)delete views[target];initDone=true;void flushQ();
  openPage(target);
+ if(!isTeacher&&!teamBase&&o.locked===true)applyAccess(true);
  if(first){
   const u=new URL(location.href);
   if(focusTrainerTask(u.searchParams.get('task'))){u.searchParams.delete('task');history.replaceState(null,'',u)}
@@ -2319,7 +2328,7 @@ function connectES(){
  es=new EventSource('/api/'+room+'/events?c='+me+(phone?'&phone=1':'')+quick+(ME?'&u='+ME:'')+(noGz?'&nogz=1':'')+(isTeacher?'&t=1':(()=>{try{const t=(localStorage.getItem('tok')||'').split('.')[0];return /^[\w-]{1,40}$/.test(t)?'&ti='+t:''}catch(e){return ''}})())); // ti — доска открыта на устройстве репетитора (iPad), для статистики уроков; t=1 — доска в кабинете репетитора (для «кто сейчас ведёт урок»)
  if(phone)es.addEventListener('pulse',e=>{if(e.target===es)phone.beat(true)});
  es.addEventListener('lesson',e=>{if(e.target!==es)return; if(!lesson&&window.lessonUI)lesson=window.lessonUI({room,me,isTeacher,call,AU,outputRoute,lessonFrame,
-  loadCallIce,motionNodes,boardRatio:()=>cw/ch,routeSound:a=>setCallSink(a,S.speaker),warn:t=>note(t,'',5500,'lesson')});
+  loadCallIce,motionNodes,boardRatio:()=>cw/ch,lessonCursor,routeSound:a=>setCallSink(a,S.speaker),warn:t=>note(t,'',5500,'lesson')});
 lesson?.event(JSON.parse(e.data))});
  es.addEventListener('sheet',e=>{if(e.target===es)try{receiveSheet(e)}catch{reloadSheets()}});
  esHi=false;es.addEventListener('hi',()=>{esHi=true});
@@ -2869,6 +2878,7 @@ function flushErase(){ // стёртое уходит одним сообщен�
 }
 const erR=()=>Math.max(4/view.s,penW()/2); // ластик «объект целиком» — кружок размером с перо
 function eraseAt(x,y){
+ if(accessLocked)return;
  const ps=strokes[page]||{},rad=erR();let any=false;
  // Скрытый под карточкой ответ нельзя удалить вместе с ней.
  for(const id in ps)if(ps[id].k==='card'&&inBox(bbox(ps[id]),x,y))return;
@@ -2970,7 +2980,7 @@ const pn=e=>Math.max(.05,Math.min(1,e.pressure||.5));
 let curTm=0,curPend=null;
 function ovRq(){if(!ovRaf)ovRaf=requestAnimationFrame(()=>{ovRaf=0;drawOverlay()})}
 function sendCursor(e){
- if(!S.showme||!page)return;
+ if(accessLocked||!S.showme||!page)return;
  const p=pos(e);if(Math.abs(p[0]-lastCurP[0])+Math.abs(p[1]-lastCurP[1])<1.5)return;
  curPend={page:page,x:p[0],y:p[1]};const w=40-(Date.now()-lastCur);
  if(w<=0)flushCursor();else if(!curTm)curTm=setTimeout(flushCursor,w);
@@ -2981,6 +2991,9 @@ function flushCursor(){
 }
 cv.addEventListener('pointerdown',e=>{
  rectC=rectO=null;e.preventDefault();
+ if(isTeacher&&e.pointerType!=='touch'){
+  rectO=rg.getBoundingClientRect();ptr={x:e.clientX-rectO.left,y:e.clientY-rectO.top}
+ }
  if(!initDone||!page){if(cacheShown)note('Секунду — догружаю свежую версию доски…','',2500,'cache');return} // пока показана сохранённая копия — не пишем, чтобы ничего не потерялось
  // кнопка на стилусе (XP-Pen, Wacom…) или обратный конец пера — стираем, пока кнопка зажата; правая кнопка мыши — тоже ластик
  // (драйвер планшета часто присылает кнопку стилуса как правый щелчок мыши)
@@ -3016,7 +3029,7 @@ cv.addEventListener('pointerdown',e=>{
   if(ptrs.size>2)return;
  }
  if(!page)return;
- if(phone?.reading){
+ if(accessLocked||phone?.reading){
   pan={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,t0:performance.now()};
   return
  }
@@ -3045,7 +3058,7 @@ cv.addEventListener('pointerdown',e=>{
  if(panMode){pan={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,t0:performance.now()};cv.style.cursor='grabbing';return}
  curPid=e.pointerId;curPen=e.pointerType==='pen';curT0=performance.now();curX=e.clientX;curY=e.clientY;curTr=0; // рисует только это касание; другие (ладонь) линию не трогают
  const p=pos(e,t==='line');lastP=p;const wasEd=tbWas||!!(editStroke||editImg); // касание рядом с картинкой/фигурой в правке — выход из правки
- if(t==='laser'){editStroke=null;editImg=null;cur={laser:1,cx:e.clientX,cy:e.clientY,t0:performance.now(),p0:p};laserFlush();laserNw=true;laserBuf.push(p[0],p[1]);laserPoint(p,null,true);return}
+ if(t==='laser'){editStroke=null;editImg=null;cur={laser:1,touchPoint:e.pointerType==='touch'?p:null,cx:e.clientX,cy:e.clientY,t0:performance.now(),p0:p};laserFlush();laserNw=true;laserBuf.push(p[0],p[1]);laserPoint(p,null,true);return}
  $('rndp').hidden=true;
  if(!['er','ers','text','laser'].includes(t)&&!e.altKey&&!editImg&&!editStroke&&!msel){const u=linkAt(p[0],p[1]);if(u){cur={lnk:u,cx:e.clientX,cy:e.clientY,t0:performance.now()};return}} // по ссылке: короткий щелчок — открыть
  if(cropM){const h=cropM.pg===page&&cropHit(p);if(h){cur={crop:h,sx:p[0],sy:p[1],o:cropM.r.slice()};return}cropApply();return} // обрезка: тянем края/углы/рамку, щелчок мимо — обрезать
@@ -3188,7 +3201,7 @@ cv.addEventListener('pointermove',e=>{
  if(cur.erasing){evs.forEach(v=>{const p=pos(v),l=cur.le; // кружок маленький — между точками мыши проверяем промежуток, чтобы не перескочить линию
   if(l){const d=Math.hypot(p[0]-l[0],p[1]-l[1]),k=Math.min(40,Math.floor(d/(erR()*1.5)));for(let i=1;i<=k;i++)eraseAt(l[0]+(p[0]-l[0])*i/(k+1),l[1]+(p[1]-l[1])*i/(k+1))}
   eraseAt(p[0],p[1]);cur.le=p});return}
- if(cur.laser){evs.forEach(v=>{const p=pos(v);laserBuf.push(p[0],p[1]);laserPoint(p)});const t2=Date.now();if(t2-laserT>50){laserT=t2;laserFlush()}return}
+ if(cur.laser){if(isTeacher&&e.pointerType==='touch')cur.touchPoint=pos(e);evs.forEach(v=>{const p=pos(v);laserBuf.push(p[0],p[1]);laserPoint(p)});const t2=Date.now();if(t2-laserT>50){laserT=t2;laserFlush()}return}
  if(cur.orbit){const sk=(strokes[page]||{})[cur.orbit];if(!sk)return;
   const y=orbitAngle(cur.y0,e.clientX-cur.x),p=cur.fixedPitch??orbitAngle(cur.p0,e.clientY-cur.y);
   if(cur.legacy&&Math.hypot(e.clientX-cur.x,e.clientY-cur.y)<3)return;
@@ -3406,6 +3419,11 @@ cv.addEventListener('pointerdown',()=>{const c=cur;if(!c||c._eb)return; // на�
  if(sid)c._eb=edSnap([sid],[]);else if(c.mv)c._eb=edSnap(Object.keys(c.os||{}),[c.mv]);else if(c.gmv||c.gsz)c._eb=edSnap(Object.keys(c.os||{}),Object.keys(c.oi||{}));
  if(c._eb)c._ep=page});
 cv.addEventListener('pointerleave',()=>{ptr=null;drawOverlay()});
+if(isTeacher){
+ const hidePointer=()=>{ptr=null;ovRq()};
+ cv.addEventListener('pointercancel',hidePointer);
+ addEventListener('blur',hidePointer)
+}
 
 // ---------- клавиатура (Cmd/Ctrl+Z работает и после клика по кнопкам) ----------
 const isTextTarget=t=>!!t&&(t.tagName==='TEXTAREA'||(t.tagName==='INPUT'&&/^(text|number|search|password|email|url|tel)$/i.test(t.type||'text')));
@@ -3867,6 +3885,7 @@ function edApply(pg,S){ // вернуть объекты к сохранённо
 // отмена и возврат — только на открытой доске (раньше Ctrl+Z на «Доске 2» незаметно стирал последнее с «Доски 1»)
 function popPage(a){for(let i=a.length-1;i>=0;i--)if(a[i].page===page)return a.splice(i,1)[0];return null}
 function undo(){
+ if(accessLocked)return;
  for(let m;(m=popPage(mine));){ // если объект уже стёр кто-то другой — эту запись пропускаем и отменяем следующее действие, а не «молчим»
   if(m.pasted){if(undoPaste(m))return;continue}
   if(m.edit){if(edApply(m.page,m.edit.b)){redo.push({page:m.page,edit:{b:m.edit.a,a:m.edit.b}});redraw();return}continue}
@@ -3880,6 +3899,7 @@ function undo(){
   send({t:'erase',page:m.page,id:m.id});redraw();return}
 }
 function redoAct(){
+ if(accessLocked)return;
  for(let r;(r=popPage(redo));){
   if(r.pasted){
    r.pasted.forEach(d=>restoreObj(page,d));mine.push({page,pasted:r.pasted.map(d=>d.id)});
@@ -7730,14 +7750,7 @@ $('bgs').onchange=()=>{
  const op={t:'pagePaper',id:page,ruling:$('bgs').value};
  applyPaper(op);send(op);redraw();
 };
-async function refreshAccess(){if(teamBase)return;
- const version=++accessVersion;
- try{
-  const res=await fetch('/api/'+room+'/access',{headers:boardHeaders(),cache:'no-store'});
-  if(!res.ok)throw Error();
-  const data=await res.json();
-  if(version!==accessVersion)return;
-  const locked=!!data.locked;
+function applyAccess(locked){
   if(locked!==accessLocked){
    accessLocked=locked;viewOnly=locked||!!phone?.reading;phone?.sync();
    document.body.classList.toggle('boardLocked',locked);
@@ -7746,13 +7759,26 @@ async function refreshAccess(){if(teamBase)return;
    $('vbadge').textContent='Только просмотр';
    if(locked){
     clearTimeout(holdT);cur=null;curPid=null;msel=null;cropM=null;sectionPen=null;
+    clearTimeout(curTm);curTm=0;curPend=null;
+    laserBuf=[];delete lasers[me];midHeld=null;
+    $('mmenu').hidden=true;
     closeText();editImg=null;editStroke=null;
    }
    renderPages();setCursor();redraw();
   }
+}
+async function refreshAccess(){if(teamBase)return;
+ const version=++accessVersion;
+ try{
+  const res=await fetch('/api/'+room+'/access',{headers:boardHeaders(),cache:'no-store'});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  if(version!==accessVersion)return;
+  const locked=!!data.locked;
+  applyAccess(locked);
   const button=$('boardAccess');
-  button.hidden=!data.pupils;
-  if(!data.pupils)return;
+  button.hidden=!isTeacher||!data.pupils;
+  if(button.hidden){button.onclick=null;button.textContent='';return}
   const label=p=>p.locked?'Вернуть доступ к доске':'Ограничить доступ к доске';
   async function toggle(p,b){
    b.disabled=true;
