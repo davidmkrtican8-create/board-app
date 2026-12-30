@@ -45,3 +45,40 @@ test('review material survives draft and assignment and is absent from student h
   assert.equal(student.tasks[i].short,false);
  }
 });
+
+test('MathStart previews require a submitted assignment and teacher access, never enter public tasks',async t=>{
+ const app=fixture(t),auth={'x-admin':'test-only-password'},url='/api/admin/hw?s='+sid;
+ const post=async data=>JSON.parse((await app.request(url,{s:sid,...data},auth)).body);
+ const draft=await post({t:'draft',tasks:[{img:png,preview:png},{img:png}]});
+ await post({t:'add',tasks:draft.tasks.reverse().map(k=>({imgName:k.img}))});
+ const [h]=JSON.parse((await app.request(url,undefined,auth)).body);
+ const review=url+'&review='+h.id;
+ const read=async()=>JSON.parse((await app.request(review,undefined,auth)).body);
+ assert.deepEqual(await read(),[]);
+ const student='/api/'+sid+'/hw';
+ await app.request(student,{t:'photo',id:h.id,src:png});
+ await app.request(student,{t:'submit',id:h.id});
+ assert.deepEqual(await read(),[{task:h.tasks[1].id,src:png}]);
+ assert.notEqual((await app.request(review)).status,200);
+ assert.equal((await app.request(student)).body.includes('base64'),false);
+ assert.equal((await app.request(url,undefined,auth)).body.includes('base64'),false);
+});
+
+test('MathStart requires the full analogue number, section and a unique reciprocal cell',async()=>{
+ const part=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
+ const check=vm.runInNewContext(part('async function destXY','// Отправки')+part('function pendingReference','function referenceBounds')+
+  part('const bookNumber =','const answerNumber=')+part('const mathSections=','async function mathPreview')+';mathCell');
+ const key='13.1.2',a=link('ans::'+key,700),cell={rect:[56,480,128.86,506],dest:'task::'+key};
+ const xyz=(page,x,y)=>[page-1,{name:'XYZ'},x,y];
+ const destinations={'task::13.1':xyz(5,72,610),[a.dest]:xyz(30,64,495),[cell.dest]:xyz(17,72,699)};
+ const label={str:'№'+key,transform:[1,0,0,1,80,490]};
+ const cells=[cell];
+ const doc={getOutline:()=>[{title:'С кратким ответом',dest:xyz(1,0,0)},{title:'С развёрнутым ответом',dest:xyz(5,0,0)}],
+  getDestination:k=>destinations[k],getPage:p=>({getAnnotations:()=>p===30?cells:[],getViewport:()=>({width:595}),
+   getTextContent:()=>({items:p===30?[label]:[text('Аналог '+key,690)]})})};
+ assert.equal((await check(doc,17,[a])).key,key);
+ assert.equal(await check(doc,17,[a,a]),undefined);
+ cells.push(cell);assert.equal(await check(doc,17,[a]),undefined);cells.pop();
+ label.str='№13.1';assert.equal(await check(doc,17,[a]),undefined);label.str='№'+key;
+ destinations['task::13.1']=xyz(2,72,610);assert.equal(await check(doc,17,[a]),undefined);
+});

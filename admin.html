@@ -2195,9 +2195,115 @@ async function reviewReference(doc,refs,info){
   if(src.length>100&&src.length<=1500000)info.sol=src;
  }finally{canvas.width=canvas.height=0}
 }
+// Проверяем обе стороны перехода в том же экземпляре MathStart.
+// Номер включает раздел и весь суффикс аналога. У PDF с кривыми вместо
+// текста идентификатором служит точная пара взаимных закладок XYZ.
+const mathSections=new WeakMap();
+async function mathSection(doc,pn,a,key,target){
+ if(!mathSections.has(doc))mathSections.set(doc,(async()=>{
+  const list=[];
+  for(const section of await doc.getOutline()||[]){
+   const extended=/РАЗВ[ЁЕ]РНУТ/i.test(section.title);
+   const children=section.items?.length?section.items:[section];
+   for(const [i,child] of children.entries()){
+    const pos=await destXY(child.dest,doc);
+    if(pos)list.push({page:pos.page,extended,number:extended?(children.length===6?20:13)+i:null})
+   }
+  }
+  const first=list.find(l=>l.extended);
+  if(first){
+   const links=await (await doc.getPage(first.page)).getAnnotations();
+   const answers=links.filter(l=>Array.isArray(l.dest)&&Math.abs(l.rect[0]-456.8)<1&&Math.abs(l.rect[2]-524)<1);
+   const start=answers.sort((a,b)=>b.rect[3]-a.rect[3])[0];
+   if(start)list.answerStart=await destXY(start.dest,doc);
+  }
+  return list;
+ })());
+ const list=await mathSections.get(doc);
+ // В ОГЭ после второй части начинаются аналоги практических задач первой части.
+ // Их ссылки ведут до начала таблицы развёрнутых ответов.
+ if(!key&&(!list.answerStart||target.page<list.answerStart.page))return false;
+ let page=pn;
+ // У аналога закладка слева ведёт на исходное задание в основном разделе.
+ if(key&&key.split('.').length>2){
+  const prototype=await destXY('task::'+key.split('.').slice(0,2).join('.'),doc);
+  if(!prototype||prototype.page>=pn)return false;
+  page=prototype.page;
+ }else if(!key&&a.rect[3]-a.rect[1]>31){
+  const row=(await (await doc.getPage(pn)).getAnnotations()).filter(l=>Array.isArray(l.dest)&&
+   l.rect[0]<a.rect[0]&&l.rect[0]>350&&Math.abs(l.rect[3]-a.rect[3])<1);
+  if(row.length!==1)return false;
+  const proto=await destXY(row[0].dest,doc);
+  if(!proto||proto.page>=pn)return false;
+  page=proto.page;
+ }
+ const part=list.filter(l=>l.page<=page).at(-1);
+ return !!part?.extended&&(!key||part.number===Number(key.split('.')[0]));
+}
+async function mathCell(doc,pn,links){
+ const candidates=links.filter(a=>typeof a.dest==='string'?a.dest.startsWith('ans::'):
+  Array.isArray(a.dest)&&Math.abs(a.rect[0]-456.8)<1&&Math.abs(a.rect[2]-524)<1);
+ if(candidates.length!==1)return;
+ const a=candidates[0],named=typeof a.dest==='string',key=named&&/^ans::(\d+(?:\.\d+)+)$/.exec(a.dest)?.[1];
+ if(named&&!key)return;
+ const t=await destXY(a.dest,doc);
+ if(!t||t.page<=pn||!t.y||!await mathSection(doc,pn,a,key,t))return;
+ const pg=await doc.getPage(t.page),vp=pg.getViewport({scale:1});
+ const cells=(await pg.getAnnotations()).filter(l=>l.dest&&Math.abs(l.rect[2]-l.rect[0]-72.86)<1);
+ const matches=cells.filter(({rect:r})=>Math.abs(r[0]+8.08-t.x)<1&&t.y>r[1]&&t.y<r[3]);
+ if(matches.length!==1)return;
+ const cell=matches[0], [x,b,right,top]=cell.rect;
+ if(named&&(cell.dest!=='task::'+key||cells.filter(l=>l.dest===cell.dest).length!==1))return;
+ if(!named&&(!Array.isArray(cell.dest)||cell.dest[1]?.name!=='XYZ'||a.dest[1]?.name!=='XYZ'))return;
+ const back=await destXY(cell.dest,doc);
+ if(back?.page!==pn||Math.abs(back.y-a.rect[3]+1)>1||Math.abs(back.x-72.28)>1)return;
+ const source=await doc.getPage(pn);
+ const heads=numberedHeadings((await source.getTextContent()).items).filter(h=>h.y>=a.rect[1]-1&&h.y<=a.rect[3]+1);
+ const items=(await pg.getTextContent()).items;
+ const labels=items.filter(i=>i.transform[4]>=x&&i.transform[4]<right&&i.transform[5]>=b&&i.transform[5]<=top&&i.str.includes('№'));
+ if(named&&(heads.length!==1||heads[0].number!==key||labels.length!==1||labels[0].str.replace(/\s/g,'')!=='№'+key))return;
+ if(!named){
+  if(heads.length||labels.length)return;
+  // Дополнительная ссылка на сам номер внутри ячейки подтверждает ту же шапку.
+  const numbers=(await pg.getAnnotations()).filter(l=>Array.isArray(l.dest)&&l.rect[0]>x&&l.rect[2]<right&&l.rect[1]>=b&&l.rect[3]<=top);
+  if(numbers.length!==1)return;
+  const header=await destXY(numbers[0].dest,doc);
+  if(header?.page!==pn||Math.abs(header.y-a.rect[3])>2)return;
+ }
+ const next=cells.filter(l=>l.rect[0]>right&&l.rect[1]<top&&l.rect[3]>b);
+ const end=Math.min(vp.width-48,...next.map(l=>l.rect[0]));
+ if(end-right<14||cells.some(l=>l!==cell&&Math.abs(l.rect[0]-x)<2&&l.rect[3]>b&&l.rect[1]<top))return;
+ const bounds=[x-2,b-4,end-1,top+4];
+ if(pendingReference(items,bounds))return;
+ return {pg,vp,bounds,right,key};
+}
+async function mathPreview(doc,pn,links,info){
+ const cell=await mathCell(doc,pn,links);
+ if(!cell||doc!==pdf)return;
+ const {pg,vp,bounds:[x,b,end,top],right}=cell,scale=3;
+ const c=document.createElement('canvas');
+ c.width=Math.ceil((end-x)*scale);c.height=Math.ceil((top-b)*scale);
+ try{
+  const ctx=c.getContext('2d',{willReadFrequently:true});
+  await pg.render({canvasContext:ctx,viewport:pg.getViewport({scale,offsetX:-x*scale,offsetY:-(vp.height-top)*scale}),intent:'print'}).promise;
+  const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+  let ink=0,last=0;
+  for(let y=2;y<c.height-2;y++)for(let u=Math.ceil((right-x+3)*scale);u<c.width-2;u++){
+   const j=4*(y*c.width+u);
+   if(pixels[j]<140&&pixels[j+1]<140&&pixels[j+2]<140){ink++;last=Math.max(last,u)}
+  }
+  if(ink<24||doc!==pdf)return;
+  const out=document.createElement('canvas');out.width=Math.min(last+20,c.width);out.height=c.height;
+  out.getContext('2d').drawImage(c,0,0);
+  const image=out.toDataURL('image/png');
+  if(image.length<=300000)info.preview=image;
+  out.width=out.height=0;
+ }finally{c.width=c.height=0}
+}
 async function cardInfo(fy0,fy1,withRef=true){
  const doc=pdf,pn=pageNo,pg=await doc.getPage(pn),H=pg.getViewport({scale:1}).height,top=H*(1-fy0),bot=H*(1-fy1);
  let links=(await pg.getAnnotations()).filter(a=>a.subtype==='Link'&&a.dest&&a.rect[1]>=bot-2&&a.rect[3]<=top+2).sort((a,b)=>b.rect[0]-a.rect[0]);
+ const headerSelected=links.length>0;
  if(!links.length&&pdf===doc&&withRef){
   // Обводка стилусом может захватывать только текст условия без кнопок в шапке.
   const row=(await hdrRows(pn)).filter(r=>r.refs&&r.y>=top-2&&r.y-top<65).sort((a,b)=>a.y-b.y)[0];
@@ -2230,7 +2336,10 @@ async function cardInfo(fy0,fy1,withRef=true){
   const a=it.map(i=>i.str).join('').trim().replace(/\.$/,'').replace(/[↑−–]/g,'-').replace(/\s+/g,'');
   if(flat&&/^-?\d+([.,]\d+)?$/.test(a))out.ans=a;
  }
- if(withRef)await reviewReference(doc,refs,out).catch(()=>{});
+ if(withRef){
+  if(headerSelected)await mathPreview(doc,pn,links,out).catch(()=>{});
+  await reviewReference(doc,refs,out).catch(()=>{});
+ }
  return out;
 }
 function goto(p,y,push=true){
@@ -2358,12 +2467,18 @@ async function ansAt(dest){const t=await dpos(dest);if(!t)return '';const tc=awa
  const it=tc.items.filter(i=>i.str.trim()&&i.transform[4]>t.x+30&&i.transform[4]<t.x+160&&i.transform[5]<=t.y+2&&i.transform[5]>=t.y-20).sort((a,b)=>a.transform[4]-b.transform[4]);
  const ys=it.map(i=>i.transform[5]),a=it.map(i=>i.str).join('').trim().replace(/\.$/,'').replace(/[↑−–]/g,'-').replace(/\s+/g,'');
  return ys.length&&Math.max(...ys)-Math.min(...ys)<2.5&&/^-?\d+([.,]\d+)?$/.test(a)?a:''}
-async function cardAt(p,topY,k){ // карточка на странице p, у которой шапка на высоте topY → картинка
+async function cardAt(p,topY,k,match){ // карточка на странице p, у которой шапка на высоте topY → картинка
  const page=await pdf.getPage(p),base=page.getViewport({scale:1}),dvp=page.getViewport({scale:500/base.width}),oc=document.createElement('canvas');
  oc.width=Math.round(dvp.width);oc.height=Math.round(dvp.height);const g=oc.getContext('2d',{willReadFrequently:true});if(!g)throw Error('нет памяти под картинку');
  await page.render({canvasContext:g,viewport:dvp,intent:'print'}).promise;
  const fy=1-topY/base.height,cs=detect(oc).map(([s,e])=>[Math.max(0,(s-2)/oc.height),Math.min(1,(e+2)/oc.height)]);const H=oc.height;oc.width=oc.height=0;
  const c=cs.find(([a,b])=>fy>=a-.03&&fy<=b)||cs.sort((x,y)=>Math.abs(x[0]-fy)-Math.abs(y[0]-fy))[0];if(!c)return null;
+ if(match){
+  // Для снимка ответа не используем приблизительное попадание в соседнюю карточку.
+  const inside=y=>1-y/base.height>=c[0]&&1-y/base.height<=c[1];
+  const rows=(await hdrRows(p)).filter(row=>inside((row.y+row.top)/2));
+  match.exact=rows.length===1&&Math.abs(rows[0].top-topY)<1;
+ }
  const src=await crop(.09,c[0],.91,c[1],p,k);
  return src&&src.length>3000?src:null} // почти пустая картинка — не вышло нарисовать (так бывает на iPad, когда кончается память)
 const usedKey=sid=>'anaUsed:'+book+':'+sid;
@@ -2381,11 +2496,13 @@ async function autoAnalog(fy0,fy1,bid,fromSel){
   const id=a=>a.p+':'+Math.round(a.top),notSelf=A.list.filter(a=>!(A.self&&a.p===A.self.p&&Math.abs(a.top-A.self.y)<6));
   let pool=notSelf.filter(a=>!used.includes(id(a)));if(!pool.length)pool=notSelf;if(!pool.length){msg('Других аналогов у этой задачи нет',4000);return}
   const a=pool[Math.floor(Math.random()*pool.length)];
-  let [src,info,ans]=await Promise.all([cardAt(a.p,a.top).catch(()=>null),cardInfo(fy0,fy1,false).catch(()=>null),ansAt(a.ans).catch(e=>{logAna('ansAt '+(e&&e.message||e));return ''})]); // не прочитался ответ — аналог всё равно добавляем, без ответа
-  if(!src){await new Promise(z=>setTimeout(z,400));src=await cardAt(a.p,a.top,.6).catch(()=>null)} // вторая попытка — картинка помельче
+  const match={};
+  let [src,info,ans]=await Promise.all([cardAt(a.p,a.top,undefined,match).catch(()=>null),cardInfo(fy0,fy1,false).catch(()=>null),ansAt(a.ans).catch(e=>{logAna('ansAt '+(e&&e.message||e));return ''})]); // не прочитался ответ — аналог всё равно добавляем, без ответа
+  if(!src){await new Promise(z=>setTimeout(z,400));src=await cardAt(a.p,a.top,.6,match).catch(()=>null)} // вторая попытка — картинка помельче
   if(!src){logAna('cardAt-empty p'+a.p);msg('Аналог не добавился: не получилось вырезать картинку. Попробуйте ещё раз или добавьте задачу кнопкой «+ ДЗ».',6000);return}
   const refs=a.refs||labeledRefs(a.links,(await (await doc.getPage(a.p)).getTextContent()).items);
   const details={num:info?.num,ans:info?.ext||(refs?.sol&&!refs.ans)?'':ans};
+  if(match.exact)await mathPreview(doc,a.p,a.links,details).catch(()=>{});
   await reviewReference(doc,refs,details).catch(()=>{});
   if(doc!==pdf)return;
   const r=await window.hwAutoAdd(sid,src,details,A.ck+'#'+id(a)+(bid?'@'+bid:'')); // @id — какая задача на доске его «породила»
@@ -3100,7 +3217,7 @@ function mark(t){const m=document.querySelector('#hwtray .dst');if(m)m.textConte
 function saveDraft(d=draft){if(!d)return saving;
  clearTimeout(d.saveTimer);d.saveTimer=0;
  saving=saving.then(async()=>{const tk=d.tasks.slice(),revision=d.revision;
-  const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft',s:d.sid,title:d.title,due:d.due,tasks:tk.map(k=>Object.assign(k.imgName?{imgName:k.imgName}:{img:k.src},k.solName?{solName:k.solName,answerOnly:k.answerOnly}:k.sol?{sol:k.sol,answerOnly:k.answerOnly}:{},{w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans,auto:k.auto,key:k.key||''}))})}).catch(()=>null);
+  const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'draft',s:d.sid,title:d.title,due:d.due,tasks:tk.map(k=>Object.assign(k.imgName?{imgName:k.imgName}:{img:k.src,preview:k.preview},k.solName?{solName:k.solName,answerOnly:k.answerOnly}:k.sol?{sol:k.sol,answerOnly:k.answerOnly}:{},{w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans,auto:k.auto,key:k.key||''}))})}).catch(()=>null);
   const j=r&&(r.ok||r.status===503)?await r.json().catch(()=>null):null;
   if(!j||j.error||!Array.isArray(j.tasks)){if(draft===d)mark('⚠️ Черновик не сохранился. '+(j&&j.error||'Попробуйте ещё раз.'));return false}
   tk.forEach((k,i)=>{if(j.tasks[i]&&j.tasks[i].img)k.imgName=j.tasks[i].img;if(j.tasks[i]&&j.tasks[i].sol)k.solName=j.tasks[i].sol});
@@ -3142,7 +3259,7 @@ async function autoAdd(sid,src,info,key){
  if(pk&&d.tasks.some(k=>(k.key||'').split('#')[0]===pk)){
   rememberBookTasks(sid,d.tasks);return{dup:true,n:d.tasks.length};
  }
- const r=await fit(src);const t=Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans,key,sol:info.sol,answerOnly:!!info.answerOnly});
+ const r=await fit(src);const t=Object.assign(r,{text:'',num:info.num||0,ans:info.ans||'',auto:!!info.ans,key,preview:info.preview,sol:info.sol,answerOnly:!!info.answerOnly});
  const previous=key.startsWith('dz:')?await legacyBookTask(d.tasks,r):null;
  if(previous)previous.key=key;
  else d.tasks.push(t);
@@ -3443,7 +3560,7 @@ async function sendDraft(){
  if(unsavedDrafts.get(d.sid)===d&&!await saveDraft(d))return;
  await saving;if(draft!==d)return;
  const due=d.due?new Date(d.due+'T23:59').getTime():0;
- const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'add',s:d.sid,title:d.title.trim()||new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due,tasks:d.tasks.map(k=>Object.assign(k.imgName?{imgName:k.imgName,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans}:{img:k.src,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans},k.solName?{solName:k.solName,answerOnly:k.answerOnly}:k.sol?{sol:k.sol,answerOnly:k.answerOnly}:{})),rep:d.repInfo&&d.repInfo.on?d.rep:[]})});
+ const r=await api('/api/admin/hw',{method:'POST',body:JSON.stringify({t:'add',s:d.sid,title:d.title.trim()||new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long'}),due,tasks:d.tasks.map(k=>Object.assign(k.imgName?{imgName:k.imgName,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans}:{img:k.src,preview:k.preview,w:k.w,h:k.h,text:k.text,num:k.num,ans:k.ans},k.solName?{solName:k.solName,answerOnly:k.answerOnly}:k.sol?{sol:k.sol,answerOnly:k.answerOnly}:{})),rep:d.repInfo&&d.repInfo.on?d.rep:[]})});
  const j=r.ok||r.status===503?await r.json():{error:'Не получилось отправить (слишком большие картинки?)'};
  if(j.error){alert(j.error);return}
  clearTimeout(d.saveTimer);d.saveTimer=0;
@@ -3498,7 +3615,7 @@ async function openList(d,sid){
  });
 }
 // фото тетради ученика: повернуть и сделать пометки (перо, текст). Сохраняется вместо исходного фото — ученик видит пометки в своём кабинете
-async function photoEdit(sid,h,index,done,edit=false){
+async function photoEdit(sid,h,index,done,edit=false,reviewImages){
  const photos=h.photos.slice();let name=photos[index];
  const o=el('div',{className:'dlg photoDialog'}),b=el('div',{className:'wide'});b.style.maxWidth='1200px';o.append(b);document.body.append(o);
  let im=new Image();im.src=imgU(sid,name);try{await im.decode()}catch(e){alert('Не получилось открыть фото');o.remove();return}
@@ -3628,6 +3745,17 @@ async function photoEdit(sid,h,index,done,edit=false){
  document.addEventListener('keydown',kd,true);
  b.append(el('div',{className:'row'},el('b',{className:'grow',textContent:'Фото решения'}),...(photos.length>1?[prev,count,next]:[]),save,bt('Закрыть','Без сохранения (Esc)',close)),
   tools,view,el('div',{className:'mut',textContent:'Пометки увидит ученик в своём кабинете: фото сохранится с ними (и повёрнутым). Ctrl+Z — отменить, Ctrl+Enter — сохранить, Esc — закрыть.'}));
+ // Отдельно от холста с пометками — ответ не попадёт в сохранённое фото.
+ if(reviewImages)reviewImages.then(images=>{
+  if(!images.length||!view.isConnected)return;
+  const strip=el('div',{style:'display:flex;align-items:center;gap:12px;overflow-x:auto;flex:none;max-height:100px'});
+  for(const {task,src} of images){
+   const n=h.tasks.findIndex(t=>t.id===task)+1;if(!n)continue;
+   const im=el('img',{src,alt:'Ответ к задаче '+n,style:'width:auto;max-height:64px;max-width:65vw;cursor:zoom-in;border-radius:6px',onclick:()=>zoomPic(src)});
+   strip.append(el('div',{style:'flex:none'},el('small',{textContent:'Задача '+n+' · только вам',style:'display:block'}),im))
+  }
+  view.before(strip);resize()
+ });
  setMode(edit?'pen':'pan');mkBase();draw();resetZoom.focus({preventScroll:true});
 }
 const plB=n=>{const m=n%10,h=n%100;return m===1&&h!==11?'балл':m>=2&&m<=4&&(h<12||h>14)?'балла':'баллов'};
@@ -3761,6 +3889,7 @@ async function openOne(d,sid,id){
   d.b.append(el('div',{className:'row'},el('button',{className:'pri',textContent:'Добавить ошибки на доску',disabled:!errors.length,onclick:()=>copy()}),
    el('span',{className:'mut',textContent:errors.length?'По итогам проверки: '+errors.length:'Ошибок нет'})));
  }
+ const answerSlots=new Map();
  h.tasks.forEach((t,i)=>{
   const c=el('div',{className:'ct'});
   c.append(el('div',{className:'r'},el('b',{textContent:'Задача '+(i+1)}),t.num?el('span',{className:'chip',textContent:'№'+t.num}):null,t.rep?el('span',{className:'chip',textContent:'🔁 работа над ошибками'}):null));
@@ -3779,7 +3908,11 @@ async function openOne(d,sid,id){
    si.onclick=()=>zoomPic(si.src);sb.append(si);c.firstElementChild.append(toggle);c.append(sb);
   }
   const r=el('div',{className:'r'});
-  if(!t.ans&&!t.sol&&t.num)r.append(el('span',{className:'mut',textContent:'Ответ из сборника не сохранён'}));
+  if(!t.ans&&!t.sol&&t.num)r.append(el('span',{className:'mut missingAnswer',textContent:'Ответ из сборника не сохранён'}));
+  if(t.img&&['sent','checked'].includes(h.st)){
+   const slot=el('div',{hidden:true,style:'max-width:100%;margin:4px 0'});
+   answerSlots.set(t.id,slot);r.append(slot);
+  }
   if(!t.ans&&t.sol)r.append(el('button',{textContent:'Показать ответ',title:'Только преподавателю',onclick:()=>showSol(imgU(sid,t.sol),'Задача '+(i+1)+' · '+(t.answerOnly?'Ответ':'Решение и ответ')+' · только вам')}));
   if(t.ans){const a=h.answers[t.id];r.append(el('span',{textContent:'Ответ ученика: '}),el('b',{textContent:a||'—'}),el('span',{className:'mut',textContent:'(правильный: '+t.ans+')'}));
    if(h.auto[t.id]!==undefined)r.append(el('span',{className:h.auto[t.id]?'ok':'no',textContent:h.auto[t.id]?'✓ автопроверка':'✗ автопроверка'}))}
@@ -3799,6 +3932,17 @@ async function openOne(d,sid,id){
   y.onclick=()=>{marks[t.id]=marks[t.id]===1?undefined:1;upd();changed()};n.onclick=()=>{marks[t.id]=marks[t.id]===0?undefined:0;upd();changed()};upd();
   r.append(t.ans?el('span',{style:'margin-left:auto'}):el('span',{style:'width:6px'}),y,n);c.append(r);d.b.append(c);
  });
+ const reviewImages=answerSlots.size?api('/api/admin/hw?s='+encodeURIComponent(sid)+'&review='+encodeURIComponent(id),{cache:'no-store'})
+  .then(res=>res.ok?res.json():[]).then(data=>Array.isArray(data)?data:[]).catch(()=>[]):Promise.resolve([]);
+ reviewImages.then(images=>{
+   for(const {task,src} of images){
+    const slot=answerSlots.get(task);if(!slot?.isConnected)continue;
+    const im=el('img',{src,alt:'Ответ из сборника',title:'Увеличить ответ',style:'display:block;max-width:100%;height:auto;max-height:none;cursor:zoom-in;border-radius:6px'});
+    im.onload=()=>{im.style.width=Math.round(im.naturalWidth*.55)+'px';slot.parentElement?.querySelector('.missingAnswer')?.remove();slot.hidden=false};
+    im.onclick=()=>zoomPic(src);
+    slot.append(el('small',{className:'mut',textContent:'Ответ из сборника · только вам'}),im)
+   }
+  }).catch(()=>{});
  totUpd();d.b.append(el('div',{style:'display:flex'},tot)); // «Итого» — появляется, как только вписаны баллы
  d.b.append(el('b',{textContent:'Решение ученика'}));
  const sol=el('div',{className:'r',style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center'});
@@ -3807,7 +3951,7 @@ async function openOne(d,sid,id){
  d.b.append(sol);
  if(h.photos.length){const ph=el('div',{className:'phs'});h.photos.forEach((p,i)=>{
   const im=el('img',{loading:'lazy',src:imgU(sid,p),title:'Открыть фото'});
-  const open=edit=>photoEdit(sid,h,i,(name,j)=>{ph.querySelectorAll('img')[j].src=imgU(sid,name)},edit);
+  const open=edit=>photoEdit(sid,h,i,(name,j)=>{ph.querySelectorAll('img')[j].src=imgU(sid,name)},edit,reviewImages);
   im.onclick=()=>open(false);
   ph.append(el('div',{style:'display:flex;flex-direction:column;gap:4px;align-items:center'},im,el('button',{textContent:'✏️ Пометки',style:'font-size:12px;padding:2px 8px',onclick:()=>open(true)})))});d.b.append(ph)}
  const cm=el('textarea',{maxLength:2000,value:draft?draft.comment:h.comment||'',placeholder:'Комментарий ученику (необязательно)'});d.b.append(cm);cm.oninput=changed;if(local){reviews.set(key,state);flush()}

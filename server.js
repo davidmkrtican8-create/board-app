@@ -915,7 +915,11 @@ function hwSave(sid) {
     throw new HomeworkStorageError(sid, 'сохранить файл', e);
   }
   const removed = hwChanges.get(sid);
-  for (const name of removed) fs.unlink(path.join(HWD, sid, name), () => {});
+  for (const name of removed) {
+    fs.unlink(path.join(HWD, sid, name), () => {});
+    const preview=path.join(HWD,sid,name+'.review');
+    if(fs.existsSync(preview))fs.unlink(preview,()=>{});
+  }
   removed.clear();
 }
 function hwForStats(sid) {
@@ -927,6 +931,18 @@ function hwForStats(sid) {
   }
 }
 const HIMG = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+\/=]+)$/, HNAME = /^[a-f0-9]{16}\.(jpg|png|webp)$/;
+// Превью хранятся отдельно, расширение .review недоступно через /hwimg/.
+function reviewImage(sid,name,src) {
+  if(!HNAME.test(name)||typeof src!=='string'||src.length>300000||!src.startsWith('data:image/png;base64,')||!HIMG.test(src))return;
+  const bytes=Buffer.from(src.slice(22),'base64');
+  if(bytes.length<24||bytes.readUInt32BE(0)!==0x89504e47||bytes.readUInt32BE(16)>2000||bytes.readUInt32BE(20)>600)return;
+  try {fs.writeFileSync(path.join(HWD,sid,name+'.review'),bytes,{mode:0o600,flag:'wx'});}
+  catch(e){throw new HomeworkStorageError(sid,'сохранить ответ',e);}
+}
+function copyPreview(from,n,to,m){
+  const file=path.join(HWD,from,n+'.review');
+  if(fs.existsSync(file))fs.copyFileSync(file,path.join(HWD,to,m+'.review'));
+}
 function hwImg(sid, src, lim) { // сохранить картинку, вернуть имя файла
   if (typeof src !== 'string' || src.length > lim) return null;
   const m = HIMG.exec(src); if (!m) return null;
@@ -948,13 +964,13 @@ const repOn = tid => !REPOFF[tid];
 function hwCopy(sid, n) { // копия картинки под новым именем (у каждой домашки и у копилки ошибок — свои файлы)
   if (!HNAME.test(String(n))) return null;
   const m = crypto.randomBytes(8).toString('hex') + n.slice(n.lastIndexOf('.'));
-  try { fs.copyFileSync(path.join(HWD, sid, n), path.join(HWD, sid, m)); return m; }
+  try { fs.copyFileSync(path.join(HWD, sid, n), path.join(HWD, sid, m)); copyPreview(sid,n,sid,m); return m; }
   catch (e) { throw new HomeworkStorageError(sid, 'скопировать вложение', e); }
 }
 function hwCopyTo(from, n, to) { // картинку задачи группы — в папку участника
   if (!HNAME.test(String(n))) return null;
   const m = crypto.randomBytes(8).toString('hex') + n.slice(n.lastIndexOf('.'));
-  try { fs.mkdirSync(path.join(HWD, to), { recursive: true }); fs.copyFileSync(path.join(HWD, from, n), path.join(HWD, to, m)); return m; }
+  try { fs.mkdirSync(path.join(HWD, to), { recursive: true }); fs.copyFileSync(path.join(HWD, from, n), path.join(HWD, to, m)); copyPreview(from,n,to,m); return m; }
   catch (e) { throw new HomeworkStorageError(to, 'скопировать вложение', e); }
 }
 const repDue = H => (H.mis || []).filter(x => !x.out && Date.now() - x.at >= REP_DAYS * 864e5).sort((a, b) => a.at - b.at).slice(0, REP_MAX);
@@ -2116,6 +2132,21 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
   if (req.method === 'GET' && u.pathname === '/api/admin/hw') {
     const sid = String(u.searchParams.get('s') || '');
     if (!own(sid)) { res.writeHead(404); return res.end(); }
+    if (u.searchParams.has('review')) {
+      res.setHeader('Cache-Control','private, no-store');
+      const h=hwOf(sid).list.find(x=>x.id===u.searchParams.get('review'));
+      if(!h||!['sent','checked'].includes(h.st))return json(res,[]);
+      const result=[];
+      for(const t of h.tasks){
+        if(!HNAME.test(t.img))continue;
+        const file=path.join(HWD,sid,t.img+'.review');
+        try {
+          const src='data:image/png;base64,'+fs.readFileSync(file).toString('base64');
+          result.push({task:t.id,src});
+        } catch(e){if(e.code!=='ENOENT')throw new HomeworkStorageError(sid,'прочитать ответ',e);}
+      }
+      return json(res,result);
+    }
     if (u.searchParams.get('boards') === '1') return json(res, room(sid)?.s.pages.map(({ id, title }) => ({ id, title })) || []);
     return json(res, hwOf(sid).list);
   }
@@ -2129,7 +2160,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
       const mine = new Set(old.tasks.map(t => t.img).concat(old.tasks.map(t => t.sol)).filter(Boolean)), tasks = [];
       for (const t of j.tasks) {
         let img = null, sol = null;
-        if (t.imgName && mine.has(t.imgName)) img = t.imgName; else if (t.img) img = hwImg(sid, t.img, 880000);
+        if (t.imgName && mine.has(t.imgName)) img = t.imgName; else if (t.img) { img = hwImg(sid, t.img, 880000); reviewImage(sid,img,t.preview); }
         if (t.solName && mine.has(t.solName)) sol = t.solName; else if (t.sol) sol = hwImg(sid, t.sol, 1500000); // решение из PDF — видит только репетитор
         if (img) keep.add(img); if (sol) keep.add(sol);
         tasks.push({ img, sol, ...(sol && t.answerOnly ? { answerOnly: true } : {}), w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text: String(t.text || '').slice(0, 2000), num: Math.round(num(t.num, 0, 28, 0)), ans: String(t.ans || '').trim().slice(0, 80), auto: !!t.auto, key: String(t.key || '').slice(0, 200) });
@@ -2149,6 +2180,7 @@ function hwTeacher(req, res, u, me) { // /api/admin/hw…
         const dimg = t.imgName && H.draft && H.draft.tasks.some(x => x.img === t.imgName) ? t.imgName : null;
         const text = String(t.text || '').trim().slice(0, 2000), img = dimg || (t.img ? hwImg(sid, t.img, 880000) : null);
         if (!img && !text) continue;
+        if(!dimg)reviewImage(sid,img,t.preview);
         const sol = t.solName && H.draft && H.draft.tasks.some(x => x.sol === t.solName) ? t.solName : (t.sol ? hwImg(sid, t.sol, 1500000) : null);
         const nt = { id: crypto.randomBytes(4).toString('hex'), img, w: num(t.w, 1, 1e5, 1000), h: num(t.h, 1, 1e5, 600), text, num: Math.round(num(t.num, 0, 28, 0)), ans: String(t.ans || '').trim().slice(0, 80) };
         if (sol) { nt.sol = sol; if (t.answerOnly) nt.answerOnly = true; } // решение для проверки — ученику не отдаётся (hwPublic)
