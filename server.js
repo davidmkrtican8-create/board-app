@@ -3568,7 +3568,8 @@ http.createServer((req, res) => {
       cl.write('data: ' + JSON.stringify({ t: 'init', s: state, firstSheet, sheetKey, prepare:Date.now()-begin, name: who || nameOf(r.id), group: isGroup(r.id) ? nameOf(r.id) : undefined, call: [...r.call], adaptiveVoice: true, nt: 1, calc: calcAll(r.id) ? 2 : r.calc ? 1 : 0, ring: ringOf(r.id) }) + '\n\n'); // nt — заметки 📌 (у всех репетиторов); calc — калькулятор ученику: 2 всегда (физика/химия), 1 разрешил репетитор
       cl.cid = cid; r.clients.add(cl); lessons.join(r,cl); if (RID.test(cid)) { r.cidT = r.cidT || {}; r.cidT[cid] = cl.tch; } // чей это звонок: репетитора или ученика
       bcast(r, peers());
-      const ping = setInterval(() => cl.write(': ping\n\n'), 20000);
+      const heartbeat=u.searchParams.get('phone')==='1'?'event: pulse\ndata: 1\n\n':': ping\n\n';
+      const ping = setInterval(() => cl.write(heartbeat), 20000);
       req.on('close', () => {
         clearInterval(ping); r.clients.delete(cl); lessons.leave(r,cl); r.last = Date.now(); if (gz) cl.end(); bcast(r, peers());
         // доска переподключилась: новое подключение уже открыто, а старое сервер замечает закрытым позже (до 20–40 с).
