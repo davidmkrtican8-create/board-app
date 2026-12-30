@@ -240,7 +240,9 @@ body.nosidebar #side{display:none}
 #teamCaption{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #teamStage iframe{border:0;width:100%;flex:1;min-height:0}
 #app.teamViewing #main{display:none}
-.dlg .teamsPanel{width:min(720px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
+.dlg .teamsPanel{width:min(560px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
+.teamsPanel h2{display:flex;align-items:center;justify-content:space-between}
+.teamsPanel [hidden],.teamsPanel [role=status]:empty{display:none!important}
 .teamsPanel .teamRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
 .teamsPanel .teamRow :is(input,select,strong,p){flex:1 1 190px;min-width:0;margin:0;overflow-wrap:anywhere}
 .teamsPanel select{background:var(--panel);color:var(--tx);border:1px solid var(--bd);padding:10px;border-radius:10px;font:inherit}
@@ -1316,18 +1318,26 @@ async function openTeams(code,spaceId,groupId){
    pickSpace.replaceChildren(...state.spaces.map(w=>option(w.id,w.name+(!w.mine&&!w.accepted?' · приглашение':''))));
    if(state.spaces.some(w=>w.id===id))pickSpace.value=id;
    if(op?.t==='create')name.value='';
-   createBox.open=!state.spaces.length;
+   createBox.hidden=!!state.spaces.length;create.hidden=!state.spaces.length;
    pickSpace.hidden=!state.spaces.length;status.textContent='';draw();
    if(op?.t==='selection'){status.textContent='Доступ сохранён';d.b.scrollTop=0}
   }catch(e){status.textContent=e.message}finally{d.b.inert=false;head.hidden=false}
  }
- const createBox=fold('Новая команда',row(name,btn('Создать команду',()=>refresh({t:'create',name:name.value}),true)));
- head.append(row(pickSpace,btn('Обновить',()=>refresh()),btn('Закрыть',d.close)));
- d.b.append(createBox);
+ const createBox=row(name,btn('Создать команду',()=>refresh({t:'create',name:name.value}),true));
+ const extra=el('div',{hidden:true});
+ const more=btn('•••',()=>{extra.hidden=!extra.hidden;more.setAttribute('aria-expanded',String(!extra.hidden))});
+ more.title=more.ariaLabel='Действия с командой';
+ const create=btn('+',()=>{createBox.hidden=!createBox.hidden;if(!createBox.hidden)name.focus()});
+ create.title=create.ariaLabel='Новая команда';
+ const close=btn('×',d.close);close.title=close.ariaLabel='Закрыть';
+ d.b.querySelector('h2').append(close);
+ head.append(row(pickSpace,create,more),createBox,extra);
  pickSpace.onchange=draw;
  function draw(){
   const v=++version;
   content.replaceChildren();
+  extra.hidden=true;more.setAttribute('aria-expanded','false');
+  extra.replaceChildren(btn('Обновить',()=>refresh()));
   const w=state.spaces.find(x=>x.id===pickSpace.value);
   const info=textContent=>el('p',{className:'mut',textContent});
   if(!w){content.append(info('Создайте команду или обновите список после приглашения. Личные доски остаются закрытыми.'));return}
@@ -1356,7 +1366,40 @@ async function openTeams(code,spaceId,groupId){
    login.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();invite()}};
    members.append(row(login,btn('Пригласить по логину',invite,true),btn('Создать ссылку',()=>action('createLink'))));
   }
-  const source=select('Ученик или группа'), title=field('Название новой доски');
+  if(w.mine){
+   const add=select('Ученик или группа');
+   add.append(option('','+ Группа или ученик'));
+   for(const group of [true,false]){
+    const list=el('optgroup',{label:group?'Группы':'Ученики'});
+    for(const s of students.filter(s=>(s.type==='group')===group).sort((a,b)=>a.name.localeCompare(b.name,'ru'))){
+     list.append(option(s.id,s.name+(w.sidebar.some(x=>x.id===s.id)?'  ✓':'')))
+    }
+    if(list.childElementCount)add.append(list)
+   }
+   add.onchange=async()=>{
+    const sid=add.value;if(!sid||d.b.inert)return;
+    d.b.inert=true;status.textContent='Открываю…';
+    try{
+     const next=await request('',{t:'sidebar',space:w.id,sid,pin:true});
+     if(!d.o.isConnected||v!==version)return;
+     showTeamSidebar();
+     renderTeamNav(next,w.id);
+     const target=[...$('teamNav').querySelectorAll('details')].find(x=>x.dataset.key===w.id+'-person-'+sid);
+     if(target){
+      // Keep pupils in view when a group has many shared boards.
+      target.open=!students.some(s=>s.id===sid&&s.type==='group');
+      for(let node=target.parentElement?.closest('details');node;node=node.parentElement?.closest('details'))node.open=true;
+      target.firstChild.focus({preventScroll:true});
+      target.scrollIntoView({block:'nearest'});
+      $('teamNav').dataset.current=w.id
+     }
+     d.close()
+    }catch(e){status.textContent=e.message;add.value=''}finally{d.b.inert=false}
+   };
+   content.append(row(add));
+   if(groupId){add.value=groupId;groupId=null;queueMicrotask(()=>{if(add.isConnected)add.onchange()})}
+  }
+  const source=select(w.mine?'Доступ к папкам и доскам':'Ученик или группа'), title=field('Название новой доски');
   source.append(option('','Ученик или группа…'),...students.slice().sort((a,b)=>Number(b.type==='group')-Number(a.type==='group')).map(s=>option(s.id,(s.type==='group'?'Группа · ':'')+s.name)));
   const tools=el('div'),choices=el('div'),summary=info('');
   const selected=new Map();
@@ -1451,9 +1494,8 @@ async function openTeams(code,spaceId,groupId){
    sync();
   }
   const footer=row(summary,apply);footer.classList.add('shareFooter');
-  content.append(el('strong',{textContent:'Доступ к доскам'}),row(source));
-  if(w.mine)content.append(info('Отметьте доски для коллеги. Ученики не увидят доски друг друга.'),choices,footer);
-  content.append(tools);
+  if(w.mine)extra.append(fold('Доступ к папкам и доскам',row(source),choices,footer,tools));
+  else content.append(row(source),tools);
   update();
   source.onchange=async()=>{
    const sid=source.value;tools.replaceChildren();choices.replaceChildren();if(!sid)return;
@@ -1468,10 +1510,11 @@ async function openTeams(code,spaceId,groupId){
     if(v===version&&sid===source.value)show(x);
    }catch(e){status.textContent=e.message}
   };
-  if(groupId){source.value=groupId;groupId=null;source.onchange()}
+
   const shared=fold('Открытые доски ('+w.grants.reduce((n,g)=>n+g.pages.length,0)+')');
   shared.open=!w.mine;
-  content.append(shared,members);
+  if(w.grants.length)extra.append(shared);
+  content.append(members);
   const grants=new Map(w.grants.map(g=>[g.key,g])),nested=new Set();
   const url=(g,p)=>'/team/'+g.key+'/'+encodeURIComponent(p.id);
   function grantBlock(g,inside=false){
@@ -1505,7 +1548,7 @@ async function openTeams(code,spaceId,groupId){
    const remove=btn('Удалить команду',()=>{
     if(confirm('Удалить команду «'+w.name+'»? Приглашения и совместный доступ будут отменены. Исходные доски и записи сохранятся.'))action('deleteTeam')
    });
-   remove.style.color='var(--red,#dc4444)';content.append(fold('Настройки команды',row(remove)))
+   remove.style.color='var(--red,#dc4444)';extra.append(row(remove))
   }
  }
  if(!code)return refresh();
@@ -1612,8 +1655,9 @@ function renderTeamNav(state,expandKey){
   d.dataset.key=key;parent.append(d);return d
  }
  for(const w of state.spaces){
-  if(!w.mine&&!w.accepted){nav.append(el('button',{textContent:'Приглашение · '+w.name,onclick:()=>openTeams()}));continue}
+  if(!w.mine&&!w.accepted){nav.append(el('button',{textContent:'Приглашение · '+w.name,onclick:()=>openTeams(null,w.id)}));continue}
   const tree=branch(nav,w.id,w.name,state.spaces.length===1),seen=new Set(),map=new Map(w.grants.map(g=>[g.key,g]));
+  tree.addEventListener('click',()=>{nav.dataset.current=w.id});
   const sidebar=w.sidebar||[];
   const pending=new Map(),saveAccess=el('button',{className:'quickAdd pri',textContent:'Сохранить доступ'});
   const notice=el('small',{className:'rosterNote',role:'status'});
@@ -1771,15 +1815,18 @@ async function loadTeamNav(){
   }
  }
 }
+function showTeamSidebar(){
+ $('side').classList.add('teamBrowsing');$('teamNav').hidden=false;
+ $('teamToggle').textContent='← Ученики';$('teamToggle').setAttribute('aria-expanded','true');
+}
 $('teamToggle').onclick=()=>{
  if(!me?.teams)return;
  if(!$('teamNav').hidden)return closeTeamNav();
- $('side').classList.add('teamBrowsing');$('teamNav').hidden=false;
- $('teamToggle').textContent='← Ученики';$('teamToggle').setAttribute('aria-expanded','true');
+ showTeamSidebar();
  $('teamNav').textContent='Загрузка…';loadTeamNav()
 };
 $('teamBack').onclick=closeTeamNav;
-$('teamOpen').onclick=()=>openTeams();
+$('teamOpen').onclick=()=>openTeams(null,$('teamNav').dataset.current);
 function dlg(title){const o=document.createElement('div');o.className='dlg';const b=document.createElement('div');
  const h=document.createElement('h2');h.textContent=title;b.appendChild(h);o.appendChild(b);
  o.addEventListener('pointerdown',e=>{if(e.target===o)o.remove()});document.body.appendChild(o);return{o,b,close:()=>o.remove()}}
