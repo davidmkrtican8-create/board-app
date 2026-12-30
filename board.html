@@ -4801,6 +4801,10 @@ function qualityStats(id,p,stats,a){
  const pair=stats.get(transport?.selectedCandidatePairId)||rows.find(x=>x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded');
  const local=stats.get(pair?.localCandidateId),remote=stats.get(pair?.remoteCandidateId);
  const route=local?.candidateType==='relay'||remote?.candidateType==='relay'?'turn':local&&remote?'direct':null;
+ if(call.adaptiveVoice){
+  p.audioPath=route;
+  p.hasRelay=rows.some(x=>x.type==='local-candidate'&&x.candidateType==='relay');
+ }
  const rtcp=rows.find(x=>x.type==='remote-inbound-rtp'&&(x.kind||x.mediaType)==='audio');
  adaptVoice(p,rtcp);
  const prev=p.lastStats;p.lastStats=a;
@@ -4886,7 +4890,7 @@ function peer(id,round='',waitForOffer=false){
   if(st==='failed')callDiag(id,p,'не соединилось');
   if(st==='failed'||st==='disconnected'){qualityEvent(id,st);p.lastStats=null;p.high=p.low=0}
   if(st==='connected'){qualityEvent(id,p.wasConnected?'reconnected':'connected');p.limited=false;p.disconnectedAt=0;p.connectedAt=Date.now();p.wasConnected=true;audioPrio(pc)}
-  else{p.disconnectedAt=p.disconnectedAt||Date.now();p.connectedAt=0;p.goodSince=0;p.lastAudioAt=0;p.bad=0;p.bursts=0;p.q=null}
+  else{p.disconnectedAt=p.disconnectedAt||Date.now();p.connectedAt=0;p.goodSince=0;p.lastAudioAt=0;p.bad=0;p.severe=0;p.bursts=0;p.q=null}
   if(st==='failed'&&p.wasConnected)callRecoveryTick(id,p,Date.now());
   callUI()};
  tile(id,call.others.get(id)||'Участник',null);callUI();
@@ -4917,7 +4921,7 @@ async function sampleCallAudio(id,p){
   if(call.peers.get(id)!==p||p.pc.connectionState!=='connected')return;
   const a=[...stats.values()].find(r=>r.type==='inbound-rtp'&&(r.kind||r.mediaType)==='audio');
   try{call.sampleQuality?.(id,p,stats,a)}catch{}
-  if(!a){p.bursts=0;p.q=null;p.voiceHit=0;return}
+  if(!a){p.severe=0;p.bursts=0;p.q=null;p.voiceHit=0;return}
   const now=Date.now(), c={id:a.id,rx:a.packetsReceived||0,lost:a.packetsLost||0,sm:a.totalSamplesReceived||0,cs:a.concealedSamples||0},o=p.q;
   c.at=now;c.events=a.concealmentEvents;
   p.q=c;
@@ -4949,6 +4953,9 @@ async function sampleCallAudio(id,p){
    const reliable=dt>=1000&&dt<=3500&&rx>0&&sm>8000&&cs<=sm&&c.cs>=o.cs&&
     silent>=0&&silent<=cs&&status?.mic===true&&!(status.on>o.at)&&
     hz>0&&events>=0;
+   // Считаем только длинные потери речи в соседних интервалах одного потока.
+   p.severe=reliable&&events>0&&(cs-silent)*1000/hz>=Math.max(300,80*events)
+    &&(cs-silent)/sm>.15?(p.severe||0)+1:0;
    if(!reliable||now-p.voiceHit>15000)p.voiceHit=0;
    if(reliable&&events>0&&(cs-silent)*1000/hz>=Math.max(300,80*events)){
     // Даже при доле ниже 15% это не стабильный интервал для возврата.
@@ -4966,7 +4973,7 @@ async function sampleCallAudio(id,p){
   }
   p.bad=why?(p.bad||0)+1:0;
   if(p.bad===4)callDiag(id,p,why);
- }catch(e){p.bursts=0}finally{p.sampling=false}
+ }catch(e){p.severe=0;p.bursts=0}finally{p.sampling=false}
 }
 // ---------- запасной звук через доску ----------
 // Если основной звонок не соединяется или обрывается, голос идёт тем же путём, что и записи на доске:
@@ -5111,9 +5118,44 @@ function auStop(id,remote,resumed=false){
  callUI();
 }
 const callRecovery=new Map();
-function restartCallPath(p,now){
+// Ограничение действует и после пересоздания соединения с тем же участником.
+const pathAttempts=new Map();
+function restoreAutoPath(p){
+ if(!p.relayTrial)return true;
+ try{
+  p.pc.setConfiguration({...p.pc.getConfiguration(),iceTransportPolicy:'all'});
+  p.relayTrial=0;
+  return true;
+ }catch{return false}
+}
+function tryRelayPath(p,now){
+ const last=pathAttempts.get(p.id);
+ if(!call.adaptiveVoice||p.refreshing||p.relayTrial||!p.hasRelay||p.audioPath!=='direct'||
+    p.route!=='backup'||now-(AU.rx[p.id]||0)>2000||call.st?.[p.id]?.mic!==true||
+    p.pc.signalingState!=='stable'||p.pc.connectionState==='closed'||p.making||
+    now-last?.relay<120000||now-last?.restart<12000)return false;
+ try{
+  const config=p.pc.getConfiguration();
+  if(config.iceTransportPolicy!=='all')return false;
+  pathAttempts.set(p.id,{...last,relay:now});
+  p.pc.setConfiguration({...config,iceTransportPolicy:'relay'});
+  p.relayTrial=now;
+  p.pc.restartIce();
+ }catch{restoreAutoPath(p);return false}
+ p.restartAt=now;p.severe=0;p.goodSince=0;
+ pathAttempts.set(p.id,{restart:now,relay:now});
+ call.quality?.(p.id,'restart');
+ return true;
+}
+function restartCallPath(p,now,manual=false){
  if(p.pc.connectionState==='closed'||p.pc.signalingState!=='stable'||now-(p.restartAt||0)<12000)return false;
- try{p.pc.restartIce();p.restartAt=now;call.quality?.(p.id,'restart');return true}catch(e){return false}
+ const last=pathAttempts.get(p.id);
+ if(call.adaptiveVoice&&!manual&&now-last?.restart<12000)return false;
+ if(!restoreAutoPath(p))return false;
+ try{p.pc.restartIce()}catch{return false}
+ p.restartAt=now;
+ if(call.adaptiveVoice)pathAttempts.set(p.id,{...last,restart:now});
+ call.quality?.(p.id,'restart');return true;
 }
 async function loadCallIce(){
  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),3500);
@@ -5152,6 +5194,15 @@ function callAudioInterrupted(p,now){
 }
 function callRecoveryTick(id,p,now){
  const interrupted=callAudioInterrupted(p,now);
+ if(call.adaptiveVoice&&AU.on.has(id)){
+  // Не трогаем работающий маршрут из-за одного скачка RTT или паузы в речи.
+  const sustained=p.severe>=3&&now-p.q?.at<=3500&&p.pc.connectionState==='connected';
+  const failedRestart=interrupted&&p.restartAt&&now-p.restartAt>=12000;
+  if((sustained||failedRestart)&&tryRelayPath(p,now))return;
+  if(p.relayTrial&&now-p.relayTrial>=12000&&!callAudioReady(p,now)){
+   if(restoreAutoPath(p)&&sustained)restartCallPath(p,now);
+  }
+ }
  if(p.pc.connectionState==='connected'&&!interrupted&&!AU.on.has(id)&&callAudioReady(p,now)){
   callRecovery.delete(id);p.restartAt=0;return;
  }
@@ -5170,6 +5221,7 @@ function callRecoveryTick(id,p,now){
  }
  if(p.sentReady){p.sentReady=false;send({t:'au',k:'on',to:id})}
  if(!interrupted)return;
+ if(!p.restartAt&&call.adaptiveVoice&&now-pathAttempts.get(id)?.restart<12000)return;
  if(!p.restartAt&&restartCallPath(p,now))return;
  // Нет ответа на первое предложение — restartIce в этом состоянии не сработает.
  const stuck=!p.wasConnected&&p.pc.signalingState==='have-local-offer';
@@ -5239,7 +5291,7 @@ async function onRtc(o){
   if(call.on)call.finishReport?.(o.from);
   endedPeers.add(o.from);
   if(endedPeers.size>256)endedPeers.delete(endedPeers.values().next().value);
-  call.others.delete(o.from);callRecovery.delete(o.from);call.localFallbacks?.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
+  call.others.delete(o.from);callRecovery.delete(o.from);if(call.adaptiveVoice)pathAttempts.delete(o.from);call.localFallbacks?.delete(o.from);if(call.st)delete call.st[o.from];auStop(o.from,true);dropPeer(o.from);return}
  if(o.kind==='st'){call.st=call.st||{};const od=call.st[o.from]||{};call.st[o.from]=Object.assign({},o.data||{},{on:od.mic===false&&(o.data||{}).mic?Date.now():od.on||0}); // on — когда собеседник включил микрофон
   const nm=(o.data||{}).nomic,nk=o.from+':'+nm;call.nmSeen=call.nmSeen||new Set();if(nm&&call.on&&!call.nmSeen.has(nk)&&MIC_SHORT[nm]&&call.nmSeen.add(nk))note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон '+(nm==='none'?'не найден':MIC_SHORT[nm])+'. Вас слышно, а его — нет. Подскажите нажать 🎤 и следовать подсказке.','',12000,'nomic'+o.from);
   if(od.nomic&&!nm&&(o.data||{}).mic&&call.on)note('🎤 '+(call.others.get(o.from)||'Собеседник')+': микрофон включился','',4000,'nomic'+o.from);const t=document.getElementById('tile-'+o.from);if(t)t.querySelector('.mu').hidden=(o.data||{}).mic!==false;return}
@@ -5515,7 +5567,7 @@ document.addEventListener('visibilitychange',micAuto);window.addEventListener('f
 try{navigator.permissions.query({name:'microphone'}).then(ps=>{ps.onchange=()=>{if(ps.state==='granted'&&call.on&&!call.raw)micAttach(true)}}).catch(()=>{})}catch(e){}
 function callStop(){
  if(!call.on)return;for(const id of call.peers.keys())qualityEvent(id,'ended');reportAll('leave');sig(null,'bye');lesson?.exit();call.on=false;call.t0=0;call.firstPeerAt=0;call.nomic=null;call.nmSeen=null;
- [...call.peers.keys()].forEach(dropPeer);auStopAll();callRecovery.clear();call.st={};
+ [...call.peers.keys()].forEach(dropPeer);auStopAll();callRecovery.clear();pathAttempts.clear();call.st={};
  if(call.stream)call.stream.getTracks().forEach(t=>t.stop());call.stream=null;
  noiseStatus('');if(call.flt){call.flt.close();call.flt=null}if(call.raw){call.raw.stop();call.raw=null}
  const t=document.getElementById('tile-me');if(t)t.remove();callUI();
@@ -5539,7 +5591,7 @@ $('micb').onclick=()=>{if(call.on&&!call.raw){micAttach(false);return} // мик
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
 $('cdevices').onclick=callDevices;
 $('cfix').onclick=()=>{if(!call.on)return;const now=Date.now();let started=false;
- for(const p of call.peers.values())if(restartCallPath(p,now)){started=true;callDiag(p.id,p,'кнопка ↻')}
+ for(const p of call.peers.values())if(restartCallPath(p,now,true)){started=true;callDiag(p.id,p,'кнопка ↻')}
  if(started)note('Проверяю соединение…','',2500,'cfix')};
 $('clay').onclick=()=>{const b=$('callbox');b.classList.toggle('row');try{localStorage.setItem('callRow',b.classList.contains('row')?'1':'0')}catch(e){}callUI();window.dispatchEvent(new Event('resize'))};
 try{if(localStorage.getItem('callRow')==='1')$('callbox').classList.add('row')}catch(e){}

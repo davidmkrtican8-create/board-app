@@ -24,7 +24,7 @@ function fixture() {
     pc: {
       connectionState: 'connected', signalingState: 'stable',
       restartIce: () => actions.push('restart'),
-      getStats: async () => new Map([['audio', { id: 'audio', kind: 'audio', type: 'inbound-rtp', packetsReceived: packets, packetsLost: lost, jitter, ...counters }]])
+      getStats: async () => new Map([['opus',{clockRate:48000}],['audio', {codecId:'opus', id: 'audio', kind: 'audio', type: 'inbound-rtp', packetsReceived: packets, packetsLost: lost, jitter, ...counters }]])
     }
   };
   const status = { mic: true, auSync: 1 };
@@ -42,7 +42,7 @@ function fixture() {
   // Keep the real message handler. Replace only the UI/audio side effect for starting fallback.
   vm.runInContext(logic+'\nglobalThis.api={sampleCallAudio,callRecoveryTick,auIn}',context);
   return {
-    p, AU, track, status, signals, actions, diagnostics,
+    call, p, AU, track, status, signals, actions, diagnostics,
     advance: ms => { now += ms; },
     tick: () => context.api.callRecoveryTick(p.id, p, now),
     sample: async (received, missing = 0, j = 0, stats={}) => {
@@ -241,4 +241,65 @@ test('late repair and retries cannot bring back a participant after bye',async()
   assert.equal(f.call.others.size,0);
   await f.recv({kind:'hello',data:{label:'test'}});
   assert.equal(f.call.peers.size,1);
+});
+
+function relayFixture(){
+  const f=fixture(),{p,call,AU,actions}=f;
+  call.adaptiveVoice=true;
+  Object.assign(p,{audioPath:'direct',hasRelay:true,route:'backup'});
+  let policy='all',count=0;
+  p.pc.getConfiguration=()=>({iceTransportPolicy:policy});
+  p.pc.setConfiguration=c=>actions.push(policy=c.iceTransportPolicy);
+  f.badWindow=async()=>{
+    count++;f.advance(2000);
+    await f.sample(80,0,0,{totalSamplesReceived:count*96000,concealedSamples:count*36000,
+      silentConcealedSamples:0,concealmentEvents:count});
+    AU.rx[p.id]=p.q.at;f.tick();
+  };
+  return f;
+}
+
+test('three severe incoming windows with audible backup try TURN once, then recover automatically',async()=>{
+  const f=relayFixture();
+  for(let i=0;i<3;i++)await f.badWindow();
+  assert.deepEqual(f.actions,['fallback']);
+  await f.badWindow();
+  assert.deepEqual(f.actions,['fallback','relay','restart']);
+  for(let i=0;i<13;i++)await f.badWindow();
+  assert.deepEqual(f.actions,['fallback','relay','restart','all','restart']);
+});
+
+test('no automatic route change when disabled, without audible backup, or without an alternative',async()=>{
+  for(const setup of [f=>f.call.adaptiveVoice=false,f=>f.p.route='none',f=>f.p.hasRelay=false,
+                       f=>f.p.audioPath='turn',f=>f.status.mic=false,f=>f.p.making=true]){
+    const f=relayFixture();setup(f);
+    for(let i=0;i<6;i++)await f.badWindow();
+    assert.ok(!f.actions.includes('restart')&&!f.actions.includes('relay'));
+  }
+});
+
+test('failed direct restart gets a TURN attempt before rebuild, with a bounded wait',async()=>{
+  const f=relayFixture();f.p.pc.connectionState='failed';f.tick();
+  f.advance(12000);f.AU.rx[f.p.id]=112000;f.tick();
+  assert.deepEqual(f.actions,['fallback','restart','relay','restart']);
+  f.advance(12000);f.tick();await new Promise(setImmediate);
+  assert.deepEqual(f.actions.slice(-2),['all','rebuild']);
+});
+
+test('browser rejection restores automatic policy and leaves backup playing',async()=>{
+  const f=relayFixture();
+  f.p.pc.restartIce=()=>{throw Error('unsupported')};
+  for(let i=0;i<8;i++)await f.badWindow();
+  assert.deepEqual(f.actions,['fallback','relay','all']);
+  assert.ok(f.AU.on.has(f.p.id));
+});
+
+test('a brief recovery does not reset automatic restart cooldown',async()=>{
+  const f=relayFixture();f.p.pc.connectionState='failed';f.tick();
+  f.p.pc.connectionState='connected';f.AU.on.clear();
+  f.advance(6000);f.p.goodSince=100000;f.p.lastAudioAt=106000;f.tick();
+  f.p.pc.connectionState='failed';f.tick();await new Promise(setImmediate);
+  assert.deepEqual(f.actions,['fallback','restart','fallback']);
+  f.advance(6000);f.tick();
+  assert.equal(f.actions.at(-1),'restart');
 });
