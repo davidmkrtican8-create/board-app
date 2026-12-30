@@ -212,7 +212,7 @@ body.boardLocked :is(.tg,#mmenu,#addf,#ntb,#hlp,#wdp,#palp,#tmrp,#fp,#phWrite,#p
 .tile.me{order:9} /* все окошки одинакового размера, своё — последним */.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.tile.me video{transform:scaleX(-1)}
 .tile .nm{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.55);padding:1px 6px;border-radius:6px;font-size:11px;z-index:1}
 .tile{transition:box-shadow .15s}.tile.talk{outline:3px solid #34c759;outline-offset:-3px;box-shadow:0 0 0 2px rgba(52,199,89,.35),0 0 14px rgba(52,199,89,.55)} /* сейчас говорит */
-#snowc{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none}#snowc[hidden]{display:none}
+#snowc{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none}#snowc[hidden],#garc[hidden]{display:none}
 #awayb{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 #awayb>div{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.22);background:#d84315;color:#fff;max-width:min(560px,90vw)}
 #awayb>div.away::before{content:'';width:9px;height:9px;border-radius:50%;background:#fff;flex:none;animation:awp 1.2s ease-in-out infinite}#awayb>div.back{background:#2e7d32}#awayb>div.info{background:var(--panel);color:var(--tx);border:1px solid var(--bd)}
@@ -2221,7 +2221,16 @@ function onOp(o,received){
   if(o.ping){laserPing([+o.pts[0],+o.pts[1]],o.from);return}
   const m=o.pts.length/2;for(let i=0;i+1<o.pts.length;i+=2)l.pts.push({x:+o.pts[i],y:+o.pts[i+1],t:n0+(i/2+1)/m*50,nw:i===0&&o.nw?1:0});laserLoop()}return} // пачку из 50 мс показываем постепенно — указка ученика и преподавателя движется плавно
  if(o.t==='timer'){if(o.from!==me)tmrRx(o);return}
- if(o.t==='snow'){if(phone)return;if(o.from!==me){if(!snowOwner){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf)}if(o.dd)driftRx(o.dp,o.dd,o.di);if(Array.isArray(o.sws))for(const w of o.sws.slice(0,60))snowSwRx(w);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
+ if(o.t==='snow'){
+  if(phone){
+   // На телефоне показываем обе гирлянды без симуляции снега и сугробов.
+   if(o.from!==me&&'gf' in o){
+    if(garOn!==!!o.gar){garOn=!!o.gar;garShow()}
+    gfSet(o.gf)
+   }
+   return
+  }
+  if(o.from!==me){if(!snowOwner){snowSet(!!o.on,!!o.gar,!!o.dr);if('gf' in o)gfSet(o.gf)}if(o.dd)driftRx(o.dp,o.dd,o.di);if(Array.isArray(o.sws))for(const w of o.sws.slice(0,60))snowSwRx(w);if(o.sm)smRx(o.sp,o.sm);const w=o.sw;if(w&&typeof w.p==='string'&&typeof w.i==='string'&&Number.isInteger(w.a)&&Number.isInteger(w.b))imDrClear(w.p,w.i,w.a,w.b,+w.dx||0,!!w.q);else if(w&&typeof w.p==='string'&&Number.isInteger(w.k)&&Number.isInteger(w.a)&&Number.isInteger(w.b))driftClear(w.p,w.k,w.a,w.b,+w.dx||0,!!w.q)}return}
  if(o.t==='away'){if(isTeacher&&o.from!==me)awayGot(o);return}
  if(o.t==='calc'){calcGot(o);return}
  if(o.t==='ring'){ringSet(o);return}
@@ -4145,10 +4154,10 @@ function drawDrifts(g,s,SX,SY,W,H,q,inf){
 function decoTick(t){
  snowRaf=requestAnimationFrame(decoTick);if(document.hidden)return;
  const vk=view.x+'|'+view.y+'|'+view.s+'|'+wrap.clientWidth+'|'+wrap.clientHeight;
- if(t-snowT<(snowOn?30:50)&&vk===decoVk)return;decoVk=vk;/* доску листают, приближают или меняют её размер — рисуем в каждом кадре, чтобы сугробы и гирлянда не отставали от листа */const c=$('snowc'),g=c.getContext('2d');
+ if(t-snowT<(phone?100:snowOn?30:50)&&vk===decoVk)return;decoVk=vk;/* доску листают, приближают или меняют её размер — рисуем в каждом кадре, чтобы сугробы и гирлянда не отставали от листа */const c=$('snowc'),g=c.getContext('2d');
  const fr=t-snowT;if(snowOn)adaptSnow(fr);
  const dt=Math.max(0,Math.min(.05,fr/1000));snowT=t;const W=c.clientWidth,H=c.clientHeight;if(!W||!H)return;
- const q=Math.min(snowOn&&snowF.length<=20?1:2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
+ const q=Math.min(phone?.weak||snowOn&&snowF.length<=20?1:2,window.devicePixelRatio||1);if(c.width!==Math.round(W*q)||c.height!==Math.round(H*q)){c.width=Math.round(W*q);c.height=Math.round(H*q)}
  g.setTransform(q,0,0,q,0,0);g.clearRect(0,0,W,H);
  // вид берём уже «упёртым» в края (как его покажет доска): иначе при отдалении и листании вбок гирлянда и сугробы гуляли
  const inf=isInfinite(),s=limitScale(view.s),vw=cw/s,vh=ch/s,vx=inf?view.x:vw>=PW+2*PM?(PW-vw)/2:Math.max(-PM,Math.min(PW+PM-vw,view.x)),vy=inf?view.y:Math.max(-PM,Math.min(Math.max(-PM,totH+PM-vh),view.y));
@@ -4340,7 +4349,9 @@ function gfDraw(g,s,SX,SY,W,H,t){
    g.globalAlpha=(dark?.5:.42)*b;g.drawImage(gfGlow(col),bx+nx*R*.15-R,by+ny*R*.15-R,2*R,2*R)}
   g.globalAlpha=1;g.restore();
   for(const [bx,by,nx,ny,i] of B){const col=P.c[((i%P.c.length)+P.c.length)%P.c.length],b=.55+.45*(.5+.5*Math.sin(T*1.1-i*.35));
-   g.save();g.translate(bx,by);g.rotate(Math.atan2(ny,nx)-Math.PI/2);g.scale(k,k);
+   // В узких полях телефона поворачиваем лампочки внутрь, чтобы их не обрезало.
+   const inward=phone&&((nx&&PW*s<=W&&Math.min(bx,W-bx)<14*k)||(ny&&by>=0&&by<=H&&Math.min(by,H-by)<14*k));
+   g.save();g.translate(bx,by);g.rotate(Math.atan2(ny,nx)-Math.PI/2+(inward?Math.PI:0));g.scale(k,k);
    g.fillStyle=gfC(col,.16*b);g.beginPath();g.arc(0,8,11,0,6.2832);g.fill();
    g.fillStyle='#6b625a';g.fillRect(-2.2,0,4.4,3.5);
    g.fillStyle=gfC(col,.55+.45*b);g.beginPath();g.ellipse(0,8,3.6,5.6,0,0,6.2832);g.fill();
@@ -4363,7 +4374,9 @@ function garDraw(c,t){
 // гирлянда — в самом верху окна, над кнопками (у репетитора — в строке «Задачи / Домашка» кабинета: доска сообщает кабинету), ничего не закрывает
 function garShow(){
  if(isTeacher){try{parent.postMessage({t:'garland',on:garOn},location.origin)}catch(e){}return}
- let c=$('garc');if(!c){c=document.createElement('canvas');c.id='garc';c.style.cssText='position:fixed;left:0;top:0;width:100%;height:20px;pointer-events:none;z-index:60';document.body.appendChild(c)}
+ let c=$('garc');if(!c){c=document.createElement('canvas');c.id='garc';c.style.cssText='position:fixed;left:0;top:0;width:100%;height:20px;pointer-events:none;z-index:60';
+  if(phone){c.style.position='absolute';c.style.zIndex='5';wrap.appendChild(c)}
+  else document.body.appendChild(c)}
  c.hidden=!garOn;if(garOn&&!c._raf){const lp=t=>{c._raf=garOn?requestAnimationFrame(lp):0;if(!garOn){c.hidden=true;return}if(t-(c._t||0)<50)return;c._t=t;garDraw(c,t)};c._raf=requestAnimationFrame(lp)}}
 // «Сплошной лист»: включает репетитор (у этой доски), видят все
 // калькулятор: у репетитора — всегда; у ученика — если репетитор ведёт физику/химию (calcAllOn) или разрешил на этом уроке (calcOkOn),
@@ -7966,7 +7979,7 @@ function phoneLayout(){
  body.studentPhone{height:100dvh;flex-direction:column;--edge:10px;--float:0 3px 16px #24124714,0 1px 3px #2412470b}
  body.studentPhone #main{padding:0;gap:0;min-width:0;position:relative}
  .studentPhone #main #wrap{border:0;border-radius:0}
- .studentPhone :is(#side,#bar,#tbx,#zfit,#vbadge,#zhint,#followb,#snowc){display:none!important}
+ .studentPhone :is(#side,#bar,#tbx,#zfit,#vbadge,#zhint,#followb){display:none!important}
  .studentPhone :is(#phHead,#phDock,#phTray){display:flex;align-items:center;background:var(--panel);gap:4px;padding:3px 6px}
  .studentPhone :is(#phHead,#phDock,#phTray) button,#phSheet button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:42px;height:42px;border:0;border-radius:13px;font:600 14px system-ui;padding:0 10px;white-space:nowrap;touch-action:manipulation}
  .studentPhone :is(#phHead,#phDock,#phTray) [hidden],.studentPhone #phTray[hidden]{display:none!important}
