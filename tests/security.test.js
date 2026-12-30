@@ -216,6 +216,15 @@ test('team batch grants are atomic, reject stale selection and support folder ex
   const post=body=>app.request(url,body,admin);
   const state=res=>JSON.parse(res.body).spaces[0];
   const space=state(await post({t:'create',name:'Space'})).id;
+  vm.runInContext("index.students.push({id:'group01',owner:'owner',type:'group',members:['abcd1234','abcd1234','other01']})",app.context);
+  const pin=(sid,pin=true)=>post({t:'sidebar',space,sid,pin});
+  assert.equal((await pin('other01')).status,403);
+  const roster=state(await pin('group01'));
+  assert.deepEqual(roster.sidebar.map(s=>s.id),['group01',sid]);
+  assert.deepEqual(roster.grants,[]);
+  vm.runInContext("index.students.find(s=>s.id==='group01').members=[]",app.context);
+  assert.deepEqual(state(await app.request(url,undefined,admin)).sidebar.map(s=>s.id),['group01']);
+  assert.deepEqual(state(await pin('group01',false)).sidebar,[]);
   const revision=async()=>JSON.parse((await app.request(url+'?space='+space+'&source='+sid,undefined,admin)).body).revision;
   const change={sid,revision:await revision(),folders:['f1','f2'],pages:['p1','p3']};
   const save=(...changes)=>post({t:'selection',space,changes});

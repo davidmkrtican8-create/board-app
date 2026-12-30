@@ -229,6 +229,11 @@ body.nosidebar #side{display:none}
 #teamNav .quickBox input[type=checkbox]{width:16px;height:16px;flex-shrink:0;accent-color:var(--ac)}
 #teamNav .quickBox .choices{max-height:210px;overflow:auto}
 #teamNav .quickBox small{color:var(--mut)}
+#teamNav .rosterPick{width:100%;margin:6px 0;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:inherit;font:inherit;font-size:13px}
+#teamNav .rosterNote{display:block;color:var(--mut);padding:5px 7px;font-size:12px}
+#teamNav .teamLink input{width:17px;height:17px;flex:none;accent-color:var(--ac);cursor:pointer}
+#teamNav .teamLink a:first-of-type{flex:1;overflow-wrap:anywhere}
+#teamNav .teamLink:has(input:not(:checked)) a{color:var(--mut)}
 #teamPop{padding:5px 10px;font-size:19px;color:var(--ac);text-decoration:none}
 #teamStage:not([hidden]){display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
 #teamStage>header{padding:7px 10px;gap:10px;border-bottom:1px solid var(--bd)}
@@ -1524,7 +1529,7 @@ function closeTeamStage(){
  $('teamCaption').textContent='';$('teamPop').removeAttribute('href')
 }
 function highlightTeam(){
- for(const a of $('teamNav').querySelectorAll('a:first-child')){
+ for(const a of $('teamNav').querySelectorAll('.teamLink a:first-of-type')){
   if(a.href===$('teamPop').href)a.setAttribute('aria-current','page');
   else a.removeAttribute('aria-current')
  }
@@ -1567,8 +1572,8 @@ function teamQuickAdd(parent,w,common,sid){
    }});
    name.style.width='100%';name.style.boxSizing='border-box';
    fields.append(el('small',{textContent:common?'Доступна команде и участникам выбранной группы.':'Доступна команде и этому ученику.'}));
-   if(w.mine&&common)fields.append(el('button',{className:'quickAdd',textContent:'Выбрать доски учеников',onclick:()=>openTeams(null,w.id,id)}));
-   if(w.mine){
+   if(w.mine&&common&&!sid)fields.append(el('button',{className:'quickAdd',textContent:'Выбрать доски учеников',onclick:()=>openTeams(null,w.id,id)}));
+   if(w.mine&&!sid){
     const list=el('div',{className:'choices',textContent:'Загрузка…'});
     fields.append(list);
     try{
@@ -1609,7 +1614,34 @@ function renderTeamNav(state,expandKey){
  for(const w of state.spaces){
   if(!w.mine&&!w.accepted){nav.append(el('button',{textContent:'Приглашение · '+w.name,onclick:()=>openTeams()}));continue}
   const tree=branch(nav,w.id,w.name,state.spaces.length===1),seen=new Set(),map=new Map(w.grants.map(g=>[g.key,g]));
-  function boards(parent,keys,common=false){
+  const sidebar=w.sidebar||[];
+  const pending=new Map(),saveAccess=el('button',{className:'quickAdd pri',textContent:'Сохранить доступ'});
+  const notice=el('small',{className:'rosterNote',role:'status'});
+  const bar=el('div',{hidden:true,style:'position:sticky;bottom:0;background:var(--bg);padding:4px'},notice,saveAccess);
+  saveAccess.onclick=async()=>{
+   if(!pending.size||tree.inert)return;
+   tree.inert=true;notice.textContent='Сохранение…';
+   try{
+    const changes=[...pending].map(([sid,x])=>({sid,revision:x.revision,
+     pages:x.pages.filter(p=>p.checked).map(p=>p.id),folders:x.folders.filter(f=>f.checked).map(f=>f.id)}));
+    const res=await api('/api/admin/team',{method:'POST',body:JSON.stringify({space:w.id,t:'selection',changes})});
+    if(!res.ok)throw Error('Не удалось сохранить доступ');
+    const data=await res.json();if(data.error)throw Error(data.error);
+    if(tree.isConnected)renderTeamNav(data,w.id)
+   }catch(e){notice.textContent=e.message;tree.inert=false}
+  };
+  const ownIds=new Set(sidebar.map(s=>s.id));
+  async function pin(sid,value,control){
+   if(pending.size){control.value='';notice.textContent='Сначала сохраните выбор досок';bar.scrollIntoView({block:'nearest'});return}
+   control.disabled=true;
+   try{
+    const r=await api('/api/admin/team',{method:'POST',body:JSON.stringify({t:'sidebar',space:w.id,sid,pin:value})});
+    if(!r.ok)throw Error('Не удалось изменить список');
+    const data=await r.json();if(data.error)throw Error(data.error);
+    if(control.isConnected)renderTeamNav(data,w.id)
+   }catch(e){control.disabled=false;control.value='';msg(e.message,4000)}
+  }
+  function boards(parent,keys,common=false,person=null){
    const pages=[];
    for(const k of keys){
     seen.add(k);
@@ -1618,7 +1650,7 @@ function renderTeamNav(state,expandKey){
    }
 
    function link(host,{g,p},label){
-    const href='/team/'+g.key+'/'+encodeURIComponent(p.id),caption=g.label+' · '+(p.title||'Доска');
+    const href=g.private?'/b/'+encodeURIComponent(g.source)+'#p='+encodeURIComponent(p.id):'/team/'+g.key+'/'+encodeURIComponent(p.id),caption=g.label+' · '+(p.title||'Доска');
     const a=el('a',{href,textContent:label,title:caption});
     a.onclick=e=>{
      if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button)return;
@@ -1639,6 +1671,45 @@ function renderTeamNav(state,expandKey){
     };
     host.append(el('div',{className:'teamLink'},a,el('a',{href,target:'_blank',rel:'noopener',textContent:'↗',ariaLabel:caption+' в новой вкладке'})))
    }
+   if(person){
+    const section=branch(parent,w.id+'-person-'+person.id,person.name);
+    const count=el('small',{textContent:pages.length?'✓ '+pages.length:''});
+    section.firstChild.append(count);
+    const body=el('div');section.append(body);
+    let loaded=false;
+    const note=textContent=>el('small',{className:'rosterNote',textContent});
+    section.ontoggle=async()=>{
+     if(!section.open||loaded)return;
+     loaded=true;body.replaceChildren(note('Загрузка…'));
+     try{
+      const r=await api('/api/admin/team?space='+w.id+'&source='+encodeURIComponent(person.id));
+      if(!r.ok)throw Error();
+      const x=await r.json();if(!body.isConnected)return;
+      body.replaceChildren();
+      function update(){
+       count.textContent=x.pages.filter(p=>p.checked).length+' / '+x.pages.length;
+       if(x.pages.some(p=>p.was!==p.checked))pending.set(person.id,x);
+       else pending.delete(person.id);
+       bar.hidden=!pending.size;
+       notice.textContent='Изменено досок · '+[...pending.values()].reduce((n,item)=>n+item.pages.filter(p=>p.was!==p.checked).length,0)
+      }
+      for(const p of x.pages){
+       p.was=p.checked;
+       const item=pages.find(e=>e.p.id===p.id);
+       const folder=x.folders.find(f=>f.id===p.f);
+       const label=(folder?folder.name+' / ':'')+(p.title||'Доска');
+       link(body,item||{g:{private:true,source:person.id,label:person.name},p},label);
+       const cb=el('input',{type:'checkbox',checked:p.checked,ariaLabel:'Доступ коллеги · '+label,onchange:()=>{p.checked=cb.checked;update()}});
+       body.lastChild.prepend(cb)
+      }
+      if(!x.pages.length)body.append(note('Пока нет досок'));
+      update();highlightTeam()
+     }catch{loaded=false;body.replaceChildren(note('Закройте и раскройте для повтора'))}
+    };
+    teamQuickAdd(section,w,person.group,person.id);
+    if(person.pinned)section.append(el('button',{className:'quickAdd',textContent:'Открепить',title:'Открытые коллеге доски останутся в списке',onclick:e=>pin(person.id,false,e.currentTarget)}));
+    return
+   }
    const title=common?'Общие доски':map.get(keys[0]).label;
    const section=branch(parent,common?w.id+'-common':keys[0],title);
    section.firstChild.append(el('small',{textContent:String(pages.length)}));
@@ -1649,7 +1720,27 @@ function renderTeamNav(state,expandKey){
    }
    if(common||map.get(keys[0]).source)teamQuickAdd(section,w,common,common?null:map.get(keys[0]).source)
   }
-  boards(tree,(w.groups||[]).flatMap(group=>group.keys),true);
+  const commonKeys=(w.groups||[]).flatMap(group=>group.keys);
+  if(w.mine&&w.sidebar){
+   const picker=el('select',{className:'rosterPick',ariaLabel:'Добавить группу или ученика'});
+   picker.append(el('option',{value:'',textContent:'+ Группа или ученик'}));
+   for(const group of [true,false]){
+    const opt=el('optgroup',{label:group?'Группы':'Ученики'});
+    for(const s of students)if((s.type==='group')===group&&!ownIds.has(s.id))opt.append(el('option',{value:s.id,textContent:s.name}));
+    if(opt.children.length)picker.append(opt)
+   }
+   picker.onchange=()=>{if(picker.value)pin(picker.value,true,picker)};
+   if(picker.children.length>1)tree.append(picker);
+   tree.append(el('small',{className:'rosterNote',textContent:'Галочками отметьте доски для коллеги.'}));
+   const common=branch(tree,w.id+'-common','Общие доски',true);common.className='teamCommon';
+   const others=commonKeys.filter(k=>!ownIds.has(map.get(k).source));
+   if(others.length)boards(common,others,true);
+   const sorted=sidebar.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+   for(const s of sorted.filter(s=>s.group).concat(sorted.filter(s=>!s.group))){
+    boards(s.group?common:tree,w.grants.filter(g=>g.source===s.id).map(g=>g.key),false,s)
+   }
+   if(!sidebar.some(s=>s.group)&&!others.length)teamQuickAdd(common,w,true,null);
+  }else boards(tree,commonKeys,true);
   const pupils=new Map();
   for(const g of w.grants)if(!seen.has(g.key)){
    const key=g.bucket||g.key;
@@ -1657,15 +1748,14 @@ function renderTeamNav(state,expandKey){
    pupils.get(key).push(g.key)
   }
   for(const keys of pupils.values())boards(tree,keys);
-  if(w.mine)tree.append(el('button',{className:'quickAdd',textContent:'+ Добавить группу',onclick:()=>{
-   const groups=students.filter(s=>s.type==='group');
-   openTeams(null,w.id,groups.length===1?groups[0].id:null)
-  }}));
-  teamQuickAdd(tree,w,false,null);
+  if(w.mine)tree.append(bar);else teamQuickAdd(tree,w,false,null);
  }
  if(!state.spaces.length)nav.append(el('button',{textContent:'Создать команду',onclick:()=>openTeams()}));
  nav.append(reload);highlightTeam();nav.scrollTop=scroll;
- if(!$('teamStage').hidden&&!nav.querySelector('[aria-current]'))closeTeamStage()
+ if(!$('teamStage').hidden&&!nav.querySelector('[aria-current]')){
+  const href=$('teamPop').getAttribute('href');
+  if(!state.spaces.some(w=>w.sidebar?.some(s=>href?.startsWith('/b/'+s.id+'#'))||w.grants.some(g=>g.pages.some(p=>href==='/team/'+g.key+'/'+encodeURIComponent(p.id)))))closeTeamStage()
+ }
 }
 async function loadTeamNav(){
  if(!me?.teams)return;

@@ -2822,6 +2822,23 @@ function teamPage(req,key,page) {
     if (pg) return {r:resource.r,pg,t,pupilName:resource.pupil.name};
   }
 }
+// Sidebar membership never grants access. Resolve current membership for the owner only.
+function teamSidebar(w) {
+  const own=new Map(index.students.filter(s=>s.owner===w.owner).map(s=>[s.id,s]));
+  const pins=new Set(w.pins||[]);
+  const ids=new Set([...pins,...w.grants.filter(g=>g.by===w.owner).map(g=>g.sid)]);
+  for(const id of ids){
+    const group=own.get(id);
+    if(group?.type==='group')for(const child of group.members||[]){
+      const pupil=own.get(child);
+      if(pupil && pupil.type!=='group')ids.add(child);
+    }
+  }
+  return [...ids].filter(id=>own.has(id)).map(id=>{
+    const s=own.get(id);
+    return {id,name:s.name,group:s.type==='group',pinned:pins.has(id)};
+  });
+}
 function teamState(me) {
   const peer = byId(me.id === 'owner' ? colleagueId : 'owner');
   return {peer:peer.name || peer.login, spaces:spaces.filter(w => w.owner === me.id || w.guest === me.id).map(w => {
@@ -2849,7 +2866,7 @@ function teamState(me) {
       groups.push({keys,children});
     }
     const link=mine && w.link?.expires>Date.now() ? {code:w.link.code,expires:w.link.expires} : undefined;
-    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants,groups,link};
+    return {id:w.id,name:w.name,mine,invited:!!w.guest,accepted:w.accepted,grants,groups,link,sidebar:mine?teamSidebar(w):undefined};
   })};
 }
 function teamSelection(w,sid) {
@@ -2914,6 +2931,13 @@ function teamAdmin(req,res,u,me) {
       delete w.guest; w.accepted=false;
       w.grants=w.grants.filter(g=>g.by===w.owner);
     } else if (!teamMember(w,me.id)) return deny();
+    else if (j.t==='sidebar' && mine) {
+      if(!own(j.sid)||typeof j.pin!=='boolean')return deny();
+      const pins=new Set(w.pins||[]);
+      if(j.pin)pins.add(j.sid);else pins.delete(j.sid);
+      if(pins.size>200)return error('На панели уже 200 групп и учеников.');
+      w.pins=[...pins];
+    }
     else if (j.t==='selection' && mine) {
       if (!Array.isArray(j.changes) || !j.changes.length || j.changes.length>200) return deny();
       const seen=new Set();
@@ -2923,6 +2947,9 @@ function teamAdmin(req,res,u,me) {
         seen.add(sid);
         if(change.group && (own(change.group)?.type!=='group'||!membersOf(change.group).includes(sid)))
           return error('Состав группы изменился. Обновите список.');
+        if(change.group && change.pages?.length && !w.pins?.includes(change.group)){
+          w.pins=[...(w.pins||[]),change.group];
+        }
         const current=teamSelection(w,sid);
         if (change.revision!==current.revision) return error('Список досок или доступ изменился. Обновите команду и повторите выбор.');
         for (const type of ['folders','pages']) {
