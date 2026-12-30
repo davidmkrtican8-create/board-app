@@ -35,6 +35,8 @@ function watchInk() {
   }
 }
 
+test('Возврат куба к исходной проекции в пределах одного перетаскивания',
+  {timeout:30000},t=>sectionScenario(t,'cube','return'));
 for (const kind of ['cube','box']) test('Сечение пером, поворот, открытие и автоматическая привязка — ' + kind,
   { timeout: 50000 }, t => sectionScenario(t,kind));
 for (const mode of ['mouse','pen']) test('Перо, частичный ластик и пунктир на кубе — ' + mode,
@@ -121,12 +123,31 @@ async function sectionScenario(t,kind,mode) {
   assert.equal(await p.locator('#edone').isVisible(),false,'только что вставленная фигура выделена');
   assert.equal(await p.locator('#solidbar').isVisible(),false);
   const center = [(x+x1)/2, (y+y1)/2], r = (x1-x)/2;
+  if(mode==='return'){
+    const original=await saved(o=>JSON.parse(o.s).oblique===1);
+    await p.click('#tmv');
+    const [sx,sy]=screen(center);
+    await p.mouse.move(sx,sy);await p.mouse.down();
+    await p.mouse.move(sx+80,sy+40);
+    await saved(o=>JSON.parse(o.s).frontOrbit);
+    await p.mouse.move(sx+1,sy);await p.mouse.up();
+    const restored=await saved(o=>JSON.parse(o.s).oblique===1);
+    assert.deepEqual(JSON.parse(restored.s),JSON.parse(original.s));
+    assert.deepEqual(errors,[]);
+    return;
+  }
   const cube = kind === 'cube';
   const scale = r*.95 / (cube ? Math.sqrt(3) : Math.hypot(1.35,.8,.85)) / Math.hypot(1,.52);
+  const startYaw=-Math.atan(.52), startPitch=Math.atan(.43/Math.hypot(1,.52));
+  const yaw=dx=>Math.round((startYaw+dx*.01)*100)/100;
+  const ortho=(x,h,z,y=startYaw,p=startPitch)=>{
+    const d=z*Math.cos(y)-x*Math.sin(y),sc=scale*Math.hypot(1,.52);
+    return [center[0]+sc*(x*Math.cos(y)+z*Math.sin(y)),center[1]-sc*(h*Math.cos(p)-d*Math.sin(p))];
+  };
   const point = (a,b) => {
     if (cube) return [center[0]+a*scale, center[1]+b*scale];
     const z=b/.43, x=a+.52*z;
-    return [center[0]+(.8*x-.52*.85*z)*scale, center[1]+(.43*.85*z-.22*x)*scale];
+    return ortho(.8*x,.22*x,.85*z);
   };
   async function write(q) {
     await p.mouse.move(...screen(q[0])); await p.mouse.down();
@@ -156,10 +177,10 @@ async function sectionScenario(t,kind,mode) {
     assert.deepEqual(paths.at(-1),orig.ink3[0].paths[2]);
     if(mode==='whole')assert.equal(paths.length,1);
     else assert.deepEqual(paths.map(p=>p.cuts?.length||0),[1,1,0]);
-    await p.click('#tmv');await drag(center,45,0);
-    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===.45)).ink3,erased.ink3);
-    await p.close();await open();await p.click('#tmv');await drag(center,-45,0);
-    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===0)).ink3,erased.ink3);
+    await p.click('#tmv');await drag(center,55,0);
+    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===yaw(55))).ink3,erased.ink3);
+    await p.close();await open();await p.click('#tmv');await drag(center,-55,0);
+    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===yaw(0))).ink3,erased.ink3);
     assert.deepEqual(errors,[]);return;
   }
   if(mode==='held'||mode==='straight'||mode==='rubbed'){
@@ -186,12 +207,16 @@ async function sectionScenario(t,kind,mode) {
       const list=await read();
       assert.deepEqual(list.at(-1).pts,list.slice(1,3).flatMap(o=>o.pts.slice(0,2)));
     }else{
-      await p.click('#tshape');await p.click('#shp [data-v="line"]');
       for(const [a,b] of [[[115,356],[691,356]],[[691,356],[691,945]],[[691,356],[1110,1]],
-        [[79,412],[1150,124]],[[290,356],[691,935]],[[691,935],[879,196]]])await write([at(a),at(b)]);
+        [[79,412],[1150,124]],[[290,356],[691,935]],[[691,935],[879,196]]]){
+        await p.click('#tshape');await p.click('#shp [data-v="line"]');
+        await write([at(a),at(b)]);
+      }
     }
-    await p.click('#tshape');await p.click('#shp [data-v="dline"]');
-    for(const i of [1,3,5])await write([at(dots[i]),at(dots[(i+1)%6])]);
+    for(const i of [1,3,5]){
+      await p.click('#tshape');await p.click('#shp [data-v="dline"]');
+      await write([at(dots[i]),at(dots[(i+1)%6])]);
+    }
     const snapshot=async name=>{
       if(!process.env.SECTION_SHOTS||mode!=='straight')return;
       const [x,y]=screen([16,0]);
@@ -207,7 +232,7 @@ async function sectionScenario(t,kind,mode) {
       await saved((_,list)=>list.filter(o=>o.cuts).length===3);
     }
     await p.click('#tmv');await drag(center,65,0);
-    const rotated=await saved(o=>JSON.parse(o.s).y===.65);
+    const rotated=await saved(o=>JSON.parse(o.s).y===yaw(65));
     if(mode==='rubbed'){
       const {paths}=rotated.ink3[0];
       assert.equal(paths.filter(o=>o.traceOnly).length,3);
@@ -215,10 +240,10 @@ async function sectionScenario(t,kind,mode) {
       assert.ok(paths.slice(0,6).every(o=>o.pts.length>4));
       await p.click('#hideTraces');await p.click('#edone');
       await drag(center,-209,23);
-      const again=await saved(o=>JSON.parse(o.s).y===-1.44);
+      const again=await saved(o=>JSON.parse(o.s).y===yaw(-144));
       assert.deepEqual(again.ink3,rotated.ink3);
       await p.close();await open();await p.click('#tmv');await drag(center,144,-23);
-      assert.deepEqual((await saved(o=>JSON.parse(o.s).y===0)).ink3,rotated.ink3);
+      assert.deepEqual((await saved(o=>JSON.parse(o.s).y===yaw(0))).ink3,rotated.ink3);
       assert.deepEqual(errors,[]);return
     }
     if(mode==='straight'){
@@ -261,7 +286,7 @@ async function sectionScenario(t,kind,mode) {
       }
     }
     await p.close();await open();await p.click('#tmv');await drag(center,-65,0);
-    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===0)).ink3,rotated.ink3);
+    assert.deepEqual((await saved(o=>JSON.parse(o.s).y===yaw(0))).ink3,rotated.ink3);
     if(mode==='straight'){
       assert.equal(await p.textContent('#hideTraces'),'Показать следы');
       await p.click('#edone');await snapshot('contour-front');
@@ -279,19 +304,16 @@ async function sectionScenario(t,kind,mode) {
     const lines=corners.map((a,i)=>[a,corners[(i+1)%6]]);
     lines.push([[1,1,1],[-1.85,1,1]],[[1,1,1],[1,-1.65,1]],[[1,1,1],[1,1,-1.9]]);
     const project=([a,b,c])=>{
-      if(!cube){a*=.8;b*=1.35;c*=.85}
+      if(!cube)return ortho(.8*a,1.35*b,.85*c);
       return [center[0]+scale*(a-.52*c),center[1]+scale*(.43*c-b)];
     };
     if(mode==='sequence'){
-      // Both models start at the viewing angle of the cabinet projection.
-      const yaw=dx=>Math.round((-Math.atan(.52)+dx*.01)*100)/100;
       // Target the stored trace in its current view, including the box's roll.
       function tracePoint(sk,i){
         const {basis:[O,U,V],paths,ray}=sk.ink3[0],path=paths[i];
         const [u,v]=path.pts,[a,b,c]=O.map((o,k)=>o+u*U[k]+v*V[k]+(ray?ray[k]*path.depth[0]:0));
         const {y,p}=JSON.parse(sk.s),[x,h,z]=cube?[a,b,c]:[-.8*b,1.35*a,.85*c];
-        const d=z*Math.cos(y)-x*Math.sin(y),sc=scale*Math.hypot(1,.52);
-        return [center[0]+sc*(x*Math.cos(y)+z*Math.sin(y)),center[1]-sc*(h*Math.cos(p)-d*Math.sin(p))];
+        return ortho(x,h,z,y,p);
       }
       await write([[80,220],[94,230],[101,217]]);
       const edge=(x,h=1,y=0)=>{
@@ -366,7 +388,7 @@ async function sectionScenario(t,kind,mode) {
       assert.ok(Math.hypot(...actual.map((v,k)=>v-lines[i][end][k]))<.06);
     }
     await drag(center,121,-38);
-    const turned=await saved(o=>JSON.parse(o.s).y===1.21);
+    const turned=await saved(o=>JSON.parse(o.s).y===yaw(121));
     assert.deepEqual(turned.ink3,bound.ink3);
     await p.close();await open();await p.waitForFunction(()=>window.ink.length);
     assert.deepEqual((await read()).map(o=>o.ink3),[bound.ink3]);
@@ -401,7 +423,7 @@ async function sectionScenario(t,kind,mode) {
     for(const {pts,depth} of paths)for(let i=0;i<pts.length;i+=2)
       for(let k=0;k<3;k++)assert.ok(Math.abs(O[k]+U[k]*pts[i]+V[k]*pts[i+1]+(ray?ray[k]*depth[i/2]:0))<=1.10);
     await drag(center,-15,-4);
-    const turned=await saved(o=>JSON.parse(o.s).y===-.15);
+    const turned=await saved(o=>JSON.parse(o.s).y===yaw(-15));
     assert.deepEqual(turned.ink3,bound.ink3);
     await p.close();await open();await p.waitForFunction(()=>window.ink.length);
     assert.deepEqual((await read()).map(o=>o.ink3),[bound.ink3]);
@@ -418,7 +440,7 @@ async function sectionScenario(t,kind,mode) {
     await p.click('#tmv');
     assert.equal(await p.locator('#planeChoice,#boxChoice').count(),0,'для одной видимой грани запрошена плоскость');
     await drag(center,54,-22);
-    const box=await saved(o=>JSON.parse(o.s).y===.54);
+    const box=await saved(o=>JSON.parse(o.s).y===yaw(54));
     assert.deepEqual(box.pts,[x,y,x1,y1]);
     assert.deepEqual((await read()).filter(o=>o.k==='pen'),[note]);
     const [{basis:[O,U,V],paths:[path]}]=box.ink3;
@@ -430,9 +452,8 @@ async function sectionScenario(t,kind,mode) {
       const a=(line.pts[i]-center[0])/scale+.52,b=.43-(line.pts[i+1]-center[1])/scale;
       const model=O.map((v,k)=>v+path.pts[i]*U[k]+path.pts[i+1]*V[k]);
       assert.ok(Math.hypot(model[0]-a,model[1]-b,model[2]-1)<.00001);
-      const u=a*Math.cos(.54)+Math.sin(.54),z=Math.cos(.54)-a*Math.sin(.54);
-      const h=b*Math.cos(-.22)-z*Math.sin(-.22),d=b*Math.sin(-.22)+z*Math.cos(-.22);
-      expected.push(point(u-.52*d,.43*d-h));
+      const {y,p}=JSON.parse(box.s);
+      expected.push(ortho(a,b,1,y,p));
     }
     const ink=await p.evaluate(()=>window.ink);
     const ends=[ink[0].path.slice(0,2),ink.at(-1).path.slice(-2)];
@@ -488,10 +509,11 @@ async function sectionScenario(t,kind,mode) {
     await width('BracketLeft');
     assert.equal(await p.locator('#edone').isVisible(),false);
     assert.equal(await p.locator('#solidbar').isVisible(),false);
-    await p.click('#tshape');await p.click('#shp [data-v="dline"]'); await p.click('#palb');await p.click('#palp button[title="#1565c0"]');
-    await write([q(308,217),q(242,401)]);
-    await write([q(545,154),q(679,267)]);
-    await write([q(406,560),q(589,507)]);
+    for(const segment of [[q(308,217),q(242,401)],[q(545,154),q(679,267)],[q(406,560),q(589,507)]]){
+      await p.click('#tshape');await p.click('#shp [data-v="dline"]');
+      await p.click('#palb');await p.click('#palp button[title="#1565c0"]');
+      await write(segment);
+    }
     await saved((_,list)=>list.length===18);
     const draft=(await read()).filter(o=>o.k==='pen'), note=draft[0];
     await shot('before');
@@ -509,6 +531,7 @@ async function sectionScenario(t,kind,mode) {
     const project=(sk,path,i)=>{
       const {y,p}=JSON.parse(sk.s),[O,U,V]=sk.ink3[0].basis;
       const [a,b,c]=O.map((v,k)=>v+U[k]*path.pts[i]+V[k]*path.pts[i+1]+(path.depth?sk.ink3[0].ray[k]*path.depth[i/2]:0));
+      if(!JSON.parse(sk.s).oblique)return ortho(a,b,c,y,p);
       const u=a*Math.cos(y)+c*Math.sin(y),z=c*Math.cos(y)-a*Math.sin(y);
       const v=b*Math.cos(p)-z*Math.sin(p),d=b*Math.sin(p)+z*Math.cos(p);
       return point(u-.52*d,.43*d-v);
@@ -533,7 +556,7 @@ async function sectionScenario(t,kind,mode) {
       return ink
     };
     await drag(center,31,-16);
-    const turned=await saved(o=>JSON.parse(o.s).y===.31);
+    const turned=await saved(o=>JSON.parse(o.s).y===yaw(31));
     assert.deepEqual(turned.pts,shape.pts);
     assert.deepEqual(turned.ink3,shape.ink3);
     await verify(turned);
@@ -548,7 +571,7 @@ async function sectionScenario(t,kind,mode) {
     assert.deepEqual(cut.pts,long.pts);assert.equal(cut.cuts.length,1);
     assert.deepEqual(corrected.ink3[0].paths.filter(p=>!p.cuts),group.paths.filter(p=>p!==long));
     await p.click('#tmv');await drag(center,-65,38);
-    const turnedAgain=await saved(o=>JSON.parse(o.s).y===-.34);
+    const turnedAgain=await saved(o=>JSON.parse(o.s).y===yaw(-34));
     assert.deepEqual(turnedAgain.ink3,corrected.ink3);
     const frame=await verify(turnedAgain);
     await p.close();await open();await p.waitForFunction(()=>window.blue.length);
@@ -620,7 +643,7 @@ async function sectionScenario(t,kind,mode) {
     };
     const initial = await checkFrame();
     await drag(center,314,0);
-    const turned = await saved(o=>JSON.parse(o.s).y===Math.PI);
+    const turned = await saved(o=>JSON.parse(o.s).y===yaw(314));
     assert.deepEqual(turned.ink3,bound.ink3);
     const after = await checkFrame(true);
     assert.notDeepEqual(after,initial);
@@ -628,14 +651,20 @@ async function sectionScenario(t,kind,mode) {
     await p.waitForFunction(()=>window.blue.length);
     assert.deepEqual(await checkFrame(true),after);
     await p.click('#pe');
-    await write([point(-.85,.40),point(-.85,.46)]);
+    // Hit the same contour in its rotated view, independently of camera pitch.
+    const {basis:[O,U,V],paths:[path]}=group;
+    const i=2*Math.floor(path.pts.length/16);
+    const xyz=O.map((v,k)=>v+U[k]*path.pts[i]+V[k]*path.pts[i+1]);
+    const camera=JSON.parse(turned.s);
+    const [ex,ey]=ortho(...xyz,camera.y,camera.p);
+    await write([[ex,ey-4],[ex,ey+4]]);
     const corrected = await saved(o=>o.ink3[0].paths[0].cuts?.length);
     assert.deepEqual(corrected.ink3[0].basis,group.basis);
     assert.deepEqual(corrected.ink3[0].paths[1].cuts,group.paths[1].cuts);
     assert.deepEqual(corrected.pts,turned.pts);
     assert.equal((await read()).length,1);
     await p.click('#tmv');await drag(center,40,-45);
-    const again=await saved(o=>JSON.parse(o.s).p===-.45);
+    const again=await saved(o=>JSON.parse(o.s).p===Math.round((startPitch-.45)*100)/100);
     assert.deepEqual(again.ink3,corrected.ink3);
     assert.deepEqual(errors,[]);
     return;
@@ -665,7 +694,7 @@ async function sectionScenario(t,kind,mode) {
   const before = await scene();
   assert.ok(before.some(h => h.hidden) && before.some(h => !h.hidden));
   await drag(center, 314, 0);
-  const turned = await saved(o => JSON.parse(o.s).y === Math.PI);
+  const turned = await saved(o => JSON.parse(o.s).y===yaw(314));
   assert.deepEqual(turned.ink3, bound.ink3);
   assert.deepEqual((await read()).filter(o => o.k === 'pen'), [flat[count]]);
   const after = await scene();

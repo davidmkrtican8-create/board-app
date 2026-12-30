@@ -594,7 +594,7 @@ function syncBoardMotion(){
 document.addEventListener('visibilitychange',()=>redraw());
 reducedMotion.addEventListener?.('change',()=>redraw());
 const $=i=>document.getElementById(i),tool=()=>curTool;
-let accessLocked=false,accessVersion=0,gelAllowed=false,gelSelected=false;
+let accessLocked=false,accessVersion=0,canChoosePen=false,gelSelected=true;
 const gelPreference='owner.gelPen.v1';
 function boardHeaders(){
  const h={};
@@ -3169,7 +3169,7 @@ cv.addEventListener('pointerdown',e=>{
   editImg=null;editStroke=null;cur={mq:[p[0],p[1],p[0],p[1]],lp:[p[0],p[1]]};redraw();return; // рамка выделения (листать — рукой, пробелом или двумя пальцами)
  }
  const w=penW(); // толщина чернил привязана к листу, а не к масштабу
- const variable=t==='pen'&&e.pointerType==='pen'&&(S.smoothPressure!==false||(gelAllowed&&gelSelected));
+ const variable=t==='pen'&&e.pointerType==='pen'&&(S.smoothPressure!==false||(canChoosePen&&gelSelected));
  cur=t==='pen'?{id:newId(),k:'pen',pts:[p[0],p[1]],c:color,w:w,...(variable?{inkV:2,pressureTime:e.timeStamp,pr:[pressureValue(e)]}:{pr:null}),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='hl'?{id:newId(),k:'hl',pts:[p[0],p[1]],c:hlC(),w:hlW(),sm:e.pointerType==='mouse',ex:p[0],ey:p[1]}
     :t==='ers'?{id:newId(),k:'ers',s:'ink',pts:[p[0],p[1]],c:'#000000',w:ersW()}
@@ -3177,7 +3177,7 @@ cv.addEventListener('pointerdown',e=>{
     :t.startsWith('sh:')?{id:newId(),k:'shape',s:t.slice(3),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
     :t.startsWith('3d:')?{id:newId(),k:'solid',s:JSON.stringify(newSolid(t.slice(3))),pts:[p[0],p[1],p[0],p[1]],c:color,w:w}
               :{id:newId(),k:t,pts:[p[0],p[1],p[0],p[1]],c:color,w:w};
- if(variable&&gelAllowed&&gelSelected&&!e.shiftKey){
+ if(variable&&gelSelected&&!e.shiftKey){
   const raw=cur.pr[0],active=raw!==.5;
   const body=active?gelWidth(raw,.55):.5;
   cur.gel={filtered:raw,body,length:0,active};cur.pr[0]=body
@@ -3250,7 +3250,14 @@ cv.addEventListener('pointermove',e=>{
  if(cur.laser){if(isTeacher&&e.pointerType==='touch')cur.touchPoint=pos(e);evs.forEach(v=>{const p=pos(v);laserBuf.push(p[0],p[1]);laserPoint(p)});const t2=Date.now();if(t2-laserT>50){laserT=t2;laserFlush()}return}
  if(cur.orbit){const sk=(strokes[page]||{})[cur.orbit];if(!sk)return;
   const y=orbitAngle(cur.y0,e.clientX-cur.x),p=cur.fixedPitch??orbitAngle(cur.p0,e.clientY-cur.y);
-  if(cur.legacy&&Math.hypot(e.clientX-cur.x,e.clientY-cur.y)<3)return;
+  if(cur.legacy&&Math.hypot(e.clientX-cur.x,e.clientY-cur.y)<3){
+   if(cur.initialView)setSolid(sk,cur.initialView);
+   return
+  }
+  if(cur.legacy&&!cur.initialView){
+   const {y,p,oblique,frontOrbit}=solidJ(sk);
+   cur.initialView={y,p,oblique,frontOrbit}
+  }
   setSolid(sk,cur.legacy?{y,p,oblique:0,frontOrbit:true}:{y,p});return}
  if(cur.rot){const p=pos(e),sk=(strokes[page]||{})[cur.rot];if(!sk)return;
   let a=cur.a0+Math.atan2(p[1]-cur.c[1],p[0]-cur.c[0])-cur.st;
@@ -7592,12 +7599,12 @@ function showW(){$('wdb').title='Толщина пера: '+(lvl()+1)*10+'% ( [ 
 function setWl(v){S.wl=Math.max(1,Math.min(10,v));saveS();showW();drawOverlay();if(isEr(tool())||['mv','hand','laser'].includes(tool()))setTool('pen')}
 $('wdb').onclick=()=>{const m=$('wdp');if(!m.hidden){m.hidden=true;return}
  m.innerHTML='';
- if(gelAllowed){
+ if(canChoosePen){
   const row=document.createElement('div');row.style.cssText='display:flex;gap:4px;margin-bottom:5px';
   for(const [gel,name] of [[false,'Обычное'],[true,'Гелевое']]){
    const b=document.createElement('button');b.textContent=name;b.dataset.penStyle=gel?'gel':'normal';
    b.setAttribute('aria-pressed',String(gelSelected===gel));b.classList.toggle('on',gelSelected===gel);
-   b.title=gel?'Экспериментальное перо для стилуса с нажимом':'Обычное перо';
+   b.title=gel?'Гелевое перо для стилуса с нажимом':'Обычное перо';
    b.onclick=()=>{
     gelSelected=gel;try{localStorage.setItem(gelPreference,gel?'1':'0')}catch{}
     m.hidden=true;setTool('pen')
@@ -7839,8 +7846,8 @@ async function refreshAccess(){if(teamBase)return;
   if(!res.ok)throw Error();
   const data=await res.json();
   if(version!==accessVersion)return;
-  gelAllowed=isTeacher&&data.gelPen===true;
-  try{gelSelected=gelAllowed&&localStorage.getItem(gelPreference)==='1'}catch{gelSelected=false}
+  canChoosePen=isTeacher&&data.gelPen===true;
+  try{gelSelected=!canChoosePen||localStorage.getItem(gelPreference)!=='0'}catch{gelSelected=true}
   const locked=!!data.locked;
   applyAccess(locked);
   const button=$('boardAccess');
