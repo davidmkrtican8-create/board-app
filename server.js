@@ -2872,7 +2872,10 @@ function teamAdmin(req,res,u,me) {
     if (u.searchParams.has('space')) {
       const w=spaces.find(x=>x.owner===me.id && x.id===u.searchParams.get('space'));
       if (!w) return deny();
-      return json(res,teamSelection(w,sid));
+      const selection=teamSelection(w,sid);
+      if(own(sid).type==='group')selection.roster=[...new Set(membersOf(sid))].map(own)
+        .filter(Boolean).map(({id,name})=>({id,name}));
+      return json(res,selection);
     }
     const {pages,folders} = room(sid).s;
     return json(res,{pages:pages.map(({id,title})=>({id,title})),folders:folders||[]});
@@ -2918,6 +2921,8 @@ function teamAdmin(req,res,u,me) {
         const sid=change?.sid;
         if (!own(sid) || seen.has(sid)) return deny();
         seen.add(sid);
+        if(change.group && (own(change.group)?.type!=='group'||!membersOf(change.group).includes(sid)))
+          return error('Состав группы изменился. Обновите список.');
         const current=teamSelection(w,sid);
         if (change.revision!==current.revision) return error('Список досок или доступ изменился. Обновите команду и повторите выбор.');
         for (const type of ['folders','pages']) {
