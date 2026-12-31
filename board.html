@@ -1129,6 +1129,37 @@ function gelWidth(pressure,factor){
 }
 // Same quadratic centreline as the fixed pen. Fill the swept area once per batch.
 // Every subpath winds clockwise, including at a reversal or self-intersection.
+// A continuous outline avoids overlapping discs along the edges in WebKit.
+// Split sharp turns into round-ended runs so the offset cannot form a spike.
+function pencilOutline(c){
+ const back=[];
+ let ux,uy,open=false;
+ function side(x,y,r,nx,ny){
+  c.lineTo(x+r*nx,y+r*ny);back.push(x-r*nx,y-r*ny)
+ }
+ function end(x,y,r){
+  if(!open){c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2);return}
+  side(x,y,r,ux,uy);
+  const a=Math.atan2(uy,ux);
+  c.arc(x,y,r,a,a+Math.PI);
+  for(let i=back.length-2;i>=0;i-=2)c.lineTo(back[i],back[i+1]);
+  c.closePath();back.length=0;open=false
+ }
+ function add(x,y,r,nx,ny){
+  if(open){
+   const dot=nx*ux+ny*uy;
+   if(dot>.5)side(x,y,r,(ux+nx)/(1+dot),(uy+ny)/(1+dot));
+   else end(x,y,r)
+  }
+  if(!open){
+   const a=Math.atan2(ny,nx);
+   c.moveTo(x-r*nx,y-r*ny);c.arc(x,y,r,a-Math.PI,a);
+   open=true
+  }
+  ux=nx;uy=ny
+ }
+ return {add,end}
+}
 function drawPressure(s,col,i0,noTail){
  const p=s.pts,pr=s.pr;
  if(!p.length||!pr||pr.length!==p.length/2)return false;
@@ -1137,6 +1168,7 @@ function drawPressure(s,col,i0,noTail){
  const radius=i=>s.w*(.2+.6*pr[i]);
  // Subdivide in screen pixels on Retina, including when zoomed in.
  const detail=ipadInk?Math.max(1,Math.min(8,dpr*view.s)):1;
+ const outline=ipadInk&&n>1?pencilOutline(ctx):null;
  const start=Math.max(1,i0);
  let x=p[0],y=p[1],r=radius(0);
  ctx.fillStyle=col;ctx.beginPath();
@@ -1145,15 +1177,19 @@ function drawPressure(s,col,i0,noTail){
   const dx=X-x,dy=Y-y,len=Math.sqrt(dx*dx+dy*dy);
   if(len>1e-6){
    const nx=dy/len,ny=-dx/len;
-   ctx.moveTo(x+nx*r,y+ny*r);ctx.lineTo(X+nx*R,Y+ny*R);
-   ctx.lineTo(X-nx*R,Y-ny*R);ctx.lineTo(x-nx*r,y-ny*r);ctx.closePath()
+   if(outline)outline.add(x,y,r,nx,ny);
+   else{
+    ctx.moveTo(x+nx*r,y+ny*r);ctx.lineTo(X+nx*R,Y+ny*R);
+    ctx.lineTo(X-nx*R,Y-ny*R);ctx.lineTo(x-nx*r,y-ny*r);ctx.closePath()
+   }
   }
-  x=X;y=Y;r=R;cap()
+  x=X;y=Y;r=R;if(!outline)cap()
  }
  if(n===1){if(!noTail)cap()}
  else{
   if(start===1){
-   cap();line((x+p[2])/2,(y+p[3])/2,(r+radius(1))/2)
+   if(!outline)cap();
+   line((x+p[2])/2,(y+p[3])/2,(r+radius(1))/2)
   }else{
    x=(p[2*start-2]+p[2*start])/2;y=(p[2*start-1]+p[2*start+1])/2;
    r=(radius(start-1)+radius(start))/2
@@ -1172,6 +1208,7 @@ function drawPressure(s,col,i0,noTail){
   }
   if(!noTail)line(p[2*n-2],p[2*n-1],radius(n-1))
  }
+ if(outline)outline.end(x,y,r);
  ctx.fill();return true
 }
 function drawPen(s,col){
@@ -1854,6 +1891,11 @@ function penPiece(s,i0,noTail){ // noTail — без прямого «хвост
  if(!noTail)ctx.lineTo(p[2*n-2],p[2*n-1]);ctx.stroke()}
 function penFast(){
  const n=cur.pts.length/2,s=view.s;if(n<=pf.n&&n>1)return drawOverlay();
+ // Show the entire fresh tail on the overlay each frame. Commit longer runs
+ // to avoid anti-aliasing a pair of overlapping caps at every Pencil sample.
+ if(ipadInk&&cur.gel&&n-pf.n<24&&!moving()&&cur.pr?.length===n){
+  lesson?.paint();return drawOverlay()
+ }
  ctx.save();ctx.setTransform(dpr*s,0,0,dpr*s,-view.x*s*dpr,(OV-view.y*s)*dpr);clipSheets(pf.vis);
  try{penPiece(cur,pf.n-(cur.gel?2:1),true)}finally{ctx.restore()} // новые отрезки: кривая с точки pf.n-1 заменяет прямой «хвостик» прошлого кадра
  pf.n=n;lesson?.paint();drawOverlay();
