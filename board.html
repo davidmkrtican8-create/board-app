@@ -1132,18 +1132,33 @@ function gelWidth(pressure,factor){
 // A continuous outline avoids overlapping discs along the edges in WebKit.
 // Split sharp turns into round-ended runs so the offset cannot form a spike.
 function pencilOutline(c){
- const back=[];
+ // Smooth the two edges independently within this paint only. Do not move
+ // endpoints or wait for another input event. Limit rounding to 0.45 pixels.
+ const edge=[],scale=dpr*view.s,limit=.45/scale;
  let ux,uy,open=false;
  function side(x,y,r,nx,ny){
-  c.lineTo(x+r*nx,y+r*ny);back.push(x-r*nx,y-r*ny)
+  edge.push(x+r*nx,y+r*ny,x-r*nx,y-r*ny)
+ }
+ function trace(i,step){
+  const stop=step>0?edge.length-4:2;
+  for(;i!==stop;i+=step){
+   const x=edge[i],y=edge[i+1];
+   const dx=(edge[i-step]+edge[i+step]-2*x)*.25;
+   const dy=(edge[i-step+1]+edge[i+step+1]-2*y)*.25;
+   const d2=dx*dx+dy*dy;
+   const k=d2>limit*limit?limit/Math.sqrt(d2):1;
+   c.lineTo(x+dx*k,y+dy*k)
+  }
+  c.lineTo(edge[stop],edge[stop+1])
  }
  function end(x,y,r){
   if(!open){c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2);return}
   side(x,y,r,ux,uy);
+  trace(4,4);
   const a=Math.atan2(uy,ux);
   c.arc(x,y,r,a,a+Math.PI);
-  for(let i=back.length-2;i>=0;i-=2)c.lineTo(back[i],back[i+1]);
-  c.closePath();back.length=0;open=false
+  trace(edge.length-6,-4);
+  c.closePath();edge.length=0;open=false
  }
  function add(x,y,r,nx,ny){
   if(open){
@@ -1153,6 +1168,7 @@ function pencilOutline(c){
   }
   if(!open){
    const a=Math.atan2(ny,nx);
+   side(x,y,r,nx,ny);
    c.moveTo(x-r*nx,y-r*ny);c.arc(x,y,r,a-Math.PI,a);
    open=true
   }
