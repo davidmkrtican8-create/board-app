@@ -278,3 +278,52 @@ test('gel pen pilot is advertised only to the authenticated owner on their own b
   vm.runInContext("index.students.push({id:'trial02',owner:'teacher02',name:'Demo'})", app.context);
   assert.equal((await access('trial02', admin)).gelPen, undefined);
 });
+
+test('owner storage totals split shared board media once and include saved lessons and trash',async t=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'usage-'));
+  t.after(()=>fs.rmSync(data,{recursive:true,force:true}));
+  const put=(name,dataValue)=>{
+    const file=path.join(data,name);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,typeof dataValue==='number'?Buffer.alloc(dataValue):JSON.stringify(dataValue));
+    return fs.statSync(file).size;
+  };
+  put('_teachers.json',{teachers:[{id:'peer01',name:'Tutor',login:'tutor'}]});
+  put('_index.json',{students:[{id:sid,owner:'owner'},{id:'other01',owner:'peer01'}],trash:[{id:'old01',owner:'peer01'}]});
+  const media='img/'+'a'.repeat(32)+'.png',record='b'.repeat(32);
+  put(media,100);
+  const img={src:'/'+media};
+  const boards=put(sid+'.json',{images:{p1:{a:img,b:img}}})+put('other01.json',{images:{p2:{c:img}}})+put('old01.json',{});
+  put('hw/other01/a.png',311);
+  put('hw/other01.json',[]);
+  put('_ref.json',{owner:[{id:'example',ext:'pdf'}]});
+  put('ref/example.pdf',99);
+  put('_lessons/'+record,750);
+  put('_lessons/'+record+'.json',{id:record,owner:'owner',room:sid,size:750,until:Date.now()+60000});
+  const app=fixture(t,{data}),url='/api/admin/storage';
+  assert.equal((await app.request(url)).status,401);
+  assert.equal((await app.request(url,undefined,{'x-token':vm.runInContext('makeToken(byId("peer01"))',app.context)})).status,403);
+  const get=async()=>JSON.parse((await app.request(url,undefined,{'x-admin':'test-only-password'})).body);
+  const [a,b]=await Promise.all([get(),get()]);
+  assert.equal(a.at,b.at);
+  assert.ok(a.capacity>0&&a.free>=0);
+  assert.equal(a.errors,0);
+  assert.equal(a.total,boards+100+311+2+99+750);
+  assert.deepEqual(a.rows.map(x=>x.photos),[50,50]);
+  assert.equal(a.rows[0].recordings,750);
+  assert.equal(a.rows[0].files,99);
+  assert.equal(a.rows[1].homework,313);
+});
+
+test('wrapped long text keeps the original for editing and rejects inconsistent content', async t => {
+  const app = fixture(t);
+  const rawText = 'Выражение '.repeat(130).trim();
+  const op = stroke();
+  Object.assign(op.stroke, {k:'text', pts:[800,30], w:22, s:rawText.replaceAll(' ', ' \n'), rawText});
+  assert.equal((await app.post(op)).status, 204);
+  assert.equal(app.state().strokes.p1.s1.rawText, rawText);
+  op.stroke.id = 's2';
+  op.stroke.rawText += 'x';
+  assert.equal((await app.post(op)).status, 400);
+});

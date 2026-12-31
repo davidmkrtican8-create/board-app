@@ -218,7 +218,12 @@ function apply(s, op) {
       if (!pts.every(Number.isFinite)) return false;
       const o = { k: kind, pts, c: k.c, w: num(k.w, 0.05, 300, 4) };
       if (kind === 'text') { // напечатанный текст
-        if (typeof k.s !== 'string' || !k.s.trim() || k.s.length > 800) return false;
+        if (typeof k.s !== 'string' || !k.s.trim() || k.s.length > 40000) return false;
+        if(k.rawText!==undefined){
+          if(typeof k.rawText!=='string'||k.rawText.length>16000||
+             k.rawText.replace(/\n/g,'')!==k.s.replace(/\n/g,''))return false;
+          o.rawText=k.rawText;
+        }
         o.s = k.s; o.w = num(k.w, 6, 300, 36);
       }
       if (kind === 'card') {
@@ -2681,6 +2686,103 @@ function todayText(tid) { // отчёт «📈 Сегодня» для Telegram:
   }
   return t;
 }
+// Scan saved files only on demand. A second owner tab shares the in-flight scan.
+let storageCache,storageFlight;
+const roomMediaIndex=new Map();
+async function roomMedia(sid,file,stat){
+ const key=[stat.ino,stat.mtimeMs,stat.size].join('/');
+ const old=roomMediaIndex.get(sid);
+ if(old?.key===key)return old.refs;
+ const refs=new Set();
+ let tail='',bytes=0;
+ // Stream compact board JSON. The overlap covers a reference across chunks.
+ for await(const chunk of fs.createReadStream(file,{encoding:'latin1',highWaterMark:65536})){
+  const text=tail+chunk;
+  for(const match of text.matchAll(/"(?:src|anim)"\s*:\s*"(\/img\/[a-f0-9]{32}\.(?:jpg|png|webp|gif|mp4|webm))"/g))refs.add(match[1]);
+  tail=text.slice(-96);
+  if((bytes+=chunk.length)>=1048576){bytes=0;await new Promise(r=>setTimeout(r,12))}
+ }
+ roomMediaIndex.set(sid,{key,refs});
+ return refs;
+}
+async function scanStorage(){
+ const io=fs.promises,teachers=[owner(),...teachersOnly()];
+ const rows=new Map(teachers.map(t=>[t.id,{name:t.name||t.login,login:t.login,boards:0,photos:0,homework:0,files:0,recordings:0,total:0}]));
+ const shared=new Map(),media=new Map(),visited=new Set();
+ let errors=0,steps=0;
+ async function stat(file){
+  if(++steps%100===0)await new Promise(r=>setTimeout(r,10));
+  try{return await io.lstat(file)}catch(e){if(e.code!=='ENOENT')errors++}
+ }
+ function account(id,category,bytes){
+  const row=rows.get(id);
+  row[category]+=bytes;row.total+=bytes;
+ }
+ async function count(file,id,category){
+  const info=await stat(file);
+  if(!info?.isFile())return;
+  if(info.nlink>1||category==='photos'){
+   const key=info.dev+':'+info.ino;
+   if(!shared.has(key))shared.set(key,{size:info.size,category,owners:new Set()});
+   shared.get(key).owners.add(id);
+  }else account(id,category,info.size);
+  return info
+ }
+ async function folder(dir,id,category){
+  if(!(await stat(dir))?.isDirectory())return;
+  try{
+   for await(const entry of await io.opendir(dir)){
+    if(entry.isFile())await count(path.join(dir,entry.name),id,category)
+   }
+  }catch{errors++}
+ }
+ function photo(id,ref){
+  if(!IREF.test(ref)&&!AREF.test(ref))return;
+  if(!media.has(ref))media.set(ref,new Set());
+  media.get(ref).add(id)
+ }
+ for(const t of teachers){
+  for(const ref of REF[t.id]||[])if(validId(ref.id)&&Object.hasOwn(REFT,ref.ext))
+   await count(path.join(REFD,ref.id+'.'+ref.ext),t.id,'files');
+  if(/^[a-f0-9]{16}\.[a-z0-9]+$/.test(t.ringf))await count(path.join(RINGD,t.ringf),t.id,'files');
+  for(const item of stickers[t.id]||[]){photo(t.id,item.src);photo(t.id,item.anim)}
+ }
+ for(const s of [...index.students,...index.trash]){
+  const id=s.owner||'owner',sid=s.id;
+  if(!rows.has(id)||!RID.test(sid)||visited.has(sid))continue;
+  visited.add(sid);
+  const file=path.join(DIR,sid+'.json'),info=await count(file,id,'boards');
+  if(info)try{for(const ref of await roomMedia(sid,file,info))photo(id,ref)}catch{errors++}
+  await count(path.join(HWD,sid+'.json'),id,'homework');
+  await folder(path.join(HWD,sid),id,'homework');
+  await folder(path.join(SND,sid),id,'files');
+  await count(path.join(TRST,sid+'.json'),id,'files')
+ }
+ for(const sid of roomMediaIndex.keys())if(!visited.has(sid))roomMediaIndex.delete(sid);
+ for(const [ref,ids] of media){
+  const info=await count(path.join(IMD,ref.slice(5)),ids.values().next().value,'photos');
+  if(info)for(const id of ids)shared.get(info.dev+':'+info.ino).owners.add(id)
+ }
+ for(const {size,category,owners} of shared.values()){
+  let remainder=size%owners.size;
+  for(const id of owners)account(id,category,Math.floor(size/owners.size)+(remainder-- > 0?1:0))
+ }
+ for(const item of lessons.storage())if(rows.has(item.owner))account(item.owner,'recordings',item.size);
+ const data=[...rows.values()].sort((a,b)=>b.total-a.total);
+ return {rows:data,total:data.reduce((sum,t)=>sum+t.total,0),at:Date.now(),errors}
+}
+async function storageStats(res){
+ res.setHeader('Cache-Control','private, no-store');
+ try{
+  if(!storageCache||Date.now()-storageCache.at>=900000){
+   storageFlight??=scanStorage().finally(()=>{storageFlight=null});
+   storageCache=await storageFlight
+  }
+  const disk=await fs.promises.statfs(DIR);
+  json(res,{...storageCache,free:disk.bavail*disk.bsize,capacity:disk.blocks*disk.bsize})
+ }catch{res.writeHead(503);res.end()}
+}
+
 function siteStats() { // статистика сайта для владельца: по дням (с начала подсчёта) и по репетиторам за 7 дней, 30 дней и весь срок
   const now = Date.now(), today = dayKey(now), sts = index.students.filter(s => s.type !== 'group'), ownerOf = {};
   index.students.forEach(s => { ownerOf[s.id] = s.owner; });
@@ -3101,6 +3203,10 @@ function admin(req, res, u) {
       return json(res,readDirections(Number(u.searchParams.get('audioAt'))))
     }
     trimQuality();res.setHeader('Cache-Control','private, no-store');return json(res,qualityRows.slice(-400).reverse())
+  }
+  if(req.method==='GET'&&u.pathname==='/api/admin/storage'){
+    if(!isOwner){res.writeHead(403);return res.end()}
+    return storageStats(res)
   }
   if (req.method === 'GET' && u.pathname === '/api/admin/stats') { // статистика сайта — только владельцу
     if (!isOwner) { res.writeHead(403); return res.end(); }

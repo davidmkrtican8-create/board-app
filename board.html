@@ -267,7 +267,7 @@ body.boardLocked :is(.tg,#mmenu,#addf,#ntb,#hlp,#wdp,#palp,#tmrp,#fp,#phWrite,#p
 #solidbar{position:absolute;z-index:5;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:4px 6px;font-size:12px;color:var(--mut);box-shadow:0 3px 12px rgba(0,0,0,.15);white-space:nowrap}
 #solidbar button{font-size:12px;padding:2px 8px}#solidbar button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 #wrap:has(.ttx){overflow:clip}
-#wrap .ttx{position:absolute;z-index:4;background:transparent;border:0;border-radius:0;padding:0;margin:0;outline:1px dashed var(--ac);outline-offset:2px;resize:none;overflow:hidden;line-height:1.25;font-family:system-ui,-apple-system,Arial,sans-serif;transform-origin:0 0;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+#wrap .ttx{position:absolute;z-index:4;background:transparent;border:0;border-radius:0;padding:0;margin:0;outline:1px dashed var(--ac);outline-offset:2px;resize:none;overflow:hidden;line-height:1.25;font-family:system-ui,-apple-system,Arial,sans-serif;transform-origin:0 0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;min-width:0;box-sizing:border-box;letter-spacing:normal;-webkit-text-size-adjust:none;-webkit-user-select:text;user-select:text}
 @media (max-width:640px){body{flex-direction:column}#side{width:100%;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--bd);padding:6px}#pl{display:flex;gap:6px}.pg{flex:none}}
 
 /* ===== новое оформление (с 04.12.2026 у всех): класс nv на <html>; localStorage nv=0 — прежний вид ===== */
@@ -1040,7 +1040,7 @@ function linkAt(x,y){ // ссылка под точкой доски
  return null}
 function linkOpen(u){const h=/^https?:\/\//i.test(u)?u:'https://'+u;try{window.open(h,'_blank','noopener')}catch(e){}}
 function textBox(s){ // рамка текста (кэшируется)
- const key=s.w+'|'+s.s;
+ const key=s.pts.join(',')+'|'+s.w+'|'+s.s;
  if(!s._tb||s._tbk!==key){mctx.font=s.w+'px '+FONT;let w=0;const ls=s.s.split('\n');ls.forEach(l=>{w=Math.max(w,mctx.measureText(l).width)});s._tb=[s.pts[0],s.pts[1],s.pts[0]+w,s.pts[1]+ls.length*s.w*1.25];s._tbk=key}
  return s._tb;
 }
@@ -1141,15 +1141,21 @@ function pencilOutline(c){
  }
  function trace(i,step){
   const stop=step>0?edge.length-4:2;
+  let px=edge[i-step],py=edge[i-step+1];
   for(;i!==stop;i+=step){
    const x=edge[i],y=edge[i+1];
    const dx=(edge[i-step]+edge[i+step]-2*x)*.25;
    const dy=(edge[i-step+1]+edge[i+step+1]-2*y)*.25;
    const d2=dx*dx+dy*dy;
    const k=d2>limit*limit?limit/Math.sqrt(d2):1;
-   c.lineTo(x+dx*k,y+dy*k)
+   const qx=x+dx*k,qy=y+dy*k;
+   // Join short chords continuously. Keep sparse samples and sharp corners.
+   if((qx-px)**2+(qy-py)**2<100/(scale*scale))
+    c.quadraticCurveTo(px,py,(px+qx)*.5,(py+qy)*.5);
+   else{c.lineTo(px,py);c.lineTo(qx,qy)}
+   px=qx;py=qy
   }
-  c.lineTo(edge[stop],edge[stop+1])
+  c.quadraticCurveTo(px,py,edge[stop],edge[stop+1])
  }
  function end(x,y,r){
   if(!open){c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2);return}
@@ -1647,7 +1653,7 @@ function mY(sk){ // нижняя точка объекта (кэшируется
  return sk._my;
 }
 function bottomY(){
- let b=0;const ps=strokes[page]||{};
+ let b=tbox?.bottom||0;const ps=strokes[page]||{};
  for(const id in ps){if(ps[id].k==='ers')continue;const m=mY(ps[id]);if(m>b)b=m}
  const ims=images[page]||{};
  for(const id in ims){const g=ims[id];if(g.y+g.h>b)b=g.y+g.h}
@@ -3004,7 +3010,7 @@ function eraseAt(x,y){
 }
 function imgAt(x,y){const ims=images[page]||{};let f=null;
  for(const id in ims){const g=ims[id];if(x>=g.x&&x<=g.x+g.w&&y>=g.y&&y<=g.y+g.h&&(!f||(g.z||0)>=(ims[f].z||0)))f=id}return f}
-const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.pr){r.pr=o.pr;if(o.inkV===2)r.inkV=2}if(o.a)r.a=o.a;if(o.ink3)r.ink3=o.ink3;if(o.cuts)r.cuts=o.cuts;return r};
+const clean=o=>{const r={id:o.id,k:o.k,pts:o.pts,c:o.c,w:o.w};if(o.z)r.z=o.z;if(o.d)r.d=1;if(o.s!==undefined)r.s=o.s;if(o.k==='text'&&o.rawText!==undefined)r.rawText=o.rawText;if(o.pr){r.pr=o.pr;if(o.inkV===2)r.inkV=2}if(o.a)r.a=o.a;if(o.ink3)r.ink3=o.ink3;if(o.cuts)r.cuts=o.cuts;return r};
 function addObj(o,placed=false){if(accessLocked)return; // добавить свой объект на доску (штрих, текст, оси)
  (strokes[page]=strokes[page]||{})[o.id]=o;mine.push({page:page,id:o.id});redo=[];send({t:'stroke',page:page,stroke:clean(o)});
  if(placed)finishPlacement();else redraw();
@@ -3026,28 +3032,9 @@ function cardAtPoint(x,y){
  for(const id in ps)if(ps[id].k==='card'&&inBox(bbox(ps[id]),x,y))found=ps[id];
  return found;
 }
-function openText(x,y,id){
- closeText(true);
- const ex=id?strokes[page][id]:null,size=ex?ex.w:textSize();
- const card=cardAtPoint(x,y);
- const lineWidth=card?Math.max(size*3,bbox(card)[2]-x-12/view.s):
-  isInfinite()?Math.max(160,Math.min(PW,cw/view.s+view.x-x-8)):Math.max(60,PW-x-12);
- const ta=document.createElement('textarea');ta.className='ttx';
- // The editor and its line breaks stay in board units, even during CSS-only pans.
- ta.style.fontSize=size+'px';ta.style.color=inkCol(ex?ex.c:color);
- ta.style.width=lineWidth+'px';ta.rows=1;ta.value=ex?ex.s:'';
- const mirror=document.createElement('div'),mark=document.createElement('span');
- mirror.className='ttx';mirror.style.cssText='visibility:hidden;left:0;top:0;width:'+lineWidth+'px;font-size:'+size+'px';
- mark.style.display='inline-block';mirror.append('M',mark);wrap.appendChild(mirror);
- mctx.save();mctx.font=size+'px '+FONT;mctx.textBaseline='top';
- const top=mctx.measureText('M').actualBoundingBoxAscent;
- mctx.textBaseline='alphabetic';
- const offset=mctx.measureText('M').actualBoundingBoxAscent-top-mark.offsetTop;
- mctx.restore();mirror.textContent='';
- const place=()=>{ta.style.transform='translate('+((x-view.x)*view.s)+'px,'+((y-view.y+offset)*view.s)+'px) scale('+view.s+')'};
- const fit2=()=>{ta.style.height='auto';ta.style.height=(ta.scrollHeight+2)+'px';ta.scrollTop=0;ta.scrollLeft=0};
  // Use the browser's own word breaks, including long formulas and leading spaces.
- const formatted=value=>{
+function formattedText(mirror,size,value,y0){
+  if(!value)return '';
   mirror.textContent=value;
   const node=mirror.firstChild,range=document.createRange(),out=[];
   const row=i=>{range.setStart(node,i);range.setEnd(node,i+1);return range.getBoundingClientRect().top};
@@ -3063,8 +3050,67 @@ function openText(x,y,id){
    }
    out.push(value.slice(start,end));start=end+1
   }
-  return out.join('\n')
+  if(isInfinite()||isCont())return out.join('\n');
+  // A page gap clips canvas content. Reserve empty rows for it, keeping the
+  // explicit line breaks separately so editing never accumulates spacers.
+  const rows=[],height=size*1.25;
+  for(const line of out){
+   const top=(y0+rows.length*height)%PS;
+   if(top+height>PH)rows.push(...Array(Math.ceil((PS-top)/height)).fill(''));
+   rows.push(line)
+  }
+  return rows.join('\n')
+}
+const TEXT_LIMIT=16000;
+function textWidth(x,size,cardRight=Infinity){
+ const edge=Math.min(isInfinite()?Infinity:PW,cardRight);
+ const right=Math.min(edge,view.x+cw/view.s);
+ const room=right-x;
+ const space=room>=size?room:edge-x;
+ return Math.max(1,Math.floor(Math.min(PW,space-Math.min(10,Math.max(0,space-size)))));
+}
+function openText(x,y,id){
+ closeText(true);
+ const ex=id?strokes[page][id]:null,size=ex?ex.w:textSize();
+ const card=cardAtPoint(x,y);
+ const edge=card?bbox(card)[2]:Infinity;
+ // Leave room for one glyph when the click is directly on the sheet border.
+ if(!ex&&!isInfinite())x=Math.min(x,PW-size);
+ let lineWidth=textWidth(x,size,edge);
+ const ta=document.createElement('textarea');ta.className='ttx';
+ // The editor and its line breaks stay in board units, even during CSS-only pans.
+ ta.style.fontSize=size+'px';ta.style.color=inkCol(ex?ex.c:color);
+ ta.style.width=lineWidth+'px';ta.rows=1;ta.wrap='soft';ta.value=ex?(ex.rawText??ex.s):'';ta.maxLength=Math.max(TEXT_LIMIT,ta.value.length);
+ ta.addEventListener('paste',e=>{
+  const v=e.clipboardData?.getData('text/plain');
+  if(v&&v.length+ta.value.length-(ta.selectionEnd-ta.selectionStart)>TEXT_LIMIT){
+   e.preventDefault();note('За один раз можно вставить до 16 000 символов','',3500,'paste')
+  }
+ });
+ const mirror=document.createElement('div'),mark=document.createElement('span');
+ mirror.className='ttx';mirror.style.cssText='visibility:hidden;left:0;top:0;width:'+lineWidth+'px;font-size:'+size+'px';
+ mark.style.display='inline-block';mirror.style.width='auto';mirror.append('M',mark);wrap.appendChild(mirror);
+ mctx.save();mctx.font=size+'px '+FONT;mctx.textBaseline='top';
+ const top=mctx.measureText('M').actualBoundingBoxAscent;
+ mctx.textBaseline='alphabetic';
+ const offset=mctx.measureText('M').actualBoundingBoxAscent-top-mark.offsetTop;
+ mctx.restore();mirror.textContent='';mirror.style.width=lineWidth+'px';
+ let scale=view.s,screenWidth=cw;
+ const fit2=()=>{
+  ta.style.height='auto';ta.style.height=(ta.scrollHeight+2)+'px';ta.scrollTop=0;ta.scrollLeft=0;
+  tbox.bottom=y+ta.scrollHeight
  };
+ const place=()=>{
+  if(scale!==view.s||screenWidth!==cw){
+   scale=view.s;screenWidth=cw;
+   if(x>=view.x&&x+size<=view.x+cw/scale){
+    lineWidth=textWidth(x,size,edge);
+    ta.style.width=mirror.style.width=lineWidth+'px';fit2();lvQ()
+   }
+  }
+  ta.style.transform='translate('+((x-view.x)*view.s)+'px,'+((y-view.y+offset)*view.s)+'px) scale('+view.s+')'
+ };
+ const formatted=value=>formattedText(mirror,size,value,y);
  let done=false,lt=0,ltT=0,sent=false;
  // текст видят все сразу, пока его печатают (черновик live, как у пера), а не только после «готово»
  const lv=()=>{if(done)return;lt=Date.now();ltT=0;const v=ta.value.replace(/\s+$/,'');
@@ -3079,10 +3125,19 @@ function openText(x,y,id){
   const v=ta.value.replace(/\s+$/,''),txt=v?formatted(v):'';ta.remove();mirror.remove();
   lvEnd(!!v); // написанное придёт готовым текстом и само заменит черновик; пустое — черновик убираем
   if(!v||accessLocked){unhide();return}
-  if(ex){delete ex._hide;const eb=edSnap([id],[]);ex.s=txt;inval(ex);send({t:'stroke',page:page,stroke:clean(ex)});edDone(eb);redraw();return} // правку текста тоже можно отменить
-  addObj({id:newId(),k:'text',pts:[x,y],c:color,w:size,s:txt});
+  if(ex){delete ex._hide;const eb=edSnap([id],[]);ex.s=txt;if(v!==txt)ex.rawText=v;else delete ex.rawText;inval(ex);send({t:'stroke',page:page,stroke:clean(ex)});edDone(eb);redraw();return} // правку текста тоже можно отменить
+  addObj({id:newId(),k:'text',pts:[x,y],c:color,w:size,s:txt,...(v!==txt?{rawText:v}:{})});
  };
- ta.oninput=()=>{fit2();lvQ()};
+ ta.oninput=()=>{
+  fit2();lvQ();
+  mirror.textContent=ta.value.slice(0,ta.selectionEnd)+'\u200b';
+  const caret=y+mirror.offsetHeight;
+  const bottom=view.y+(ch-12)/view.s;
+  if(caret>bottom||caret-size*1.25<view.y){
+   view.y=caret>bottom?caret-(ch-12)/view.s:caret-size*1.25;
+   viewMoved();place()
+  }
+ };
  ta.placeholder='Пишите… Enter — новая строка, щёлкните мимо — готово';
  ta.onkeydown=e=>{if(e.key==='Escape'||(e.key==='Enter'&&(e.metaKey||e.ctrlKey))){e.preventDefault();commit()}}; // Enter — новая строка (раньше Enter сразу закрывал текст); Esc и ⌘Enter — готово, написанное сохраняется
  ta.onblur=commit;
@@ -3663,11 +3718,15 @@ function pasteTarget(){
 function pasteText(value,at=pasteTarget()){
  if(viewOnly||!page||!value.trim()||at.page!==page)return;
  const x=at.x??(isInfinite()?view.x+cw*.25/view.s:Math.max(12,Math.min(PW-80,view.x+cw*.25/view.s))),y=at.y??(isInfinite()?view.y+ch*.4/view.s:Math.max(12,view.y+ch*.4/view.s));
- const w=textSize(),width=at.r!=null?at.r-x:Math.min(PW,cw*.65/view.s);
- const s=wrapText(value.trimEnd().replace(/\r\n?/g,'\n'),w,Math.max(w*3,width));
- if(s.length>800){note('Вставьте текст частями, до 800 символов за раз','',3500,'paste');return}
+ const w=textSize(),width=textWidth(x,w,at.r);
+ const rawText=value.trimEnd().replace(/\r\n?/g,'\n');
+ if(rawText.length>TEXT_LIMIT){note('Вставьте текст частями, до 16 000 символов за раз','',3500,'paste');return}
+ const mirror=document.createElement('div');mirror.className='ttx';
+ mirror.style.cssText='visibility:hidden;left:0;top:0;width:'+width+'px;font-size:'+w+'px';
+ wrap.append(mirror);
+ const s=formattedText(mirror,w,rawText,y);mirror.remove();
  setTool('mv');editImg=null;msel=null;cropM=null;
- editStroke=newId();addObj({id:editStroke,k:'text',pts:[x,y].map(r2),c:color,w,s});
+ editStroke=newId();addObj({id:editStroke,k:'text',pts:[x,y].map(r2),c:color,w,s,...(s!==rawText?{rawText}:{})});
 }
 function addImageSrc(src,heic,target=pasteTarget()){ // картинка из data:-ссылки (файл, вставка, кабинет)
  if(viewOnly||imgFull())return;

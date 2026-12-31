@@ -320,5 +320,8 @@ module.exports=function({dir,auth,sign,student,find,groups,members,rooms,body,js
    json(res,{})
   },true)
  }
- return {route,join,leave,enabled}
+ function storage(){
+  return [...files.values()].map(({owner,size})=>({owner,size}))
+ }
+ return {route,join,leave,enabled,storage}
 }
