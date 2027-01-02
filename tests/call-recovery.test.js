@@ -7,16 +7,16 @@ const vm = require('node:vm');
 const board = fs.readFileSync(path.join(__dirname, '..', 'board.html'), 'utf8');
 const slice = (from, to) => board.slice(board.indexOf(from), board.indexOf(to, board.indexOf(from)));
 const logic = [
-  slice('async function sampleCallAudio', '// ---------- запасной звук'),
-  slice('function auIn', 'function auStart('),
+  slice('function repairOutput', '// ---------- запасной звук'),
+  slice('function directionFor', 'function auStart('),
   slice('const callRecovery=new Map()', 'function auStopAll')
 ].join('\n');
 
 function fixture() {
   let now = 100000;
   const signals = [], actions = [], diagnostics = [];
-  const AU = { on: new Set(), slowReturn: new Set(), rx: {}, ready: {} };
-  const track = { readyState: 'live', muted: false };
+  const AU = { directions:new Map(),play:{}, on: new Set(), slowReturn: new Set(), rx: {}, ready: {} };
+  const track = { enabled:true, readyState: 'live', muted: false };
   let packets = 0, lost = 0, jitter = 0, counters={};
   const p = {
     id: 'peer02', t0: now, connectedAt: now, wasConnected: true,
@@ -29,7 +29,10 @@ function fixture() {
   };
   const status = { mic: true, auSync: 1 };
   const call = { on: true, peers: new Map([[p.id, p]]), st: { [p.id]: status } };
+  const player={play:async()=>actions.push('play'),srcObject:p.stream};
+  const tile={querySelector:()=>player,_vol:100};
   const context = vm.createContext({
+    document:{getElementById:()=>tile},volApply:()=>{},outputRoute:()=>p.route||'main',
     call, AU, me: 'peer01', room: 'room123', AbortController, setTimeout, clearTimeout,
     Date: { now: () => now },
     send: op => signals.push({ ...op }),
@@ -42,7 +45,7 @@ function fixture() {
   // Keep the real message handler. Replace only the UI/audio side effect for starting fallback.
   vm.runInContext(logic+'\nglobalThis.api={sampleCallAudio,callRecoveryTick,auIn}',context);
   return {
-    call, p, AU, track, status, signals, actions, diagnostics,
+    call, p, AU, track, tile, status, signals, actions, diagnostics,
     advance: ms => { now += ms; },
     tick: () => context.api.callRecoveryTick(p.id, p, now),
     sample: async (received, missing = 0, j = 0, stats={}) => {
@@ -302,4 +305,48 @@ test('a brief recovery does not reset automatic restart cooldown',async()=>{
   assert.deepEqual(f.actions,['fallback','restart','fallback']);
   f.advance(6000);f.tick();
   assert.equal(f.actions.at(-1),'restart');
+});
+
+test('live packets with stopped output retry playback before fallback, respecting mute',async()=>{
+ const f=fixture();
+ f.call.voiceRecovery=f.call.adaptiveVoice=true;
+ f.p.route='none';
+ const step=async()=>{f.advance(2000);await f.sample(90)};
+ f.tile._vol=0;
+ for(let i=0;i<5;i++)await step();
+ assert.deepEqual(f.actions,[]);
+ f.tile._vol=100;
+ await step();await step();
+ assert.deepEqual(f.actions,['play']);
+ f.p.route='main';await step();
+ assert.equal(f.p.noOutput,0);
+ f.p.route='none';await step();await step();await step();
+ assert.deepEqual(f.actions,['play','fallback']);
+});
+
+test('buffer recovery requires repeated non-silent damage, not high latency alone',async()=>{
+ for(const silent of [true,false]){
+  const f=fixture();
+  f.call.voiceRecovery=f.call.adaptiveVoice=true;
+  for(let i=1;i<=5;i++){
+   f.advance(2000);
+   const hidden=Math.max(0,i-3)*6000;
+   await f.sample(100,0,0,{totalSamplesReceived:96000*i,concealedSamples:hidden,
+    silentConcealedSamples:silent?hidden:0,concealmentEvents:i,
+    jitterBufferEmittedCount:96000*i,jitterBufferDelay:72000*i,packetsDiscarded:20*i});
+   if(i<5)assert.deepEqual(f.actions,[]);
+  }
+  assert.deepEqual(f.actions,silent?[]:['fallback']);
+ }
+});
+
+test('TURN reconsideration needs active backup and has a per-peer cooldown',()=>{
+ const f=relayFixture();
+ f.call.voiceRecovery=true;f.AU.on.add(f.p.id);
+ Object.assign(f.p,{audioPath:'turn',bufferTrouble:100000,route:'main'});
+ f.AU.rx[f.p.id]=100000;f.tick();
+ assert.deepEqual(f.actions,[]);
+ f.p.route='backup';f.tick();
+ f.advance(20000);f.p.bufferTrouble=f.AU.rx[f.p.id]=120000;f.tick();
+ assert.deepEqual(f.actions,['restart']);
 });

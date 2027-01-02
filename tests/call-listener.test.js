@@ -53,7 +53,7 @@ function listener() {
     return player;
   }
   return {
-    ...api, join, pending, trace: () => structuredClone(api.trace()),
+    ...api, call, join, pending, trace: () => structuredClone(api.trace()),
     advanceAudio(t,state='running'){
       audioContext.currentTime=t;
       if(state!==audioContext.state){audioContext.state=state;for(const fn of changes)fn()}
@@ -148,4 +148,40 @@ test('missing, suspended and exhausted backup never leave the listener muted',()
   f.advanceAudio(.3);assert.equal(a.muted,true);
   f.advanceAudio(.46);assert.equal(a.muted,false);
   assert.equal(f.pending.size,0);
+});
+
+test('split backup is directional and an expired sender cannot silence another peer',()=>{
+ const f=listener();
+ f.callStart();f.call.voiceRecovery=true;
+ const a=f.join('a'),b=f.join('b');
+ f.call.st.a.splitAudio=true;
+ f.receive('a',{k:'on',split:true});
+ f.receive('a',{d:btoa('abc')});
+ assert.equal(f.pending.size,0);
+ assert.equal(f.AU.directions.get('a').receive,false);
+ f.tick('a',18001);
+ assert.equal(f.AU.on.size,0);
+ assert.equal(a.muted,false);
+ assert.equal(b.muted,false);
+ f.receive('a',{k:'off',split:true});
+ assert.equal(f.AU.directions.size,0);
+ f.fail('b');
+ assert.equal(f.AU.directions.size,0);
+ f.tick('b',5000);
+ f.receive('b',{k:'on',ready:true});
+ assert.equal(f.AU.on.size,0);
+});
+
+test('both directions can request backup and release independently',()=>{
+ const f=listener();
+ f.callStart();f.call.voiceRecovery=true;f.join('a');
+ f.call.st.a.splitAudio=true;
+ f.fail('a');
+ assert.ok(f.AU.receiveOnly.has('a'));
+ f.receive('a',{k:'on',split:true});
+ assert.ok(!f.AU.receiveOnly.has('a'));
+ f.receive('a',{k:'off',split:true});
+ assert.ok(f.AU.receiveOnly.has('a'));
+ f.tick('a',11000);
+ assert.equal(f.AU.on.size,0);
 });

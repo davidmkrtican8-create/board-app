@@ -2312,7 +2312,7 @@ function onOp(o,received){
   pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id;
   reapplyQ();
   openPage(resumePage());return}
- if(o.t==='init'){call.adaptiveVoice=o.adaptiveVoice===true;if(!startSheets(o))return;const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
+ if(o.t==='init'){call.adaptiveVoice=o.adaptiveVoice===true;call.voiceRecovery=o.adaptiveVoice===true;if(!startSheets(o))return;const first=!initDone;callInit(o.call);if(o.calc!==undefined)calcSet(o.calc);if(o.ring)ringSet(o.ring);bcSave(o);$('ntb').hidden=!o.nt;{const c=[...$('awayb').children].find(x=>x.dataset.k==='cache');if(c)c.remove()}myName=o.name||null;$('who').textContent=o.group?'👥 Группа: '+o.group:o.name?'Кабинет: '+o.name:'Доска';document.title=o.group||o.name||'Доска';pages=o.s.pages;folders=Array.isArray(o.s.folders)?o.s.folders:[];strokes=o.s.strokes;images=o.s.images||{};for(const pg in strokes)for(const id in strokes[pg])strokes[pg][id].id=id; // у загруженных объектов нет поля id — проставляем
  reapplyQ();
  const target=first?(o.firstSheet?.id||resumePage()):pages.some(p=>p.id===page)?page:resumePage();
  if(first)delete views[target];initDone=true;void flushQ();
@@ -5149,6 +5149,49 @@ function rebuildPeer(id,why){
  // При одновременном восстановлении обе стороны выбирают один и тот же раунд.
  const round=String((parseInt(p.round,10)||0)+1).padStart(9,'0')+'-'+me;
  dropPeer(id);delete AU.ready[id];sig(null,'hello',{label:myLabel(),only:id,round});peer(id,round)}
+// Reuse the current track and sink. Never touch the microphone or another tile.
+function repairOutput(id,p,now,live){
+ const t=document.getElementById('tile-'+id),el=t?.querySelector('audio');
+ const tr=p.stream.getAudioTracks()[0];
+ if(!live||document.hidden||!el||t._vol===0||!tr?.enabled||tr.muted||tr.readyState!=='live'||
+    call.st?.[id]?.mic!==true||now-(p.connectedAt||p.t0)<4500){
+  p.noOutput=0;return
+ }
+ if(AU.play[id]?.playing){
+  // The backup owns the speaker. Only prepare the muted element for handoff.
+  if(!el.paused&&!el.ended&&!el.error)p.noOutput=0;
+  else if(!p.repairAt||now-p.repairAt>=20000){
+   p.repairAt=now;el.muted=true;el.play().catch(()=>{})
+  }
+  return
+ }
+ if(outputRoute(id)!=='none'){p.noOutput=0;return}
+ p.goodSince=0;
+ if(!p.noOutput)p.noOutput=now;
+ if(now-p.noOutput<1800)return;
+ if(!p.repairAt||now-p.repairAt>=20000){
+  p.repairAt=now;
+  if(el.srcObject!==p.stream||el.ended||el.error)el.srcObject=p.stream;
+  volApply(t);
+  el.play().catch(()=>{});
+  return
+ }
+ if(now-p.noOutput>=3800&&now-p.repairAt>=1800&&(!AU.on.has(id)||AU.directions.get(id)?.receive===false))auStart(id,false,true);
+}
+function monitorBuffer(p,a,o,c,valid,cs,now){
+ const delta=k=>a[k]-o?.[k];
+ for(const k of ['jitterBufferDelay','jitterBufferEmittedCount','packetsDiscarded'])c[k]=a[k];
+ const delay=delta('jitterBufferDelay')*1000/delta('jitterBufferEmittedCount');
+ const bad=valid&&Number.isFinite(delay)&&delta('jitterBufferEmittedCount')>0&&
+  delay>400&&cs>=4800&&(delta('packetsDiscarded')>0||delay>650);
+ if(!bad){if(!valid||now-p.bufferHit>15000)p.bufferHit=0;return}
+ p.goodSince=0;
+ if(p.bufferHit&&now-p.bufferHit<=15000){
+  p.bufferHit=0;p.bufferTrouble=now;
+  if(!(now<p.voiceRetryAt)&&(!AU.on.has(p.id)||AU.directions.get(p.id)?.receive===false))
+   auStart(p.id,false,true)
+ }else p.bufferHit=now
+}
 async function sampleCallAudio(id,p){
  if(p.sampling||p.pc.connectionState!=='connected')return;
  p.sampling=true;
@@ -5189,6 +5232,10 @@ async function sampleCallAudio(id,p){
    const reliable=dt>=1000&&dt<=3500&&rx>0&&sm>8000&&cs<=sm&&c.cs>=o.cs&&
     silent>=0&&silent<=cs&&status?.mic===true&&!(status.on>o.at)&&
     hz>0&&events>=0;
+   if(call.voiceRecovery){
+    monitorBuffer(p,a,o,c,reliable&&hz===48000,cs-silent,now);
+    repairOutput(id,p,now,same&&dt>0&&dt<=3500&&rx>0)
+   }
    // Считаем только длинные потери речи в соседних интервалах одного потока.
    p.severe=reliable&&events>0&&(cs-silent)*1000/hz>=Math.max(300,80*events)
     &&(cs-silent)/sm>.15?(p.severe||0)+1:0;
@@ -5204,8 +5251,8 @@ async function sampleCallAudio(id,p){
    if(AU.on.has(id)||p.bursts===2)p.voiceHit=0;
   }
   if(p.bursts===2||repeated){
-   if(!AU.on.has(id))auStart(id,false,true);
-   else if(!AU.receiveOnly.has(id))send({t:'au',k:'on',to:id})
+   if(!AU.on.has(id)||call.voiceRecovery&&AU.directions.get(id)?.receive===false)auStart(id,false,true);
+   else if((!call.voiceRecovery||!AU.directions.has(id))&&!AU.receiveOnly.has(id))send({t:'au',k:'on',to:id})
   }
   p.bad=why?(p.bad||0)+1:0;
   if(p.bad===4)callDiag(id,p,why);
@@ -5215,7 +5262,7 @@ async function sampleCallAudio(id,p){
 // Если основной звонок не соединяется или обрывается, голос идёт тем же путём, что и записи на доске:
 // Микрофон → 8 кГц, μ-law → короткие фрагменты через сервер.
 // Как только настоящий звонок соединился и звук пошёл — запасной путь выключается сам.
-const AU={on:new Set(),receiveOnly:new Set(),slowReturn:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},ready:{},hearT:0,hearL:0};
+const AU={directions:new Map(),on:new Set(),receiveOnly:new Set(),slowReturn:new Set(),ctx:null,proc:null,src:null,gain:null,q:[],play:{},rx:{},ready:{},hearT:0,hearL:0};
 const auVol=id=>{const t=document.getElementById('tile-'+id);if(t)volApply(t)};
 const peerUp=p=>p.pc.connectionState==='connected'||(AU.on.has(p.id)&&Date.now()-(AU.rx[p.id]||0)<4000);
 const MU=(()=>{const t=new Float32Array(256);for(let i=0;i<256;i++){const u=~i&255,sg=u&128,e=(u>>4)&7,m=u&15;let v=((m<<3)+132<<e)-132;t[i]=(sg?-v:v)/32768}return t})();
@@ -5263,8 +5310,42 @@ function auClear(P){
  for(const source of P.sources)try{source.stop()}catch{}
  P.sources.clear()
 }
+// A lease asks the other end to send audio. It never switches its speaker.
+function directionFor(id){
+ if(!call.voiceRecovery)return null;
+ let d=AU.directions.get(id);
+ if(!d&&!AU.on.has(id)&&call.st?.[id]?.splitAudio===true){
+  d={receive:false,sendUntil:0,next:0};
+  AU.directions.set(id,d)
+ }
+ return d
+}
+function requestAudio(id,d,now){
+ d.next=now+6000;
+ send({t:'au',k:'on',to:id,split:true})
+}
+function releaseDirection(id,d,now){
+ if(d.sendUntil<=now){
+  if(!d.receive){auStop(id,true,true);return}
+  AU.receiveOnly.add(id)
+ }
+ if(!d.receive){
+  auClear(AU.play[id]);delete AU.play[id];delete AU.rx[id];auVol(id)
+ }
+}
 function auIn(o){ // кусочек звука от собеседника
  if(o.from===me||!call.on)return;
+ if(call.voiceRecovery&&o.split===true&&o.to===me&&(o.k==='on'||o.k==='off')){
+  if(!call.peers.has(o.from)||o.k==='off'&&!AU.directions.has(o.from))return;
+  const d=directionFor(o.from);
+  if(d){
+   const now=Date.now();
+   d.sendUntil=o.k==='on'?now+18000:0;
+   if(d.sendUntil)auStart(o.from,true);
+   else releaseDirection(o.from,d,now);
+   return
+  }
+ }
  if(o.k==='on'){
   if(o.to===me){
    if(o.ready===true){
@@ -5287,6 +5368,7 @@ function auIn(o){ // кусочек звука от собеседника
   }
   return;
  }
+ if(call.voiceRecovery&&AU.directions.get(o.from)?.receive===false)return;
  if(!AU.on.has(o.from)||typeof o.d!=='string')return;
  const ac=AU.ctx;if(!ac)return;if(ac.state!=='running')ac.resume().catch(()=>{});
  let s;try{s=atob(o.d)}catch(e){return}if(!s.length)return;AU.rx[o.from]=Date.now();
@@ -5312,6 +5394,17 @@ function auIn(o){ // кусочек звука от собеседника
 function auStart(id,remote,receiveOnly=false){
  // При длинных пропусках запрашиваем только входящий звук. Обратный путь
  // нужен, лишь если собеседник тоже попросил резерв.
+ const d=remote?AU.directions.get(id):directionFor(id);
+ if(d&&!remote&&!d.receive){
+  d.receive=true;
+  receiveOnly=d.sendUntil<=Date.now();
+  requestAudio(id,d,Date.now());
+  if(AU.on.has(id)){
+   AU.slowReturn.add(id);
+   call.quality?.(id,'audio');
+   return
+  }
+ }
  if(remote)AU.receiveOnly.delete(id);
  if(AU.on.has(id))return;AU.on.add(id);
  if(receiveOnly)AU.receiveOnly.add(id);
@@ -5329,11 +5422,12 @@ function auStart(id,remote,receiveOnly=false){
  callMetric(remote?'remote':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
  auWarm();auCap(true);auVol(id);
  call.quality?.(id,remote?'peer-request':link?.pc.connectionState==='connected'?'audio':link?.wasConnected?'lost':'initial');
- if(!remote)send({t:'au',k:'on',to:id});
+ if(!remote&&!d)send({t:'au',k:'on',to:id});
  note('Звонок идёт через доску (запасной путь) — звук чуть с задержкой','',4000,'au');
  try{navigator.sendBeacon&&navigator.sendBeacon('/api/log',JSON.stringify({m:'call-heal: au on'+(remote?' (собеседник)':''),u:navigator.userAgent.slice(0,200),p:location.pathname.slice(0,40)}))}catch(e){}
  callUI()}
 function auStop(id,remote,resumed=false){
+ AU.directions.delete(id);
  if(!AU.on.delete(id))return;
  AU.slowReturn.delete(id);
  AU.receiveOnly.delete(id);
@@ -5379,7 +5473,7 @@ function tryRelayPath(p,now){
   p.pc.restartIce();
  }catch{restoreAutoPath(p);return false}
  p.restartAt=now;p.severe=0;p.goodSince=0;
- pathAttempts.set(p.id,{restart:now,relay:now});
+ pathAttempts.set(p.id,{...last,restart:now,relay:now});
  call.quality?.(p.id,'restart');
  return true;
 }
@@ -5413,6 +5507,7 @@ function callAudioReady(p,now){
  if(p.pc.connectionState!=='connected')return false;
  const status=call.st&&call.st[p.id];
  if(status&&status.mic===false)return now-(p.connectedAt||now)>=4500;
+ if(call.voiceRecovery&&(p.noOutput||now-p.bufferTrouble<10000))return false;
  const stableMs=AU.slowReturn.has(p.id)?10000:4500;
  return !!p.goodSince&&now-p.goodSince>=stableMs&&now-p.lastAudioAt<=4500;
 }
@@ -5430,11 +5525,35 @@ function callAudioInterrupted(p,now){
 }
 function callRecoveryTick(id,p,now){
  const interrupted=callAudioInterrupted(p,now);
+ const d=call.voiceRecovery&&AU.directions.get(id);
+ if(d){
+  if(d.sendUntil&&now>=d.sendUntil){
+   d.sendUntil=0;releaseDirection(id,d,now);
+  }
+  if(!d.receive&&interrupted){auStart(id,false,true);return}
+  if(d.receive&&callAudioReady(p,now)){
+   d.receive=false;
+   send({t:'au',k:'off',to:id,split:true});
+   releaseDirection(id,d,now);
+   callRecovery.delete(id);p.restartAt=0;return
+  }
+  if(d.receive&&now>=d.next)requestAudio(id,d,now);
+  if(!d.receive&&!interrupted)return
+ }
  if(call.adaptiveVoice&&AU.on.has(id)){
   // Не трогаем работающий маршрут из-за одного скачка RTT или паузы в речи.
   const sustained=p.severe>=3&&now-p.q?.at<=3500&&p.pc.connectionState==='connected';
   const failedRestart=interrupted&&p.restartAt&&now-p.restartAt>=12000;
-  if((sustained||failedRestart)&&tryRelayPath(p,now))return;
+  const bufferFault=call.voiceRecovery&&now-p.bufferTrouble<6000;
+  if((sustained||failedRestart||bufferFault)&&tryRelayPath(p,now))return;
+  // Let ICE reconsider direct candidates only with an audible safety net.
+  if(call.voiceRecovery&&(bufferFault||sustained)&&p.audioPath==='turn'&&
+     p.route==='backup'&&now-AU.rx[id]<2000&&!p.making&&!p.refreshing&&
+     p.pc.connectionState==='connected'&&p.pc.getConfiguration().iceTransportPolicy!=='relay'&&
+     !(now-pathAttempts.get(id)?.retryTurn<120000)&&restartCallPath(p,now)){
+   pathAttempts.get(id).retryTurn=now;
+   p.goodSince=0;return
+  }
   if(p.relayTrial&&now-p.relayTrial>=12000&&!callAudioReady(p,now)){
    if(restoreAutoPath(p)&&sustained)restartCallPath(p,now);
   }
@@ -5444,12 +5563,12 @@ function callRecoveryTick(id,p,now){
  }
  if(p.wasConnected&&p.pc.connectionState==='disconnected'&&now-p.disconnectedAt>=2000&&!p.restartAt)restartCallPath(p,now);
  if(interrupted&&!AU.on.has(id))auStart(id);
- else if(interrupted&&AU.on.has(id)&&now-(p.auReminder||0)>=5000){
+ else if(!d&&interrupted&&AU.on.has(id)&&now-(p.auReminder||0)>=5000){
   // Первое включение запасного голоса тоже могло потеряться.
   p.auReminder=now;send({t:'au',k:'on',to:id});
  }
  if(!AU.on.has(id))return;
- if(callAudioReady(p,now)){
+ if(!d&&callAudioReady(p,now)){
   callRecovery.delete(id);
   if(!(call.st&&call.st[id]&&call.st[id].auSync===1)||now-(AU.ready[id]||0)<6000)auStop(id,false,true);
   else{p.sentReady=true;send({t:'au',k:'on',to:id,ready:true})}
@@ -5743,6 +5862,7 @@ async function callStart(){
   call.helloAt=Date.now();call.helloDelay=3000;
   sig(null,'hello',{label:myLabel()});
   call.others.forEach((_,id)=>peer(id));
+  if(call.voiceRecovery&&!call.nomic)callSt();
   if(call.nomic){callSt();micLog(call.nomic,'start');micHelp(call.nomic)}
  }catch(e){
   await modal(e&&e.name==='NotAllowedError'?'Браузер не дал доступ к микрофону. Разрешите его (значок 🎤 или 🔒 рядом с адресом сайта) и нажмите «Звонок» ещё раз.':'Не получилось включить микрофон: '+(e&&e.message||e),{ok:'Понятно'});
@@ -5821,7 +5941,7 @@ async function camToggle(){
  tile('me','Вы',call.stream,true);callUI();callSt();
 }
 $('callb').onclick=()=>call.on?callStop():callStart();
-const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call.nomic?call.nomic.c:'',ht:isTeacher&&S.ctime===false?1:0,auSync:1})};
+const callSt=()=>{if(call.on)sig(null,'st',{mic:call.mic,cam:call.cam,nomic:call.nomic?call.nomic.c:'',ht:isTeacher&&S.ctime===false?1:0,auSync:1,splitAudio:call.voiceRecovery||undefined})};
 $('micb').onclick=()=>{if(call.on&&!call.raw){micAttach(false);return} // микрофона нет — пробуем включить (браузер спросит разрешение)
  call.mic=!call.mic;if(call.raw)call.raw.enabled=call.mic;if(call.stream)call.stream.getAudioTracks().forEach(t=>t.enabled=call.mic);callUI();callSt()};
 $('cmic').onclick=()=>$('micb').click();$('ccam').onclick=()=>camToggle();$('cend').onclick=()=>{if(call.on)$('callb').click()};
